@@ -1,0 +1,110 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using ParallelMe.Application.Abstractions.IA;
+using ParallelMe.Application.DTOs.IA;
+
+namespace apiParallelMe.Controllers;
+
+[ApiController]
+[Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[Route("api/vidas/{vidaId:guid}")]
+public sealed class ConversasVidaController(IConversasVida conversas) : ControllerBase
+{
+    [HttpGet("conversas")]
+    public async Task<IActionResult> Listar(Guid vidaId, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct);
+        return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpPost("conversas")]
+    public async Task<IActionResult> Criar(Guid vidaId, TituloConversaRequest dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var (resultado, id) = await conversas.CriarAsync(usuario, vidaId, dados.Titulo, ct);
+        return resultado == OperacaoConversa.Sucesso
+            ? CreatedAtAction(nameof(Mensagens), new { vidaId, conversaId = id }, new { conversaId = id })
+            : Responder(resultado);
+    }
+
+    [HttpGet("conversas/{conversaId:guid}/mensagens")]
+    public async Task<IActionResult> Mensagens(Guid vidaId, Guid conversaId, Guid? compartilhamentoId,
+        [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var itens = await conversas.MensagensAsync(usuario, vidaId, conversaId, compartilhamentoId, pagina, ct);
+        return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpPut("conversas/{conversaId:guid}/titulo")]
+    public async Task<IActionResult> Renomear(Guid vidaId, Guid conversaId, TituloConversaRequest dados, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.EditarAsync(usuario, vidaId, conversaId, dados.Titulo, null, ct))
+            : Unauthorized();
+
+    [HttpPut("conversas/{conversaId:guid}/arquivo")]
+    public Task<IActionResult> Arquivar(Guid vidaId, Guid conversaId, CancellationToken ct)
+        => Arquivo(vidaId, conversaId, true, ct);
+
+    [HttpDelete("conversas/{conversaId:guid}/arquivo")]
+    public Task<IActionResult> Desarquivar(Guid vidaId, Guid conversaId, CancellationToken ct)
+        => Arquivo(vidaId, conversaId, false, ct);
+
+    [HttpPost("conversas/{conversaId:guid}/compartilhamentos")]
+    public async Task<IActionResult> Compartilhar(Guid vidaId, Guid conversaId, CompartilharConversaRequest dados,
+        CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var (resultado, id) = await conversas.CompartilharAsync(usuario, vidaId, conversaId, dados, ct);
+        return resultado == OperacaoConversa.Sucesso
+            ? CreatedAtAction(nameof(Mensagens), new { vidaId, conversaId, compartilhamentoId = id },
+                new { compartilhamentoId = id })
+            : Responder(resultado);
+    }
+
+    [HttpDelete("conversas/{conversaId:guid}/compartilhamentos/{compartilhamentoId:guid}")]
+    public async Task<IActionResult> Revogar(Guid vidaId, Guid conversaId, Guid compartilhamentoId, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.RevogarAsync(usuario, vidaId, conversaId, compartilhamentoId, ct))
+            : Unauthorized();
+
+    [HttpGet("pesquisa")]
+    public async Task<IActionResult> Pesquisar(Guid vidaId, [Required, StringLength(120)] string termo,
+        Guid? categoria, DateOnly? de, DateOnly? ate, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        if (string.IsNullOrWhiteSpace(termo) || de > ate)
+            return BadRequest(new { codigo = "PESQUISA_FILTRO_INVALIDO" });
+
+        var itens = await conversas.PesquisarAsync(usuario, vidaId, termo.Trim(), categoria, de, ate, pagina, ct);
+        return itens is null ? NotFound() : Ok(itens);
+    }
+
+    private async Task<IActionResult> Arquivo(Guid vidaId, Guid conversaId, bool arquivar, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.EditarAsync(usuario, vidaId, conversaId, null, arquivar, ct))
+            : Unauthorized();
+
+    private IActionResult Responder(OperacaoConversa resultado) => resultado switch
+    {
+        OperacaoConversa.Sucesso => NoContent(),
+        OperacaoConversa.NaoEncontrada => NotFound(),
+        OperacaoConversa.Proibida => Forbid(),
+        OperacaoConversa.DestinatariosInvalidos => BadRequest(new { codigo = "CONVERSA_DESTINATARIOS_INVALIDOS" }),
+        _ => throw new InvalidOperationException("Resultado de conversa desconhecido.")
+    };
+
+    private bool Identificar(out Guid usuario)
+        => Guid.TryParse(User.FindFirst("sub")?.Value, out usuario) && usuario != Guid.Empty;
+}

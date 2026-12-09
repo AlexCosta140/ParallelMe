@@ -1,3 +1,4 @@
+using ParallelMe.Application.Abstractions.IA;
 using ParallelMe.Application.Abstractions.Notificacoes;
 using ParallelMe.Infrastructure.Repositories.Notificacoes;
 using ParallelMe.Application.Abstractions.Suporte;
@@ -65,6 +66,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ICategoriaVidaRepository, CategoriaVidaRepository>();
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
+        services.AddScoped<IConversasVida, ConversasVida>();
         services.AddScoped<IMemoriaRepository, MemoriaRepository>();
         services.AddScoped<ISuporteUsuario, SuporteUsuario>();
         services.AddScoped<CalculadorCapacidadeVida>();
