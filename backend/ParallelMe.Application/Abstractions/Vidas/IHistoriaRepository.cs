@@ -1,0 +1,14 @@
+using ParallelMe.Application.DTOs.Vidas;
+
+namespace ParallelMe.Application.Abstractions.Vidas;
+
+public interface IHistoriaRepository
+{
+    Task<IReadOnlyList<HistoriaResponse>?> ListarAsync(Guid usuario, Guid vida, HistoriasFiltro filtro,
+        int pagina, CancellationToken ct);
+    Task<HistoriaResponse?> ObterAsync(Guid usuario, Guid vida, Guid historia, CancellationToken ct);
+    Task<IReadOnlyList<HistoriaVersaoResponse>?> HistoricoAsync(Guid usuario, Guid vida, Guid historia,
+        int pagina, CancellationToken ct);
+    Task<(ResultadoGravacaoHistoria Resultado, Guid Id)> GravarAsync(Guid usuario, Guid vida,
+        Guid? historia, HistoriaRequest dados, CancellationToken ct);
+}

@@ -54,6 +54,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IOnboardingUsuarioRepository, OnboardingUsuarioRepository>();
         services.AddScoped<ICategoriaVidaRepository, CategoriaVidaRepository>();
         services.AddScoped<IVidaRepository, VidaRepository>();
+        services.AddScoped<IHistoriaRepository, HistoriaRepository>();
         services.AddScoped<CalculadorCapacidadeVida>();
         services.AddScoped<IParticipanteVidaRepository, ParticipanteVidaRepository>();
         return services;
