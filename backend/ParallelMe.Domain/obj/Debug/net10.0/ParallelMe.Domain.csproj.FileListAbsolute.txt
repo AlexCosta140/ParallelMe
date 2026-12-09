@@ -1,0 +1,11 @@
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\bin\Debug\net10.0\ParallelMe.Domain.deps.json
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\bin\Debug\net10.0\ParallelMe.Domain.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\bin\Debug\net10.0\ParallelMe.Domain.pdb
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ParallelMe.Domain.GeneratedMSBuildEditorConfig.editorconfig
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ParallelMe.Domain.AssemblyInfoInputs.cache
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ParallelMe.Domain.AssemblyInfo.cs
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ParallelMe.Domain.csproj.CoreCompileInputs.cache
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ParallelMe.Domain.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\refint\ParallelMe.Domain.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ParallelMe.Domain.pdb
+C:\Projetos\ParallelMe\backend\ParallelMe.Domain\obj\Debug\net10.0\ref\ParallelMe.Domain.dll

@@ -1,0 +1,15 @@
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\bin\Debug\net10.0\ParallelMe.Application.deps.json
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\bin\Debug\net10.0\ParallelMe.Application.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\bin\Debug\net10.0\ParallelMe.Application.pdb
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\bin\Debug\net10.0\ParallelMe.Domain.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\bin\Debug\net10.0\ParallelMe.Domain.pdb
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.csproj.AssemblyReference.cache
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.AssemblyInfoInputs.cache
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.AssemblyInfo.cs
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.csproj.CoreCompileInputs.cache
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\Parallel.6356C661.Up2Date
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\refint\ParallelMe.Application.dll
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ParallelMe.Application.pdb
+C:\Projetos\ParallelMe\backend\ParallelMe.Application\obj\Debug\net10.0\ref\ParallelMe.Application.dll

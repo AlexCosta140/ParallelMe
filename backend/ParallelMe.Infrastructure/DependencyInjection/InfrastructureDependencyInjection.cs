@@ -1,0 +1,60 @@
+using ParallelMe.Application.Abstractions.Vidas;
+using ParallelMe.Infrastructure.Repositories.Vidas;
+using ParallelMe.Application.Abstractions.Admin;
+using ParallelMe.Infrastructure.Repositories.Admin;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using ParallelMe.Infrastructure.Data;
+using ParallelMe.Application.Abstractions.Usuarios;
+using ParallelMe.Infrastructure.Repositories.Usuarios;
+using ParallelMe.Application.Abstractions.Seguranca;
+using ParallelMe.Infrastructure.Security;
+using ParallelMe.Application.Abstractions.Privacidade;
+using ParallelMe.Infrastructure.Repositories.Privacidade;
+using ParallelMe.Infrastructure.Repositories.Seguranca;
+
+namespace ParallelMe.Infrastructure.DependencyInjection;
+
+public static class InfrastructureDependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration
+            .GetConnectionString("ParallelMe");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "A conexão 'ParallelMe' não foi configurada.");
+        }
+
+        services.AddDbContext<ParallelMeDbContext>(options =>
+            options.UseSqlServer(connectionString));
+        
+        services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        
+        services.AddScoped<IPasswordHasher, PasswordHasher>();
+        services.AddScoped<IHistoricoSenhaRepository, HistoricoSenhaRepository>();
+        
+        services.AddScoped<IPoliticaPrivacidadeRepository, PoliticaPrivacidadeRepository>();
+        
+        services.AddScoped<IAutenticacaoRepository, AutenticacaoRepository>();
+
+        services.AddSingleton(_ => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            MaxResponseContentBufferSize = 1024 * 1024
+        });
+        services.AddScoped<IVerificadorSenhaComprometida, VerificadorSenhaComprometida>();
+        services.AddScoped<IParametroSistemaRepository, ParametroSistemaRepository>();
+        services.AddScoped<IPreferenciasUsuarioRepository, PreferenciasUsuarioRepository>();
+        services.AddScoped<IOnboardingUsuarioRepository, OnboardingUsuarioRepository>();
+        services.AddScoped<ICategoriaVidaRepository, CategoriaVidaRepository>();
+        services.AddScoped<IVidaRepository, VidaRepository>();
+        services.AddScoped<CalculadorCapacidadeVida>();
+        services.AddScoped<IParticipanteVidaRepository, ParticipanteVidaRepository>();
+        return services;
+    }
+}

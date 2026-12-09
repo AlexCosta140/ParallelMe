@@ -1,0 +1,6 @@
+{
+  "apiParallelMe, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Projetos\\ParallelMe\\backend\\apiParallelMe",
+  "ParallelMe.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Projetos\\ParallelMe\\backend\\ParallelMe.Application",
+  "ParallelMe.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Projetos\\ParallelMe\\backend\\ParallelMe.Domain",
+  "ParallelMe.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Projetos\\ParallelMe\\backend\\ParallelMe.Infrastructure"
+}

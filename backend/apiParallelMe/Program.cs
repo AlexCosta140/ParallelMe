@@ -1,0 +1,370 @@
+using System.Threading.RateLimiting;
+using apiParallelMe.Configuracoes;
+using apiParallelMe.Middlewares;
+using apiParallelMe.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using ParallelMe.Application.Abstractions.Seguranca;
+using ParallelMe.Application.Abstractions.Usuarios;
+using ParallelMe.Application.DependencyInjection;
+using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Infrastructure.DependencyInjection;
+
+
+var builder = WebApplication.CreateBuilder(args);
+
+// --------------------------------------------------
+// SERVICOS BASICOS
+// --------------------------------------------------
+
+builder.Services.AddControllers();
+
+builder.Services.AddApplication();
+
+builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.AddOpenApi();
+
+builder.Services.AddScoped<ITokenService, TokenService>();
+
+// --------------------------------------------------
+// CONFIGURACOES JWT
+// --------------------------------------------------
+
+var jwtConfiguracoes = builder.Configuration
+    .GetSection(JwtConfiguracoes.Secao)
+    .Get<JwtConfiguracoes>()
+    ?? throw new InvalidOperationException(
+        "As configurações JWT não foram encontradas.");
+
+builder.Services.Configure<JwtConfiguracoes>(
+    builder.Configuration.GetSection(JwtConfiguracoes.Secao));
+
+if (string.IsNullOrWhiteSpace(jwtConfiguracoes.Issuer))
+{
+    throw new InvalidOperationException(
+        "O emissor do JWT não foi configurado.");
+}
+
+if (string.IsNullOrWhiteSpace(jwtConfiguracoes.Audience))
+{
+    throw new InvalidOperationException(
+        "O público-alvo do JWT não foi configurado.");
+}
+
+if (jwtConfiguracoes.AccessTokenMinutes is < 1 or > 60)
+{
+    throw new InvalidOperationException(
+        "A duração do JWT deve estar entre 1 e 60 minutos.");
+}
+
+var chaveSecretaBase64 =
+    builder.Configuration["Jwt:SecretKey"];
+
+if (string.IsNullOrWhiteSpace(chaveSecretaBase64))
+{
+    throw new InvalidOperationException(
+        "A chave secreta JWT não foi configurada.");
+}
+
+byte[] chaveSecreta;
+
+try
+{
+    chaveSecreta = Convert.FromBase64String(
+        chaveSecretaBase64);
+}
+catch (FormatException)
+{
+    throw new InvalidOperationException(
+        "A chave secreta JWT não está em formato Base64 válido.");
+}
+
+if (chaveSecreta.Length < 64)
+{
+    throw new InvalidOperationException(
+        "A chave secreta JWT deve possuir pelo menos 64 bytes.");
+}
+
+
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = jwtConfiguracoes.Issuer,
+
+                ValidateAudience = true,
+                ValidAudience = jwtConfiguracoes.Audience,
+
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey =
+                    new SymmetricSecurityKey(chaveSecreta),
+
+                ValidAlgorithms =
+                [
+                    SecurityAlgorithms.HmacSha256
+                ],
+
+                RequireSignedTokens = true,
+                RequireExpirationTime = true,
+                ValidateLifetime = true,
+
+                ClockSkew = TimeSpan.FromSeconds(30)
+            };
+
+        // --------------------------------------------------
+        // VALIDACAO DA SESSAO EM CADA REQUISICAO
+        // --------------------------------------------------
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var usuarios = context.Principal?.FindAll("sub").ToArray();
+                var sessoes = context.Principal?.FindAll("sid").ToArray();
+                if (usuarios is not { Length: 1 } || sessoes is not { Length: 1 })
+                {
+                    context.Fail("Token com identificadores ausentes ou ambíguos.");
+                    return;
+                }
+                var usuarioIdClaim = usuarios[0].Value;
+                var sessaoIdClaim = sessoes[0].Value;
+
+                var claimsTrocaSenha = context.Principal?
+                    .FindAll("pwd_change_only").ToArray();
+
+                if (claimsTrocaSenha is null || claimsTrocaSenha.Length != 1 ||
+                    claimsTrocaSenha[0].Value is not ("true" or "false"))
+                {
+                    context.Fail("Informação de troca de senha inválida.");
+                    return;
+                }
+
+                var exigeTrocaSenha = claimsTrocaSenha[0].Value == "true";
+
+                if (!Guid.TryParse(usuarioIdClaim, out var usuarioId) ||
+                    !Guid.TryParse(sessaoIdClaim, out var sessaoId) ||
+                    usuarioId == Guid.Empty || sessaoId == Guid.Empty)
+                {
+                    context.Fail("Token sem identificadores válidos.");
+                    return;
+                }
+
+                try
+                {
+                    var autenticacaoRepository =
+                        context.HttpContext.RequestServices
+                            .GetRequiredService<IAutenticacaoRepository>();
+
+                    var usuarioRepository =
+                        context.HttpContext.RequestServices
+                            .GetRequiredService<IUsuarioRepository>();
+
+                    var sessao =
+                        await autenticacaoRepository.ObterSessaoAtivaPorIdAsync(
+                            sessaoId,
+                            context.HttpContext.RequestAborted);
+
+                    if (sessao is null ||
+                        sessao.UsuarioId != usuarioId ||
+                        sessao.DataExpiracao <= DateTime.UtcNow)
+                    {
+                        context.Fail("Sessão inválida ou encerrada.");
+                        return;
+                    }
+
+                    var usuario =
+                        await usuarioRepository.ObterPorIdAsync(
+                            usuarioId,
+                            context.HttpContext.RequestAborted);
+
+                    if (usuario is null ||
+                        usuario.StatusConta != StatusContaEnum.Ativa ||
+                        !usuario.EmailConfirmado ||
+                        (usuario.BloqueadoAte is not null &&
+                         usuario.BloqueadoAte > DateTime.UtcNow))
+                    {
+                        context.Fail("Conta indisponível.");
+                        return;
+                    }
+
+                    if (usuario.Credencial is null ||
+                        usuario.Credencial.ExigirTrocaSenha != exigeTrocaSenha)
+                    {
+                        context.Fail("Credencial indisponível ou token desatualizado.");
+                        return;
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (context.HttpContext.RequestAborted.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    var logger = context.HttpContext.RequestServices
+                        .GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("ValidacaoJWT");
+
+                    logger.LogError(
+                        ex,
+                        "Erro ao validar sessão. UsuarioId: {UsuarioId}, SessaoId: {SessaoId}",
+                        usuarioId,
+                        sessaoId);
+
+                    context.Fail("Não foi possível validar a sessão.");
+                }
+            }
+        };
+    });
+
+// --------------------------------------------------
+// AUTORIZACAO
+// --------------------------------------------------
+
+builder.Services.AddAuthorization(options =>
+{
+    var acessoCompleto = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireClaim("pwd_change_only", "false")
+        .Build();
+
+    // Política padrão para endpoints com [Authorize].
+    options.DefaultPolicy = acessoCompleto;
+
+    // Protege também endpoints sem [AllowAnonymous]
+    // que não tenham uma política explícita.
+    options.FallbackPolicy = acessoCompleto;
+
+    // Política exclusiva para a futura troca obrigatória de senha.
+    options.AddPolicy(
+        "TrocaSenhaObrigatoria",
+        policy =>
+        {
+            policy.RequireAuthenticatedUser();
+            policy.RequireClaim("pwd_change_only", "true");
+        });
+
+    // Permite encerrar sessões mesmo quando a troca de senha
+    // é obrigatória.
+    options.AddPolicy(
+        "LogoutAutenticado",
+        policy =>
+        {
+            policy.RequireAuthenticatedUser();
+        });
+});
+
+// --------------------------------------------------
+// LIMITACAO DE REQUISICOES
+// --------------------------------------------------
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode =
+        StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("CadastroUsuario", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString()
+                 ?? "IP-NAO-IDENTIFICADO";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ip,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.AddPolicy("LoginUsuario", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString()
+                 ?? "IP-NAO-IDENTIFICADO";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ip,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType =
+            "application/problem+json";
+
+        var problema = new
+        {
+            type = "about:blank",
+            title = "Limite de tentativas excedido",
+            status = StatusCodes.Status429TooManyRequests,
+            detail = "Você realizou muitas solicitações. Aguarde um minuto e tente novamente."
+        };
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            problema,
+            cancellationToken);
+    };
+});
+
+// --------------------------------------------------
+// CONSTRUCAO DA APLICACAO
+// --------------------------------------------------
+
+var app = builder.Build();
+
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["Cache-Control"] = "no-store";
+            context.Response.Headers["Pragma"] = "no-cache";
+            return Task.CompletedTask;
+        });
+    }
+    await next(context);
+});
+
+app.UseMiddleware<TratamentoErrosMiddleware>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseHttpsRedirection();
+
+app.UseRouting();
+
+app.UseRateLimiter();
+
+app.UseAuthentication();
+
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
+
+
+public partial class Program
+{
+}

@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "CsTFTV38IJg=",
+  "success": true,
+  "projectFilePath": "C:\\Projetos\\ParallelMe\\backend\\ParallelMe.Application\\ParallelMe.Application.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\alexc\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\10.0.15\\microsoft.extensions.dependencyinjection.abstractions.10.0.15.nupkg.sha512"
+  ],
+  "logs": []
+}
