@@ -29,6 +29,7 @@ public static class ApplicationDependencyInjection
 
         services.AddScoped<ConfiguracoesSeguranca>();
         services.AddScoped<IHistoricoSenhaService, HistoricoSenhaService>();
+        services.AddScoped<AlteracaoSenhaService>();
         services.AddScoped<IPoliticaSenhaService, PoliticaSenhaService>();
 
         services.AddScoped<IParametroSistemaService, ParametroSistemaService>();

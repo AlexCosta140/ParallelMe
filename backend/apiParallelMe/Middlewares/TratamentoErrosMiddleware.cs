@@ -49,7 +49,15 @@ public class TratamentoErrosMiddleware
                         exception.Message
                     ),
 
-                PoliticasObrigatoriasIndisponiveisException or VerificacaoSenhaIndisponivelException or ParametroSistemaIndisponivelException =>
+                AlteracaoSenhaConcorrenteException =>
+                    (
+                        StatusCodes.Status409Conflict,
+                        "Credencial alterada",
+                        "Autentique-se novamente antes de tentar alterar a senha."
+                    ),
+
+                PoliticasObrigatoriasIndisponiveisException or VerificacaoSenhaIndisponivelException or
+                ParametroSistemaIndisponivelException or HistoricoSenhaIndisponivelException =>
                     (
                         StatusCodes.Status503ServiceUnavailable,
                         "Serviço indisponível",

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using ParallelMe.Application.Abstractions.Seguranca;
 using ParallelMe.Application.DTOs.Seguranca;
+using ParallelMe.Application.Services.Seguranca;
 
 namespace apiParallelMe.Controllers;
 
@@ -147,14 +148,35 @@ public class AutenticacaoController : ControllerBase
     public IActionResult RedefinirSenha() => FuncionalidadePendente();
 
     [Authorize]
+    [EnableRateLimiting("LoginUsuario")]
     [HttpPost("alterar-senha")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult AlterarSenha() => FuncionalidadePendente();
+    public Task<IActionResult> AlterarSenha(
+        [FromBody] AlterarSenhaRequest request,
+        [FromServices] AlteracaoSenhaService servico,
+        CancellationToken ct) => ExecutarAlteracao(request, servico, false, ct);
 
     [Authorize(Policy = "TrocaSenhaObrigatoria")]
+    [EnableRateLimiting("LoginUsuario")]
     [HttpPost("trocar-senha-obrigatoria")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult TrocarSenhaObrigatoria() => FuncionalidadePendente();
+    public Task<IActionResult> TrocarSenhaObrigatoria(
+        [FromBody] AlterarSenhaRequest request,
+        [FromServices] AlteracaoSenhaService servico,
+        CancellationToken ct) => ExecutarAlteracao(request, servico, true, ct);
+
+    private async Task<IActionResult> ExecutarAlteracao(
+        AlterarSenhaRequest request, AlteracaoSenhaService servico, bool obrigatoria, CancellationToken ct)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+
+        if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var usuarioId) ||
+            !Guid.TryParse(User.FindFirst("sid")?.Value, out var sessaoId) ||
+            usuarioId == Guid.Empty || sessaoId == Guid.Empty ||
+            !await servico.AlterarAsync(usuarioId, sessaoId, obrigatoria,
+                request.SenhaAtual, request.NovaSenha, ct))
+            return Unauthorized();
+
+        return NoContent();
+    }
 
     private IActionResult FuncionalidadePendente()
     {
