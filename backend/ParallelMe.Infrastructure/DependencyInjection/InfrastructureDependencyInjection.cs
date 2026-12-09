@@ -1,3 +1,5 @@
+using ParallelMe.Application.Abstractions.Notificacoes;
+using ParallelMe.Infrastructure.Repositories.Notificacoes;
 using ParallelMe.Application.Abstractions.Suporte;
 using ParallelMe.Infrastructure.Repositories.Suporte;
 using ParallelMe.Application.Abstractions.Vidas;
@@ -46,6 +48,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IAlteracaoSenhaRepository, AlteracaoSenhaRepository>();
         
         services.AddScoped<IPoliticaPrivacidadeRepository, PoliticaPrivacidadeRepository>();
+        services.AddScoped<IDireitosTitular, DireitosTitular>();
         
         services.AddScoped<IAutenticacaoRepository, AutenticacaoRepository>();
         services.AddScoped<IGestaoSessoes, GestaoSessoes>();
@@ -68,6 +71,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IParticipanteVidaRepository, ParticipanteVidaRepository>();
         services.AddScoped<IConviteVidaRepository, ConviteVidaRepository>();
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
+        services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         return services;
     }
 }
