@@ -67,6 +67,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
         services.AddScoped<IConversasVida, ConversasVida>();
+        services.AddScoped<IDecisoesVida, DecisoesVida>();
         services.AddScoped<IMemoriaRepository, MemoriaRepository>();
         services.AddScoped<ISuporteUsuario, SuporteUsuario>();
         services.AddScoped<IAtendimentoSuporte, AtendimentoSuporte>();
