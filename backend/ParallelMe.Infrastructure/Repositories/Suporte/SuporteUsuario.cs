@@ -19,7 +19,7 @@ public sealed class SuporteUsuario(ParallelMeDbContext db) : ISuporteUsuario
         await db.Database.SqlQuery<ArtigoResumo>($"""
             SELECT a.Slug, a.TipoConteudo, a.Titulo, a.Resumo FROM suporte.Artigos a
             LEFT JOIN suporte.Categorias c ON c.CategoriaSuporteId = a.CategoriaSuporteId
-            WHERE a.StatusPublicacao = 'PUBLICADO' AND a.DataPublicacao <= SYSUTCDATETIME()
+            WHERE a.StatusPublicacao = 'PUBLICADO' AND a.DataPublicacao <= CONVERT(datetime2(3), SYSUTCDATETIME())
                 AND (a.CategoriaSuporteId IS NULL OR c.Ativa = 1)
                 AND ({categoria} IS NULL OR a.CategoriaSuporteId = {categoria})
             ORDER BY a.OrdemExibicao, a.Slug OFFSET {(pagina - 1) * TamanhoPagina} ROWS
@@ -31,7 +31,7 @@ public sealed class SuporteUsuario(ParallelMeDbContext db) : ISuporteUsuario
             SELECT a.Slug, a.TipoConteudo, a.Titulo, a.Resumo, a.Conteudo FROM suporte.Artigos a
             LEFT JOIN suporte.Categorias c ON c.CategoriaSuporteId = a.CategoriaSuporteId
             WHERE a.Slug = {slug} AND a.StatusPublicacao = 'PUBLICADO'
-                AND a.DataPublicacao <= SYSUTCDATETIME()
+                AND a.DataPublicacao <= CONVERT(datetime2(3), SYSUTCDATETIME())
                 AND (a.CategoriaSuporteId IS NULL OR c.Ativa = 1)
             """).SingleOrDefaultAsync(ct);
 
