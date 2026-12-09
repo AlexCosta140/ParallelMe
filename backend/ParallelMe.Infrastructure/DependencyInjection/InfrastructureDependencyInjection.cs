@@ -1,3 +1,5 @@
+using ParallelMe.Application.Abstractions.Comercial;
+using ParallelMe.Infrastructure.Repositories.Comercial;
 using ParallelMe.Application.Abstractions.IA;
 using ParallelMe.Application.Abstractions.Notificacoes;
 using ParallelMe.Infrastructure.Repositories.Notificacoes;
@@ -76,6 +78,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IConviteVidaRepository, ConviteVidaRepository>();
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
+        services.AddScoped<IConsultasComerciais, ConsultasComerciais>();
         return services;
     }
 }
