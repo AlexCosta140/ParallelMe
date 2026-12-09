@@ -134,18 +134,29 @@ public class AutenticacaoController : ControllerBase
         });
     }
 
-    // Rotas reservadas para implementação posterior.
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]
     [HttpPost("recuperar-senha")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult RecuperarSenha() => FuncionalidadePendente();
+    public async Task<IActionResult> RecuperarSenha([FromBody] RecuperarSenhaRequest dados,
+        [FromServices] IRecuperacaoSenha recuperacao, CancellationToken ct)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        var ip = HttpContext.Connection.RemoteIpAddress;
+        await recuperacao.SolicitarAsync(dados.Email, ip?.ToString() ?? "", ct);
+        return Accepted(new { mensagem = "Se a conta puder ser recuperada, você receberá as instruções por e-mail." });
+    }
 
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]
     [HttpPost("redefinir-senha")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult RedefinirSenha() => FuncionalidadePendente();
+    public async Task<IActionResult> RedefinirSenha([FromBody] RedefinirSenhaRequest dados,
+        [FromServices] IRecuperacaoSenha recuperacao, CancellationToken ct)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        return await recuperacao.RedefinirAsync(dados.Token, dados.NovaSenha, ct)
+            ? NoContent()
+            : BadRequest(new { codigo = "RECUPERACAO_SENHA_INVALIDA" });
+    }
 
     [Authorize]
     [EnableRateLimiting("LoginUsuario")]
@@ -178,16 +189,4 @@ public class AutenticacaoController : ControllerBase
         return NoContent();
     }
 
-    private IActionResult FuncionalidadePendente()
-    {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Pragma"] = "no-cache";
-
-        return StatusCode(StatusCodes.Status501NotImplemented, new
-        {
-            Sucesso = false,
-            Codigo = "FUNCIONALIDADE_NAO_IMPLEMENTADA",
-            Mensagem = "Funcionalidade ainda não implementada."
-        });
-    }
 }

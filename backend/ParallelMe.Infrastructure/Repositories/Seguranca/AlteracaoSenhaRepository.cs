@@ -34,6 +34,11 @@ public sealed class AlteracaoSenhaRepository(
             return false;
 
         await historico.AplicarAsync(alteracao, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE seguranca.TokensRecuperacaoSenha
+            SET DataRevogacao = SYSUTCDATETIME(), MotivoRevogacao = 'ALTERACAO_SENHA'
+            WHERE UsuarioId = {usuarioId} AND DataUtilizacao IS NULL AND DataRevogacao IS NULL;
+            """, ct);
         await autenticacao.EncerrarTodasSessoesAsync(usuarioId, "ALTERACAO_SENHA", ct);
         await transacao.CommitAsync(ct);
         return true;
