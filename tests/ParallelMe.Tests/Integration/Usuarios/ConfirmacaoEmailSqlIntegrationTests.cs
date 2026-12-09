@@ -83,6 +83,7 @@ public sealed class ConfirmacaoEmailSqlIntegrationTests
         {
             db.ChangeTracker.Clear();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM notificacoes.Notificacoes WHERE UsuarioId = {usuario.UsuarioId};
                 DELETE FROM notificacoes.EmailOutbox WHERE UsuarioId = {usuario.UsuarioId};
                 DELETE FROM seguranca.TokensRecuperacaoSenha WHERE UsuarioId = {usuario.UsuarioId};
                 DELETE FROM seguranca.SolicitacoesRecuperacaoSenha WHERE UsuarioId = {usuario.UsuarioId};

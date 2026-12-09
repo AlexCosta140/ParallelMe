@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.Notificacoes;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.Abstractions.Seguranca;
@@ -40,6 +41,9 @@ public sealed class AlteracaoSenhaRepository(
             WHERE UsuarioId = {usuarioId} AND DataUtilizacao IS NULL AND DataRevogacao IS NULL;
             """, ct);
         await autenticacao.EncerrarTodasSessoesAsync(usuarioId, "ALTERACAO_SENHA", ct);
+        await NotificacaoInterna.CriarAsync(db, usuarioId, "ALTERACAO_SENHA", "Senha alterada",
+            "A senha da sua conta foi alterada e as sessões anteriores foram encerradas.",
+            $"senha:{sessaoId:N}", ct);
         await transacao.CommitAsync(ct);
         return true;
     }

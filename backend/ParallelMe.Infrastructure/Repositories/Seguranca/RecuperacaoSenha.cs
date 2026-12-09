@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.Notificacoes;
 using System.Data;
 using System.Security.Cryptography;
 using System.Text;
@@ -145,6 +146,9 @@ public sealed class RecuperacaoSenha(
 
         await historico.AplicarAsync(preparada, ct);
         await autenticacao.EncerrarTodasSessoesAsync(usuario.UsuarioId, "RECUPERACAO_SENHA", ct);
+        await NotificacaoInterna.CriarAsync(db, usuario.UsuarioId, "RECUPERACAO_CONTA", "Senha recuperada",
+            "A senha da sua conta foi redefinida e as sessões anteriores foram encerradas.",
+            $"recuperacao:{pendente.TokenRecuperacaoSenhaId}", ct);
         await tx.CommitAsync(ct);
         return true;
     }
