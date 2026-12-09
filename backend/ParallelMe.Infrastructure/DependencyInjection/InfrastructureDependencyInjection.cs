@@ -67,6 +67,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<CalculadorCapacidadeVida>();
         services.AddScoped<IParticipanteVidaRepository, ParticipanteVidaRepository>();
         services.AddScoped<IConviteVidaRepository, ConviteVidaRepository>();
+        services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         return services;
     }
 }
