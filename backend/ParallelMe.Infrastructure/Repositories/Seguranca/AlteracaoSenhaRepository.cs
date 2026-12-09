@@ -1,0 +1,41 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
+using ParallelMe.Application.Abstractions.Seguranca;
+using ParallelMe.Application.DTOs.Seguranca;
+using ParallelMe.Domain.Entities.Seguranca;
+using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Infrastructure.Data;
+
+namespace ParallelMe.Infrastructure.Repositories.Seguranca;
+
+public sealed class AlteracaoSenhaRepository(
+    ParallelMeDbContext db,
+    IHistoricoSenhaRepository historico,
+    IAutenticacaoRepository autenticacao) : IAlteracaoSenhaRepository
+{
+    public async Task<bool> AplicarComRevogacaoAsync(
+        Guid sessaoId, AlteracaoSenhaPreparada alteracao, CancellationToken ct)
+    {
+        var usuarioId = alteracao.Original.UsuarioId;
+        await using var transacao = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var usuario = await db.Usuarios.FromSqlInterpolated(
+                $"SELECT * FROM [usuarios].[Usuarios] WITH (UPDLOCK, HOLDLOCK) WHERE [UsuarioId] = {usuarioId}")
+            .AsNoTracking().SingleOrDefaultAsync(ct);
+        var agora = DateTime.UtcNow;
+        if (usuario is null || usuario.StatusConta != StatusContaEnum.Ativa || !usuario.EmailConfirmado ||
+            usuario.BloqueadoAte > agora)
+            return false;
+
+        // Login, rotação e encerramento de sessões usam o mesmo bloqueio por usuário.
+        var sessaoAtiva = await db.Sessoes.AsNoTracking().AnyAsync(
+            s => s.UsuarioId == usuarioId && s.SessaoId == sessaoId &&
+                 s.StatusSessao == Sessao.StatusAtiva && s.DataExpiracao > agora, ct);
+        if (!sessaoAtiva)
+            return false;
+
+        await historico.AplicarAsync(alteracao, ct);
+        await autenticacao.EncerrarTodasSessoesAsync(usuarioId, "ALTERACAO_SENHA", ct);
+        await transacao.CommitAsync(ct);
+        return true;
+    }
+}

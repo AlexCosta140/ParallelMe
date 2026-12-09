@@ -38,6 +38,7 @@ public static class InfrastructureDependencyInjection
         
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IHistoricoSenhaRepository, HistoricoSenhaRepository>();
+        services.AddScoped<IAlteracaoSenhaRepository, AlteracaoSenhaRepository>();
         
         services.AddScoped<IPoliticaPrivacidadeRepository, PoliticaPrivacidadeRepository>();
         
