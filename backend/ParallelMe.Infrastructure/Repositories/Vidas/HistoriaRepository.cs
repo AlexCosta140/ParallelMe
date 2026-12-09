@@ -21,25 +21,15 @@ public sealed class HistoriaRepository(ParallelMeDbContext db) : IHistoriaReposi
             h.DataAcontecimento, h.Visibilidade, h.Classificacao, h.DataCriacao, h.DataAlteracao,
             h.VersaoRegistro);
 
-    private IQueryable<ParticipanteVida> Participantes(Guid usuario, Guid vida) =>
-        Seguranca.Participacoes(usuario).Where(p => p.VidaId == vida &&
-            (p.Papel == PapelParticipanteVidaEnum.Proprietario ||
-             p.Papel == PapelParticipanteVidaEnum.Editor ||
-             p.Papel == PapelParticipanteVidaEnum.Leitor));
-
-    private IQueryable<Vida> VidasAcessiveis(Guid usuario, Guid vida) =>
-        db.Vidas.AsNoTracking().Where(v => v.VidaId == vida && v.StatusVida == StatusVidaEnum.Ativa &&
-            Seguranca.Elegiveis(usuario).Any() && Participantes(usuario, vida).Any());
-
     private IQueryable<Historia> Visiveis(Guid usuario, Guid vida) =>
         db.Set<Historia>().AsNoTracking().Where(h => h.VidaId == vida && h.StatusHistoria == Ativa &&
-            VidasAcessiveis(usuario, vida).Any() &&
+            Seguranca.VidasAcessiveis(usuario, vida).Any() &&
             (h.Visibilidade == Compartilhada || h.CriadoPorUsuarioId == usuario));
 
     public async Task<IReadOnlyList<HistoriaResponse>?> ListarAsync(Guid usuario, Guid vida,
         HistoriasFiltro filtro, int pagina, CancellationToken ct)
     {
-        if (!await VidasAcessiveis(usuario, vida).AnyAsync(ct))
+        if (!await Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct))
             return null;
 
         var consulta = Visiveis(usuario, vida);
@@ -88,7 +78,7 @@ public sealed class HistoriaRepository(ParallelMeDbContext db) : IHistoriaReposi
             (await Seguranca.BloquearVida(vida, ct))?.StatusVida != StatusVidaEnum.Ativa)
             return (ResultadoGravacaoHistoria.NaoEncontrada, Guid.Empty);
 
-        var participante = await Participantes(usuario, vida).SingleOrDefaultAsync(ct);
+        var participante = await Seguranca.Participantes(usuario, vida).SingleOrDefaultAsync(ct);
         if (participante is null)
             return (ResultadoGravacaoHistoria.NaoEncontrada, Guid.Empty);
 
