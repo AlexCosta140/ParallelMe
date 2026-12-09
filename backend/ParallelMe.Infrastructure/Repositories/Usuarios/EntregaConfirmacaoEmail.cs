@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using ParallelMe.Infrastructure.Data;
 using ParallelMe.Infrastructure.Repositories.Seguranca;
+using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.Usuarios;
 
@@ -36,14 +37,17 @@ public sealed class EntregaConfirmacaoEmail(
         var versao = ConfirmacaoEmail.VersaoChave;
         var disponiveis = db.Database.SqlQuery<Mensagem>($"""
             SELECT e.EmailOutboxId, e.DestinoCifrado, e.AssuntoCifrado, e.CorpoCifrado,
-                   e.QuantidadeTentativas, COALESCE(c.DataExpiracao, t.DataExpiracao) AS DataExpiracao,
-                   CONVERT(bit, CASE WHEN c.Cancelada = 1 OR t.DataRevogacao IS NOT NULL THEN 1 ELSE 0 END) AS Cancelada,
-                   COALESCE(c.DataUtilizacao, t.DataUtilizacao) AS DataUtilizacao
+                   e.QuantidadeTentativas, COALESCE(c.DataExpiracao, t.DataExpiracao, v.DataExpiracao) AS DataExpiracao,
+                   CONVERT(bit, CASE WHEN c.Cancelada = 1 OR t.DataRevogacao IS NOT NULL
+                       OR (v.ConviteId IS NOT NULL AND (v.StatusConvite <> 1 OR vida.StatusVida <> 1)) THEN 1 ELSE 0 END) AS Cancelada,
+                   COALESCE(c.DataUtilizacao, t.DataUtilizacao, v.DataResposta) AS DataUtilizacao
             FROM notificacoes.EmailOutbox e
             LEFT JOIN usuarios.ConfirmacoesEmail c ON c.ConfirmacaoEmailId = e.EmailOutboxId AND e.TipoMensagem = {tipo}
             LEFT JOIN seguranca.TokensRecuperacaoSenha t ON t.SolicitacaoId = e.SolicitacaoId
                 AND e.TipoMensagem = {RecuperacaoSenha.TipoMensagem}
-            WHERE (c.ConfirmacaoEmailId IS NOT NULL OR t.TokenRecuperacaoSenhaId IS NOT NULL)
+            LEFT JOIN vidas.Convites v ON v.ConviteId = e.EmailOutboxId AND e.TipoMensagem = {ConviteVidaRepository.TipoMensagem}
+            LEFT JOIN vidas.Vidas vida ON vida.VidaId = v.VidaId
+            WHERE (c.ConfirmacaoEmailId IS NOT NULL OR t.TokenRecuperacaoSenhaId IS NOT NULL OR v.ConviteId IS NOT NULL)
               AND e.VersaoChaveCifragem = {versao}
               AND ((e.StatusProcessamento = 'PENDENTE' AND COALESCE(e.DataProximaTentativa, e.DataAgendada) <= {agora})
                 OR (e.StatusProcessamento = 'PROCESSANDO' AND e.DataLimiteProcessamento <= {agora}))
