@@ -14,9 +14,12 @@ public class UsuarioRepository : IUsuarioRepository
 {
     private readonly ParallelMeDbContext _context;
 
-    public UsuarioRepository(ParallelMeDbContext context)
+    private readonly ConfirmacaoEmail? _confirmacaoEmail;
+
+    public UsuarioRepository(ParallelMeDbContext context, ConfirmacaoEmail? confirmacaoEmail = null)
     {
         _context = context;
+        _confirmacaoEmail = confirmacaoEmail;
     }
 
 
@@ -85,7 +88,22 @@ public class UsuarioRepository : IUsuarioRepository
     {
         try
         {
+            var novos = _confirmacaoEmail?.Configurada == true
+                ? _context.ChangeTracker.Entries<Usuario>()
+                    .Where(e => e.State == EntityState.Added && e.Entity.StatusConta == StatusContaEnum.PendenteConfirmacao)
+                    .Select(e => e.Entity).ToArray()
+                : [];
+            if (novos.Length == 0)
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return;
+            }
+
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
+            foreach (var usuario in novos)
+                await _confirmacaoEmail!.EnfileirarCadastroAsync(usuario, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (EhEmailDuplicado(ex))
         {

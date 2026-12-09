@@ -23,6 +23,8 @@ builder.Services.AddControllers();
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
+if (!string.IsNullOrWhiteSpace(builder.Configuration["ConfirmacaoEmail:Smtp:Host"]))
+    builder.Services.AddHostedService<ConfirmacaoEmailWorker>();
 
 builder.Services.AddOpenApi();
 

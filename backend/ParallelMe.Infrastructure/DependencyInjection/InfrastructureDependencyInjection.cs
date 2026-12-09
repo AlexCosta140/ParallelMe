@@ -35,6 +35,9 @@ public static class InfrastructureDependencyInjection
             options.UseSqlServer(connectionString));
         
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        services.AddScoped<ConfirmacaoEmail>();
+        services.AddScoped<EntregaConfirmacaoEmail>();
+        services.AddScoped<IConfirmacaoEmail>(sp => sp.GetRequiredService<ConfirmacaoEmail>());
         
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IHistoricoSenhaRepository, HistoricoSenhaRepository>();
@@ -43,6 +46,8 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IPoliticaPrivacidadeRepository, PoliticaPrivacidadeRepository>();
         
         services.AddScoped<IAutenticacaoRepository, AutenticacaoRepository>();
+        services.AddScoped<IGestaoSessoes, GestaoSessoes>();
+        services.AddScoped<IRecuperacaoSenha, RecuperacaoSenha>();
 
         services.AddSingleton(_ => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
