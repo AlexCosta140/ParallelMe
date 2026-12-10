@@ -109,7 +109,7 @@ public sealed class MemoriaRepository(ParallelMeDbContext db) : IMemoriaReposito
         if (dados.CategoriaId is Guid categoria &&
             !await db.Database.SqlQuery<int>($"""
                 SELECT 1 AS [Value] FROM memorias.Categorias
-                WHERE CategoriaId = {categoria} AND Ativa = 1
+                WHERE CategoriaId = {categoria} AND (Ativa = 1 OR {registro?.CategoriaId} = {categoria})
                   AND ((CategoriaSistema = 1 AND VidaId IS NULL) OR
                        (CategoriaSistema = 0 AND VidaId = {vida}))
                 """).AnyAsync(ct))

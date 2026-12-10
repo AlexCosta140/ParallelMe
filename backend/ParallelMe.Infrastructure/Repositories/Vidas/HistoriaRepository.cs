@@ -103,7 +103,7 @@ public sealed partial class HistoriaRepository(ParallelMeDbContext db) : IHistor
         if (dados.CategoriaHistoriaId is Guid categoria &&
             !await db.Database.SqlQuery<int>($"""
                 SELECT 1 AS [Value] FROM vidas.CategoriasHistoria
-                WHERE CategoriaHistoriaId = {categoria} AND Ativa = 1
+                WHERE CategoriaHistoriaId = {categoria} AND (Ativa = 1 OR {registro?.CategoriaHistoriaId} = {categoria})
                   AND ((CategoriaSistema = 1 AND VidaId IS NULL) OR
                        (CategoriaSistema = 0 AND VidaId = {vida}))
                 """).AnyAsync(ct))
