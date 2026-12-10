@@ -45,6 +45,12 @@ public sealed class GeracaoConversasSqlIntegrationTests
         var funcao = await db.Database.SqlQuery<Guid>($"""
             SELECT FuncaoId AS [Value] FROM ia.Funcoes WHERE Codigo = 'CONVERSA'
             """).SingleAsync();
+        var configuracoesPadrao = await db.Database.SqlQuery<string>($"""
+            SELECT CONCAT(c.CodigoPlano, ':', m.CodigoModelo) AS [Value]
+            FROM ia.ConfiguracoesPlano c JOIN ia.Modelos m ON m.ModeloId = c.ModeloId
+            WHERE c.FuncaoId = {funcao} AND c.Ativa = 1
+            """).OrderBy(c => c).ToListAsync();
+        Assert.Equal(new[] { "A:gpt-4.1-nano", "B:gpt-4.1-mini", "C:gpt-4.1-mini" }, configuracoesPadrao);
         var configAnterior = await db.Database.SqlQuery<Guid>($"""
             SELECT ConfiguracaoPlanoId AS [Value] FROM ia.ConfiguracoesPlano
             WHERE CodigoPlano = 'B' AND FuncaoId = {funcao} AND Ativa = 1
@@ -142,10 +148,16 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 new Dictionary<string, string?> { ["OpenAI:ApiKey"] = "teste-sem-credencial-real" }).Build();
             var remoto = new OpenAiSimulada();
             using var http = new HttpClient(remoto);
-            var geracao = new GeracaoConversas(db, new OpenAiConversas(http, config));
+            var geracao = new GeracaoConversas(db, [new OpenAiConversas(http, config)]);
             var dados = new EnviarMensagemConversaRequest { OperacaoId = Guid.NewGuid(), Mensagem = "Toco piano há dez anos. E se eu estudar música?" };
             Assert.Equal(ResultadoGeracaoConversa.Proibida,
                 (await geracao.EnviarAsync(convidado.UsuarioId, vida, conversa, dados, default)).Resultado);
+
+            var semCredencial = new GeracaoConversas(db,
+                [new OpenAiConversas(http, new ConfigurationBuilder().Build())]);
+            Assert.Equal(ResultadoGeracaoConversa.Indisponivel,
+                (await semCredencial.EnviarAsync(autor.UsuarioId, vida, conversa, dados, default)).Resultado);
+            Assert.Equal(0, remoto.Chamadas);
 
             var resposta = await geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dados, default);
             Assert.Equal(ResultadoGeracaoConversa.Sucesso, resposta.Resultado);
@@ -205,7 +217,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
             };
             await using var dbInterrupcao = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
                 .UseSqlServer(conexao).Options);
-            var interrupcao = new GeracaoConversas(dbInterrupcao, new OpenAiConversas(http, config));
+            var interrupcao = new GeracaoConversas(dbInterrupcao, [new OpenAiConversas(http, config)]);
             using var limiteTeste = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var emAndamento = geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dadosInterrompidos, limiteTeste.Token);
             await remoto.InicioInterrupcao.Task.WaitAsync(limiteTeste.Token);
@@ -265,6 +277,24 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
                     new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
             Assert.Equal(4, remoto.Chamadas);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.Assinaturas
+                SET PlanoId = (SELECT PlanoId FROM assinaturas.Planos WHERE CodigoPlano = 'C')
+                WHERE UsuarioId = {autor.UsuarioId};
+                UPDATE ia.CiclosCreditos SET CodigoPlano = 'C' WHERE CicloCreditoId = {ciclo};
+                UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 3 WHERE UsuarioId = {autor.UsuarioId};
+                """);
+            remoto.VerificarRegeneracao = false;
+            remoto.ModeloEsperado = "gpt-4.1";
+            var operacaoComplexa = Guid.NewGuid();
+            Assert.Equal(ResultadoGeracaoConversa.Sucesso, (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
+                new() { OperacaoId = operacaoComplexa, Mensagem = new string('a', 3100) }, default)).Resultado);
+            Assert.Equal("gpt-4.1", await db.Database.SqlQuery<string>($"""
+                SELECT m.CodigoModelo AS [Value] FROM ia.Consumo c JOIN ia.Modelos m ON m.ModeloId = c.ModeloId
+                WHERE c.OperacaoId = {operacaoComplexa}
+                """).SingleAsync());
+            Assert.Equal(0, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+
             Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
                 await personalidades.ConfigurarAsync(autor.UsuarioId, vida, conversa, null, default));
             Assert.Equal(3, (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.Escopo);
@@ -346,6 +376,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
     private sealed class OpenAiSimulada : HttpMessageHandler
     {
         public int Chamadas { get; private set; }
+        public string? ModeloEsperado { get; set; }
         public bool Falhar { get; set; }
         public bool AguardarInterrupcao { get; set; }
         public bool VerificarRegeneracao { get; set; }
@@ -358,6 +389,8 @@ public sealed class GeracaoConversasSqlIntegrationTests
             Assert.Equal("https://api.openai.com/v1/chat/completions", request.RequestUri?.AbsoluteUri);
             var texto = await request.Content!.ReadAsStringAsync(ct);
             using var json = JsonDocument.Parse(texto);
+            if (ModeloEsperado is not null)
+                Assert.Equal(ModeloEsperado, json.RootElement.GetProperty("model").GetString());
             Assert.False(json.RootElement.GetProperty("store").GetBoolean());
             Assert.Equal("json_object", json.RootElement.GetProperty("response_format").GetProperty("type").GetString());
             var instrucoes = json.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();

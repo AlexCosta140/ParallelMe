@@ -10,17 +10,18 @@ using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.IA;
 
-public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas openAi) : IGeracaoConversas
+public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable<IProvedorConversas> provedores) : IGeracaoConversas
 {
     private static readonly TimeSpan ValidadeGeracao = TimeSpan.FromMinutes(2);
     private SegurancaVida Seguranca => new(db);
     private sealed record Configuracao(Guid CicloCreditoId, Guid FuncaoId, Guid ModeloId, string CodigoModelo,
-        int VersaoConfiguracao, long? Creditos, int MaxTokensSaida);
+        int VersaoConfiguracao, long? Creditos, int MaxTokensSaida, string CodigoProvedor,
+        Guid? ModeloComplexoId, string? CodigoModeloComplexo, int? LimiarCaracteres);
     private sealed record MemoriaContexto(Guid MemoriaId, string Titulo, string Conteudo, byte Visibilidade,
         int Versao, byte[] VersaoRegistro);
     private sealed record OperacaoAnterior(Guid MensagemId, string Conteudo, byte StatusMensagem, string Pedido, Guid? RespostaOriginalId);
     private sealed record PedidoOriginal(string Conteudo, long NumeroSequencial);
-    private sealed record Contexto(string Modelo, int MaxTokens, IReadOnlyList<TurnoConversa> Historico,
+    private sealed record Contexto(IProvedorConversas Provedor, string Modelo, int MaxTokens, IReadOnlyList<TurnoConversa> Historico,
         IReadOnlyList<MemoriaContexto> Memorias, string Pedido, bool SugerirTitulo, EstiloConversa? Estilo);
     public sealed record GeracaoPendente(Guid UsuarioId, Guid VidaId, Guid ConversaId, Guid OperacaoId,
         Guid MensagemId, DateTime DataInicioProcessamento);
@@ -155,10 +156,12 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             limiteHistorico = pedido.NumeroSequencial;
         }
 
-        if (!openAi.Disponivel)
-            return (ResultadoGeracaoConversa.Indisponivel, null, null);
         var config = await ObterConfiguracaoAsync(usuario, ct);
         if (config is null || config.Creditos is null or < 1 or > 1000000 || config.MaxTokensSaida is < 256 or > 4096)
+            return (ResultadoGeracaoConversa.Indisponivel, null, null);
+
+        var provedor = provedores.SingleOrDefault(p => p.Codigo == config.CodigoProvedor && p.Disponivel);
+        if (provedor is null)
             return (ResultadoGeracaoConversa.Indisponivel, null, null);
 
         var historico = await db.Database.SqlQuery<TurnoConversa>($"""
@@ -186,9 +189,14 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             ORDER BY m.Importancia DESC, COALESCE(m.DataAlteracao,m.DataCriacao) DESC, m.MemoriaId
             """).ToListAsync(ct);
 
+        var usarModeloComplexo = config.ModeloComplexoId.HasValue && config.LimiarCaracteres is >= 1 and <= 16000 &&
+            texto.Length + historico.Sum(turno => turno.Conteudo.Length) >= config.LimiarCaracteres;
+        var modeloId = usarModeloComplexo ? config.ModeloComplexoId!.Value : config.ModeloId;
+        var codigoModelo = usarModeloComplexo ? config.CodigoModeloComplexo! : config.CodigoModelo;
+
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             EXEC ia.usp_ReservarCreditos @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                @CicloCreditoId = {config.CicloCreditoId}, @FuncaoId = {config.FuncaoId}, @ModeloId = {config.ModeloId},
+                @CicloCreditoId = {config.CicloCreditoId}, @FuncaoId = {config.FuncaoId}, @ModeloId = {modeloId},
                 @VersaoConfiguracao = {config.VersaoConfiguracao}, @CreditosReservados = {config.Creditos.Value};
             """, ct);
 
@@ -213,11 +221,11 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             INSERT ia.Mensagens (MensagemId, ConversaId, NumeroSequencial, Papel, Conteudo,
                 StatusMensagem, CodigoOperacao, DataInicioProcessamento, ModeloCodigo, ConfiguracaoVersao, RespostaOriginalId)
             VALUES ({id}, {conversa}, @sequencia + CASE WHEN {respostaOriginal} IS NULL THEN 2 ELSE 1 END,
-                3, N'', 2, {operacao}, SYSUTCDATETIME(), {config.CodigoModelo}, {config.VersaoConfiguracao}, {respostaOriginal});
+                3, N'', 2, {operacao}, SYSUTCDATETIME(), {codigoModelo}, {config.VersaoConfiguracao}, {respostaOriginal});
             """, ct);
         await tx.CommitAsync(ct);
         return (ResultadoGeracaoConversa.Processando, new(operacao, id, null) { RespostaOriginalId = respostaOriginal },
-            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias, texto, sugerirTitulo, estilo));
+            new(provedor, codigoModelo, config.MaxTokensSaida, historico, memorias, texto, sugerirTitulo, estilo));
     }
 
     private async Task<Configuracao?> ObterConfiguracaoAsync(Guid usuario, CancellationToken ct)
@@ -225,12 +233,18 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
         var configuracoes = await db.Database.SqlQuery<Configuracao>($"""
             SELECT c.CicloCreditoId, f.FuncaoId, m.ModeloId, m.CodigoModelo, p.VersaoConfiguracao,
                 TRY_CONVERT(bigint, JSON_VALUE(p.ParametrosJson, '$.creditosPorResposta')) AS Creditos,
-                COALESCE(TRY_CONVERT(int, JSON_VALUE(p.ParametrosJson, '$.maxTokensSaida')), 1024) AS MaxTokensSaida
+                COALESCE(TRY_CONVERT(int, JSON_VALUE(p.ParametrosJson, '$.maxTokensSaida')), 1024) AS MaxTokensSaida,
+                prov.Codigo AS CodigoProvedor, complexo.ModeloId AS ModeloComplexoId,
+                complexo.CodigoModelo AS CodigoModeloComplexo,
+                TRY_CONVERT(int, JSON_VALUE(p.ParametrosJson, '$.limiarCaracteres')) AS LimiarCaracteres
             FROM ia.CiclosCreditos c
             JOIN ia.ConfiguracoesPlano p ON p.CodigoPlano = c.CodigoPlano AND p.Ativa = 1
             JOIN ia.Funcoes f ON f.FuncaoId = p.FuncaoId AND f.Codigo = 'CONVERSA' AND f.Ativa = 1
             JOIN ia.Modelos m ON m.ModeloId = p.ModeloId AND m.Ativo = 1 AND m.SuportaTexto = 1
-            JOIN ia.Provedores prov ON prov.ProvedorId = m.ProvedorId AND prov.Ativo = 1 AND prov.Codigo = 'OPENAI'
+            JOIN ia.Provedores prov ON prov.ProvedorId = m.ProvedorId AND prov.Ativo = 1
+            LEFT JOIN ia.Modelos complexo ON c.CodigoPlano = 'C' AND complexo.ProvedorId = m.ProvedorId
+                AND complexo.CodigoModelo = JSON_VALUE(p.ParametrosJson, '$.modeloComplexo')
+                AND complexo.Ativo = 1 AND complexo.SuportaTexto = 1
             JOIN assinaturas.Assinaturas a ON a.UsuarioId = c.UsuarioId AND a.StatusAssinatura = 'ATIVA'
             JOIN assinaturas.Planos plano ON plano.PlanoId = a.PlanoId AND plano.CodigoPlano = c.CodigoPlano
             WHERE c.UsuarioId = {usuario} AND c.StatusCiclo = 'ATIVO' AND c.DataInicio <= SYSUTCDATETIME()

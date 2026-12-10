@@ -17,6 +17,7 @@ public interface IConversasVida
     Task<IReadOnlyList<MensagemConversa>?> MensagensAsync(Guid usuario, Guid vida, Guid conversa,
         Guid? compartilhamento, int pagina, CancellationToken ct);
     Task<(OperacaoConversa Resultado, Guid Id)> CriarAsync(Guid usuario, Guid vida, string? titulo, CancellationToken ct);
+    Task<OperacaoConversa> ClassificarAsync(Guid usuario, Guid vida, Guid conversa, Guid? categoria, CancellationToken ct);
     Task<OperacaoConversa> EditarAsync(Guid usuario, Guid vida, Guid conversa, string? titulo, bool? arquivar, CancellationToken ct);
     Task<(OperacaoConversa Resultado, Guid Id)> CompartilharAsync(Guid usuario, Guid vida, Guid conversa,
         CompartilharConversaRequest dados, CancellationToken ct);

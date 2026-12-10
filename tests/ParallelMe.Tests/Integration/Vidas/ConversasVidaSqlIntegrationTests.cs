@@ -65,9 +65,23 @@ public sealed class ConversasVidaSqlIntegrationTests
             Assert.True(Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default, somenteFavoritas: true))!).Favorita);
 
 
+            var categoria = await db.Database.SqlQueryRaw<Guid>("""
+                SELECT CategoriaHistoriaId AS [Value] FROM vidas.CategoriasHistoria
+                WHERE VidaId IS NULL AND Nome = N'Estudos'
+                """).SingleAsync();
+            Assert.Equal(OperacaoConversa.NaoEncontrada,
+                await repo.ClassificarAsync(convidado.UsuarioId, vida, conversa, categoria, default));
+            Assert.Equal(OperacaoConversa.CategoriaInvalida,
+                await repo.ClassificarAsync(autor.UsuarioId, vida, conversa, Guid.NewGuid(), default));
+            Assert.Equal(OperacaoConversa.Sucesso, await repo.ClassificarAsync(autor.UsuarioId, vida, conversa, categoria, default));
             var copia = await repo.CompartilharAsync(autor.UsuarioId, vida, conversa,
                 new() { Modo = 2, Destinatarios = [convidado.UsuarioId] }, default);
             Assert.Equal(OperacaoConversa.Sucesso, copia.Resultado);
+            Assert.Equal(OperacaoConversa.Sucesso, await repo.ClassificarAsync(autor.UsuarioId, vida, conversa, null, default));
+            var copiaFiltrada = Assert.Single((await repo.PesquisarAsync(
+                convidado.UsuarioId, vida, "antiga", categoria, null, null, 1, default))!);
+            Assert.Equal(copia.Id, copiaFiltrada.CompartilhamentoId);
+            Assert.Equal(categoria, copiaFiltrada.CategoriaId);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT ia.Mensagens (ConversaId, NumeroSequencial, Papel, Conteudo)
                 VALUES ({conversa}, 3, 3, N'palavra posterior');

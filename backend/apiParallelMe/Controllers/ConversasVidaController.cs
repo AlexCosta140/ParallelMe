@@ -160,6 +160,19 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         };
     }
 
+    [HttpPut("conversas/{conversaId:guid}/categoria")]
+    public Task<IActionResult> DefinirCategoria(Guid vidaId, Guid conversaId, CategoriaConversaRequest dados, CancellationToken ct)
+        => Classificar(vidaId, conversaId, dados.CategoriaId, ct);
+
+    [HttpDelete("conversas/{conversaId:guid}/categoria")]
+    public Task<IActionResult> RemoverCategoria(Guid vidaId, Guid conversaId, CancellationToken ct)
+        => Classificar(vidaId, conversaId, null, ct);
+
+    private async Task<IActionResult> Classificar(Guid vida, Guid conversa, Guid? categoria, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.ClassificarAsync(usuario, vida, conversa, categoria, ct))
+            : Unauthorized();
+
     [HttpPut("conversas/{conversaId:guid}/titulo")]
     public async Task<IActionResult> Renomear(Guid vidaId, Guid conversaId, TituloConversaRequest dados, CancellationToken ct)
         => Identificar(out var usuario)
@@ -279,6 +292,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         OperacaoConversa.Sucesso => NoContent(),
         OperacaoConversa.NaoEncontrada => NotFound(),
         OperacaoConversa.Proibida => Forbid(),
+        OperacaoConversa.CategoriaInvalida => BadRequest(new { codigo = "CONVERSA_CATEGORIA_INVALIDA" }),
         OperacaoConversa.NomePastaEmUso => Conflict(new { codigo = "CONVERSA_NOME_PASTA_EM_USO" }),
         OperacaoConversa.DestinatariosInvalidos => BadRequest(new { codigo = "CONVERSA_DESTINATARIOS_INVALIDOS" }),
         _ => throw new InvalidOperationException("Resultado de conversa desconhecido.")

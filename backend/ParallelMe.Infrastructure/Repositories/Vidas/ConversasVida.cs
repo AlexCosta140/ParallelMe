@@ -20,8 +20,11 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
                     WHERE f.UsuarioId = {usuario} AND f.ConversaId = c.ConversaId
                         AND (f.CompartilhamentoId = c.CompartilhamentoId OR
                             (f.CompartilhamentoId IS NULL AND c.CompartilhamentoId IS NULL))
-                ) THEN 1 ELSE 0 END AS bit) AS Favorita, organizacao.PastaId, original.TituloSugerido
+                ) THEN 1 ELSE 0 END AS bit) AS Favorita, organizacao.PastaId, original.TituloSugerido,
+                CASE WHEN c.Modo = 2 THEN compartilhamento.CategoriaSnapshotId ELSE fonte.CategoriaHistoriaId END AS CategoriaId
             FROM ia.ConversasAcessiveis({usuario}, {vida}) c
+            JOIN ia.Conversas fonte ON fonte.ConversaId = c.ConversaId
+            LEFT JOIN ia.ConversaCompartilhamentos compartilhamento ON compartilhamento.CompartilhamentoId = c.CompartilhamentoId
             LEFT JOIN ia.Conversas original ON original.ConversaId = c.ConversaId
                 AND c.CompartilhamentoId IS NULL AND original.IniciadaPorUsuarioId = {usuario}
             LEFT JOIN ia.ConversasEmPastas organizacao ON organizacao.UsuarioId = {usuario}
@@ -142,9 +145,10 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
         var escopo = destinatarios.Length == 0 ? 1 : 2;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT ia.ConversaCompartilhamentos (CompartilhamentoId, ConversaId, CompartilhadoPorUsuarioId,
-                TipoCompartilhamento, EscopoCompartilhamento, TituloSnapshot)
+                TipoCompartilhamento, EscopoCompartilhamento, TituloSnapshot, CategoriaSnapshotId)
             SELECT {id}, ConversaId, {usuario}, {dados.Modo}, {escopo},
-                CASE WHEN {dados.Modo} = 2 THEN Titulo ELSE NULL END
+                CASE WHEN {dados.Modo} = 2 THEN Titulo END,
+                CASE WHEN {dados.Modo} = 2 THEN CategoriaHistoriaId END
             FROM ia.Conversas WHERE ConversaId = {conversa};
 
             IF {dados.Modo} = 2
@@ -206,8 +210,11 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
 
             UNION ALL
 
-            SELECT c.ConversaId, c.CompartilhamentoId, 'conversa', c.Titulo, NULL, c.DataReferencia
+            SELECT c.ConversaId, c.CompartilhamentoId, 'conversa', c.Titulo,
+                CASE WHEN c.Modo = 2 THEN s.CategoriaSnapshotId ELSE fonte.CategoriaHistoriaId END, c.DataReferencia
             FROM ia.ConversasAcessiveis({usuario}, {vida}) c
+            JOIN ia.Conversas fonte ON fonte.ConversaId = c.ConversaId
+            LEFT JOIN ia.ConversaCompartilhamentos s ON s.CompartilhamentoId = c.CompartilhamentoId
             WHERE CHARINDEX({termo}, c.Titulo) > 0
                 OR (c.Modo <> 2 AND EXISTS (SELECT 1 FROM ia.Mensagens m
                     WHERE m.ConversaId = c.ConversaId AND m.Papel IN (2,3) AND m.StatusMensagem = 1
