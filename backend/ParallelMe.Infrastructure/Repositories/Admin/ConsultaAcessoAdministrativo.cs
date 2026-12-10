@@ -33,11 +33,13 @@ public sealed partial class ConsultaAcessoAdministrativo(ParallelMeDbContext db)
         string? CodigoPermissao, string? NomePermissao, string? ModuloPermissao, bool? PermissaoAtiva);
 
     public async Task<IReadOnlyList<PerfilAdministrativo>?> ListarPerfisAsync(Guid usuario, bool incluirInativos,
-        int pagina, CancellationToken ct)
+        int pagina, CancellationToken ct, Guid? perfilId = null, Guid? permissaoId = null)
     {
         const string codigo = "SISTEMA.CONSULTAR_PERFIS";
         const int tamanho = 30;
         var permitido = Permitido(usuario, codigo);
+        if (permissaoId.HasValue)
+            permitido = permitido.Where(_ => Permitido(usuario, "SISTEMA.CONSULTAR_PERMISSOES").Any());
         if (!await permitido.AnyAsync(ct))
             return null;
 
@@ -46,7 +48,11 @@ public sealed partial class ConsultaAcessoAdministrativo(ParallelMeDbContext db)
                 p.Codigo AS CodigoPermissao, p.Nome AS NomePermissao, p.Modulo AS ModuloPermissao, p.Ativa AS PermissaoAtiva
             FROM (
                 SELECT PerfilAcessoId, Codigo, Nome, Descricao, Sistema, Ativo FROM admin.PerfisAcesso
-                WHERE Ativo = 1 OR {incluirInativos} = 1
+                WHERE (Ativo = 1 OR {incluirInativos} = 1)
+                    AND ({perfilId} IS NULL OR PerfilAcessoId = {perfilId})
+                    AND ({permissaoId} IS NULL OR EXISTS (
+                        SELECT 1 FROM admin.PerfilPermissoes pp
+                        WHERE pp.PerfilAcessoId = PerfisAcesso.PerfilAcessoId AND pp.PermissaoId = {permissaoId}))
                 ORDER BY Nome, PerfilAcessoId OFFSET {(pagina - 1) * tamanho} ROWS FETCH NEXT {tamanho} ROWS ONLY
             ) perfil
             LEFT JOIN admin.PerfilPermissoes pp ON pp.PerfilAcessoId = perfil.PerfilAcessoId

@@ -10,3 +10,5 @@ public sealed record PerfilDoAdministrador(Guid PerfilId, string Codigo, string 
 
 public sealed record EventoAuditoriaAdministrativa(long EventoId, Guid? OperadorUsuarioId,
     string Acao, string Modulo, string? Entidade, string? EntidadeId, DateTime DataEvento);
+
+public sealed record ContagemPainelAdministrativo(string Chave, long Total);
