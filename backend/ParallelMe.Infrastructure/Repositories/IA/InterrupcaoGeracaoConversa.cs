@@ -73,7 +73,7 @@ public sealed partial class GeracaoConversas
 
         using var cancelamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var chamada = openAi.GerarAsync(contexto.Modelo, contexto.MaxTokens, contexto.Historico,
-            memorias, mensagem, cancelamento.Token);
+            memorias, mensagem, contexto.SugerirTitulo, cancelamento.Token);
         try
         {
             while (await Task.WhenAny(chamada, Task.Delay(TimeSpan.FromSeconds(1), cancelamento.Token)) != chamada)

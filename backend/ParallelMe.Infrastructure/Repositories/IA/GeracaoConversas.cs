@@ -21,7 +21,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
     private sealed record OperacaoAnterior(Guid MensagemId, string Conteudo, byte StatusMensagem, string Pedido, Guid? RespostaOriginalId);
     private sealed record PedidoOriginal(string Conteudo, long NumeroSequencial);
     private sealed record Contexto(string Modelo, int MaxTokens, IReadOnlyList<TurnoConversa> Historico,
-        IReadOnlyList<MemoriaContexto> Memorias, string Pedido);
+        IReadOnlyList<MemoriaContexto> Memorias, string Pedido, bool SugerirTitulo);
     public sealed record GeracaoPendente(Guid UsuarioId, Guid VidaId, Guid ConversaId, Guid OperacaoId,
         Guid MensagemId, DateTime DataInicioProcessamento);
 
@@ -192,6 +192,11 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
                 @VersaoConfiguracao = {config.VersaoConfiguracao}, @CreditosReservados = {config.Creditos.Value};
             """, ct);
 
+        var sugerirTitulo = respostaOriginal is null && await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS [Value] FROM ia.Conversas
+            WHERE ConversaId = {conversa} AND NULLIF(LTRIM(RTRIM(Titulo)), N'') IS NULL AND TituloSugerido IS NULL
+            """).AnyAsync(ct);
+
         var id = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             DECLARE @sequencia bigint = COALESCE((SELECT MAX(NumeroSequencial) FROM ia.Mensagens
@@ -208,7 +213,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             """, ct);
         await tx.CommitAsync(ct);
         return (ResultadoGeracaoConversa.Processando, new(operacao, id, null) { RespostaOriginalId = respostaOriginal },
-            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias, texto));
+            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias, texto, sugerirTitulo));
     }
 
     private async Task<Configuracao?> ObterConfiguracaoAsync(Guid usuario, CancellationToken ct)
@@ -296,7 +301,11 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
                     VALUES ({id}, {memoria.MemoriaId}, {memoria.Titulo}, {memoria.Versao}, {memoria.Visibilidade});
                     """, ct);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE ia.Conversas SET DataUltimaAtividade = SYSUTCDATETIME() WHERE ConversaId = {conversa};
+                UPDATE ia.Conversas
+                SET DataUltimaAtividade = SYSUTCDATETIME(),
+                    TituloSugerido = CASE WHEN NULLIF(LTRIM(RTRIM(Titulo)), N'') IS NULL
+                        THEN COALESCE(TituloSugerido, {texto!.TituloSugerido}) ELSE TituloSugerido END
+                WHERE ConversaId = {conversa};
                 """, ct);
         }
 

@@ -19,7 +19,7 @@ public sealed class CompartilharConversaRequest
 }
 
 public sealed record ConversaAcessivel(Guid ConversaId, Guid? CompartilhamentoId, string? Titulo,
-    Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia, bool Favorita = false, Guid? PastaId = null);
+    Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia, bool Favorita = false, Guid? PastaId = null, string? TituloSugerido = null);
 public sealed record MensagemConversa(Guid MensagemId, long NumeroSequencial, byte Papel,
     string Conteudo, DateTime DataCriacao, Guid? RespostaOriginalId = null);
 public sealed record ResultadoPesquisaVida(Guid Id, Guid? CompartilhamentoId, string Tipo, string? Titulo,

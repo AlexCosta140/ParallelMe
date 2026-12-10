@@ -71,7 +71,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
             });
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
-            var criada = await repo.CriarAsync(autor.UsuarioId, vida, "Conversa com contexto", default);
+            var criada = await repo.CriarAsync(autor.UsuarioId, vida, null, default);
             Assert.Equal(OperacaoConversa.Sucesso, criada.Resultado);
             conversa = criada.Id;
             var agora = DateTime.UtcNow;
@@ -124,6 +124,20 @@ public sealed class GeracaoConversasSqlIntegrationTests
             var resposta = await geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dados, default);
             Assert.Equal(ResultadoGeracaoConversa.Sucesso, resposta.Resultado);
             Assert.Equal("Isso é uma hipótese.", resposta.Resposta?.Conteudo);
+            var conversaOriginal = Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!,
+                c => c.CompartilhamentoId is null);
+            Assert.Equal("Estudos de música", conversaOriginal.TituloSugerido);
+            Assert.True(string.IsNullOrWhiteSpace(conversaOriginal.Titulo));
+            var conversaCompartilhada = Assert.Single((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default))!);
+            Assert.Null(conversaCompartilhada.TituloSugerido);
+            Assert.True(string.IsNullOrWhiteSpace(conversaCompartilhada.Titulo));
+
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.EditarAsync(autor.UsuarioId, vida, conversa, "Meus estudos de piano", null, default));
+            var editada = Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!,
+                c => c.CompartilhamentoId is null);
+            Assert.Equal("Meus estudos de piano", editada.Titulo);
+            Assert.Null(editada.TituloSugerido);
             var repetida = await geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dados, default);
             Assert.Equal(resposta.Resposta, repetida.Resposta);
             Assert.Equal(1, remoto.Chamadas);
@@ -225,6 +239,10 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
                     new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
             Assert.Equal(4, remoto.Chamadas);
+            var aposRegeneracao = Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!,
+                c => c.CompartilhamentoId is null);
+            Assert.Equal("Meus estudos de piano", aposRegeneracao.Titulo);
+            Assert.Null(aposRegeneracao.TituloSugerido);
 
             var memorias = new MemoriaRepository(db);
             var sugestao = Assert.Single((await memorias.ListarSugestoesAsync(autor.UsuarioId, vida, 1, default))!);
@@ -303,6 +321,8 @@ public sealed class GeracaoConversasSqlIntegrationTests
             using var json = JsonDocument.Parse(texto);
             Assert.False(json.RootElement.GetProperty("store").GetBoolean());
             Assert.Equal("json_object", json.RootElement.GetProperty("response_format").GetProperty("type").GetString());
+            var instrucoes = json.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
+            Assert.Equal(Chamadas == 1, instrucoes!.Contains("tituloSugerido", StringComparison.Ordinal));
             Assert.Contains("PUBLICA_PERMITIDA", texto);
             Assert.DoesNotContain("PRIVADA_OMITIDA", texto);
             Assert.DoesNotContain("BLOQUEADA_OMITIDA", texto);
@@ -329,7 +349,8 @@ public sealed class GeracaoConversasSqlIntegrationTests
             var conteudo = JsonSerializer.Serialize(new
             {
                 resposta = VerificarRegeneracao ? "Uma nova hipótese." : "Isso é uma hipótese.",
-                sugestaoMemoria = VerificarRegeneracao ? "PUBLICA_PERMITIDA" : "Toco piano há dez anos."
+                sugestaoMemoria = VerificarRegeneracao ? "PUBLICA_PERMITIDA" : "Toco piano há dez anos.",
+                tituloSugerido = "Estudos de música"
             });
             return new(HttpStatusCode.OK)
             {
