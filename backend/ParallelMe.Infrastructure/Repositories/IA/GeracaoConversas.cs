@@ -10,7 +10,7 @@ using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.IA;
 
-public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas openAi) : IGeracaoConversas
+public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas openAi) : IGeracaoConversas
 {
     private static readonly TimeSpan ValidadeGeracao = TimeSpan.FromMinutes(2);
     private SegurancaVida Seguranca => new(db);
@@ -56,19 +56,18 @@ public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas ope
         {
             var memoriaJson = contexto.Memorias.Count == 0 ? "" : JsonSerializer.Serialize(
                 contexto.Memorias.Select(m => new { m.Titulo, m.Conteudo }));
-            gerado = await openAi.GerarAsync(contexto.Modelo, contexto.MaxTokens, contexto.Historico, memoriaJson, mensagem, ct);
+            gerado = await AguardarProvedorAsync(resposta.MensagemId, contexto, memoriaJson, mensagem, ct);
         }
-        catch (ParametroSistemaIndisponivelException)
+        catch (Exception ex) when (ex is ParametroSistemaIndisponivelException or OperationCanceledException or SqlException)
         {
             // A reserva precisa ser liquidada mesmo se o cliente encerrar a requisição.
         }
 
         using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var pendente = new GeracaoPendente(usuario, vida, conversa, dados.OperacaoId, resposta.MensagemId, DateTime.UtcNow);
-        var concluido = await FinalizarAsync(pendente, gerado, contexto.Memorias, apenasVencido: false, limite.Token);
-        return concluido && gerado is not null
-            ? (ResultadoGeracaoConversa.Sucesso, resposta with { Conteudo = gerado.Conteudo })
-            : (ResultadoGeracaoConversa.Falhou, resposta);
+        var estadoFinal = await FinalizarAsync(pendente, gerado, contexto.Memorias, apenasVencido: false, limite.Token);
+        return (estadoFinal, estadoFinal == ResultadoGeracaoConversa.Sucesso
+            ? resposta with { Conteudo = gerado!.Conteudo } : resposta);
     }
 
     private async Task<(ResultadoGeracaoConversa, RespostaGeradaConversa?, Contexto?)> PrepararAsync(
@@ -106,6 +105,7 @@ public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas ope
             {
                 1 => ResultadoGeracaoConversa.Sucesso,
                 2 => ResultadoGeracaoConversa.Processando,
+                4 => ResultadoGeracaoConversa.Interrompida,
                 _ => ResultadoGeracaoConversa.Falhou
             };
             return (estado, new(operacao, anterior.MensagemId,
@@ -190,7 +190,7 @@ public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas ope
             WHERE ConversaId = {conversa} AND TipoCompartilhamento = 1 AND StatusCompartilhamento = 1
             """).AnyAsync(ct);
 
-    private async Task<bool> FinalizarAsync(GeracaoPendente pendente, TextoGerado? texto,
+    private async Task<ResultadoGeracaoConversa> FinalizarAsync(GeracaoPendente pendente, TextoGerado? texto,
         IReadOnlyList<MemoriaContexto> memorias, bool apenasVencido, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -202,13 +202,12 @@ public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas ope
         var conversa = pendente.ConversaId;
         var operacao = pendente.OperacaoId;
         var id = pendente.MensagemId;
-        var inicio = await db.Database.SqlQuery<DateTime>($"""
-            SELECT DataInicioProcessamento AS [Value] FROM ia.Mensagens
-            WHERE MensagemId = {id} AND CodigoOperacao = {operacao} AND ConversaId = {conversa} AND StatusMensagem = 2
-                AND Papel = 3 AND DataInicioProcessamento IS NOT NULL
-            """).Select(data => (DateTime?)data).SingleOrDefaultAsync(ct);
-        if (inicio is null || (apenasVencido && inicio > DateTime.UtcNow - ValidadeGeracao))
-            return false;
+        var estado = await EstadoAsync(conversa, operacao, ct);
+        if (estado?.StatusMensagem == 4)
+            return ResultadoGeracaoConversa.Interrompida;
+        if (estado is not { StatusMensagem: 2, DataInicioProcessamento: DateTime inicio } ||
+            estado.MensagemId != id || (apenasVencido && inicio > DateTime.UtcNow - ValidadeGeracao))
+            return ResultadoGeracaoConversa.Falhou;
 
         var podePublicar = texto is not null && inicio > DateTime.UtcNow - ValidadeGeracao &&
             vida?.StatusVida == StatusVidaEnum.Ativa && await Seguranca.Elegiveis(usuario).AnyAsync(ct) &&
@@ -234,20 +233,8 @@ public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas ope
             }
         }
 
-        var status = podePublicar ? (byte)1 : (byte)3;
-        var conteudo = podePublicar ? texto!.Conteudo : "";
-        var entrada = texto?.TokensEntrada;
-        var saida = texto?.TokensSaida;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE ia.Mensagens SET StatusMensagem = {status}, DataConclusao = SYSUTCDATETIME(),
-                Conteudo = CASE WHEN Papel = 3 THEN {conteudo} ELSE Conteudo END,
-                TokensEntrada = CASE WHEN Papel = 3 THEN {entrada} ELSE NULL END,
-                TokensSaida = CASE WHEN Papel = 3 THEN {saida} ELSE NULL END
-            WHERE ConversaId = {conversa} AND CodigoOperacao = {operacao} AND StatusMensagem = 2 AND Papel IN (2,3);
-
-            EXEC ia.usp_FinalizarCreditosConversa @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                @Concluido = {podePublicar}, @TokensEntrada = {entrada}, @TokensSaida = {saida};
-            """, ct);
+        await LiquidarAsync(usuario, conversa, operacao, podePublicar ? (byte)1 : (byte)3,
+            texto, ct);
 
         if (podePublicar)
         {
@@ -263,7 +250,7 @@ public sealed class GeracaoConversas(ParallelMeDbContext db, OpenAiConversas ope
         }
 
         await tx.CommitAsync(ct);
-        return podePublicar;
+        return podePublicar ? ResultadoGeracaoConversa.Sucesso : ResultadoGeracaoConversa.Falhou;
     }
 
     public async Task<IReadOnlyList<GeracaoPendente>> ListarVencidasAsync(CancellationToken ct)

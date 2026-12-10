@@ -65,8 +65,26 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             ResultadoGeracaoConversa.Conflito => Conflict(new { codigo = "CONVERSA_OPERACAO_EM_CONFLITO" }),
             ResultadoGeracaoConversa.SaldoInsuficiente => StatusCode(402, new { codigo = "CREDITOS_IA_INSUFICIENTES" }),
             ResultadoGeracaoConversa.Indisponivel => StatusCode(503, new { codigo = "IA_INDISPONIVEL" }),
+            ResultadoGeracaoConversa.Interrompida => Conflict(new { codigo = "GERACAO_IA_INTERROMPIDA", resposta }),
             ResultadoGeracaoConversa.Falhou => StatusCode(502, new { codigo = "GERACAO_IA_FALHOU", resposta }),
             _ => throw new InvalidOperationException("Resultado de geração desconhecido.")
+        };
+    }
+
+    [HttpPost("conversas/{conversaId:guid}/geracoes/{operacaoId:guid}/interromper")]
+    public async Task<IActionResult> Interromper(Guid vidaId, Guid conversaId, Guid operacaoId,
+        [FromServices] IGeracaoConversas geracao, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var resultado = await geracao.InterromperAsync(usuario, vidaId, conversaId, operacaoId, ct);
+        return resultado switch
+        {
+            ResultadoGeracaoConversa.Interrompida => NoContent(),
+            ResultadoGeracaoConversa.NaoEncontrada => NotFound(),
+            ResultadoGeracaoConversa.Conflito => Conflict(new { codigo = "GERACAO_IA_JA_FINALIZADA" }),
+            _ => throw new InvalidOperationException("Resultado de interrupção desconhecido.")
         };
     }
 
