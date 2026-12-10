@@ -100,10 +100,14 @@ public sealed class EditorialSuporteSqlIntegrationTests
 
             var parametros = new ParametrosAdministrativos(db);
             Assert.Null(await parametros.ListarAsync(uid, default));
+            Assert.Equal(ResultadoParametroAdministrativo.Proibido,
+                (await parametros.HistoricoAsync(uid, chave, 1, default)).Resultado);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
                 SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SISTEMA.CONSULTAR_PARAMETROS';
                 """);
+            Assert.Equal(ResultadoParametroAdministrativo.NaoEncontrado,
+                (await parametros.HistoricoAsync(uid, "PARAMETRO.NAO.EXPOSTO", 1, default)).Resultado);
             var parametro = Assert.Single((await parametros.ListarAsync(uid, default))!, p => p.Chave == chave);
             var mudanca = new AtualizarParametroAdministrativo
             {
@@ -127,6 +131,13 @@ public sealed class EditorialSuporteSqlIntegrationTests
                 SELECT COUNT(*) AS [Value] FROM admin.AuditoriaAdministrativa
                 WHERE AdministradorUsuarioId = {uid} AND Acao = 'ALTERAR_PARAMETRO' AND EntidadeId = {chave}
                 """).SingleAsync());
+
+            var (resultadoHistorico, revisoesParametro) = await parametros.HistoricoAsync(uid, chave, 1, default);
+            Assert.Equal(ResultadoParametroAdministrativo.Sucesso, resultadoHistorico);
+            var revisao = Assert.Single(revisoesParametro, r => r.OperadorUsuarioId == uid);
+            Assert.Equal(parametro.Valor, revisao.ValorAnterior);
+            Assert.Equal(mudanca.Valor, revisao.ValorNovo);
+            Assert.Equal(mudanca.Motivo, revisao.Motivo);
 
             var criada = await editorial.CriarAsync(uid, dados, default);
             Assert.Equal(ResultadoEditorial.Sucesso, criada.Resultado);

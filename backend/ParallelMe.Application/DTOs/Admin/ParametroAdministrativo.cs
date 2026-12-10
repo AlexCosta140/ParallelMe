@@ -18,3 +18,6 @@ public sealed class AtualizarParametroAdministrativo
 }
 
 public enum ResultadoParametroAdministrativo { Sucesso, Proibido, NaoEncontrado, Invalido, Conflito }
+
+public sealed record RevisaoParametroAdministrativo(long AuditoriaId, Guid? OperadorUsuarioId,
+    int? ValorAnterior, int? ValorNovo, string? Motivo, DateTime DataAlteracao);

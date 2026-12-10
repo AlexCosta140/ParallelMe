@@ -22,6 +22,23 @@ public sealed class ParametrosAdministrativosController(IParametrosAdministrativ
         return itens is null ? Forbid() : Ok(itens);
     }
 
+    [HttpGet("{chave}/historico")]
+    public async Task<IActionResult> Historico([StringLength(150)] string chave, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default)
+    {
+        if (!Identificar(out var operador))
+            return Unauthorized();
+
+        var (resultado, revisoes) = await parametros.HistoricoAsync(operador, chave, pagina, ct);
+        return resultado switch
+        {
+            ResultadoParametroAdministrativo.Sucesso => Ok(revisoes),
+            ResultadoParametroAdministrativo.Proibido => Forbid(),
+            ResultadoParametroAdministrativo.NaoEncontrado => NotFound(),
+            _ => throw new InvalidOperationException("Resultado do histórico de parâmetros desconhecido.")
+        };
+    }
+
     [HttpPut("{chave}")]
     public async Task<IActionResult> Atualizar([StringLength(150)] string chave, AtualizarParametroAdministrativo dados,
         CancellationToken ct)
