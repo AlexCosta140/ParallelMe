@@ -79,6 +79,8 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         services.AddScoped<IConsultasComerciais, ConsultasComerciais>();
+        services.AddScoped<MercadoPago>();
+        services.AddScoped<FluxoPagamentos>();
         return services;
     }
 }

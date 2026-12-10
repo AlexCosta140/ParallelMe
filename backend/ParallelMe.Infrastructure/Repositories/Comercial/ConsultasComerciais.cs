@@ -15,7 +15,7 @@ public sealed class ConsultasComerciais(ParallelMeDbContext db, TimeProvider? re
     {
         var agora = Agora;
         return await db.Database.SqlQuery<PlanoCatalogo>($"""
-            SELECT p.CodigoPlano, p.Nome, p.Descricao, p.ValorMensal, p.Moeda, p.QuantidadeVidasIncluidas,
+            SELECT p.PlanoId, p.CodigoPlano, p.Nome, p.Descricao, p.ValorMensal, p.Moeda, p.QuantidadeVidasIncluidas,
                 CONVERT(bit, CASE WHEN p.DisponivelParaVenda = 1 AND p.ValorMensal IS NOT NULL THEN 1 ELSE 0 END) AS DisponivelParaVenda,
                 f.QuantidadeCreditos AS FranquiaCreditos, a.EspacoBytes AS CotaArmazenamentoBytes
             FROM assinaturas.Planos p

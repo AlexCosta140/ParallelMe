@@ -1,6 +1,6 @@
 namespace ParallelMe.Application.DTOs.Comercial;
 
-public sealed record PlanoCatalogo(string CodigoPlano, string Nome, string? Descricao, decimal? ValorMensal,
+public sealed record PlanoCatalogo(Guid PlanoId, string CodigoPlano, string Nome, string? Descricao, decimal? ValorMensal,
     string Moeda, short QuantidadeVidasIncluidas, bool DisponivelParaVenda, long? FranquiaCreditos, long? CotaArmazenamentoBytes);
 
 public sealed record PacoteCreditosCatalogo(Guid PacoteCreditoId, string Nome, string? Descricao,
