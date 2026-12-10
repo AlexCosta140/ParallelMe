@@ -21,7 +21,7 @@ public sealed class CompartilharConversaRequest
 public sealed record ConversaAcessivel(Guid ConversaId, Guid? CompartilhamentoId, string? Titulo,
     Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia);
 public sealed record MensagemConversa(Guid MensagemId, long NumeroSequencial, byte Papel,
-    string Conteudo, DateTime DataCriacao);
+    string Conteudo, DateTime DataCriacao, Guid? RespostaOriginalId = null);
 public sealed record ResultadoPesquisaVida(Guid Id, Guid? CompartilhamentoId, string Tipo, string? Titulo,
     Guid? CategoriaId, DateTime DataReferencia);
 public enum OperacaoConversa { Sucesso, NaoEncontrada, Proibida, DestinatariosInvalidos }

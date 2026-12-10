@@ -36,12 +36,12 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
             return null;
 
         var mensagens = db.Database.SqlQuery<MensagemConversa>($"""
-            SELECT m.MensagemId, m.NumeroSequencial, m.Papel, m.Conteudo, m.DataCriacao FROM ia.Mensagens m
+            SELECT m.MensagemId, m.NumeroSequencial, m.Papel, m.Conteudo, m.DataCriacao, m.RespostaOriginalId FROM ia.Mensagens m
             WHERE m.ConversaId = {conversa} AND m.Papel IN (2,3) AND m.StatusMensagem = 1
             """).Where(m => fontes.Any(c => c.Modo != 2));
         var copias = db.Database.SqlQuery<MensagemConversa>($"""
             SELECT m.MensagemOriginalId AS MensagemId, m.NumeroSequencial, m.Papel,
-                   m.ConteudoSnapshot AS Conteudo, m.DataMensagemOriginal AS DataCriacao
+                   m.ConteudoSnapshot AS Conteudo, m.DataMensagemOriginal AS DataCriacao, m.RespostaOriginalId
             FROM ia.ConversaCompartilhamentoMensagens m
             WHERE m.CompartilhamentoId = {compartilhamento} AND m.Papel IN (2,3)
             """).Where(m => fontes.Any(c => c.Modo == 2));
@@ -131,8 +131,8 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
 
             IF {dados.Modo} = 2
                 INSERT ia.ConversaCompartilhamentoMensagens (CompartilhamentoId, MensagemOriginalId,
-                    NumeroSequencial, Papel, ConteudoSnapshot, DataMensagemOriginal)
-                SELECT {id}, MensagemId, NumeroSequencial, Papel, Conteudo, DataCriacao FROM ia.Mensagens
+                    NumeroSequencial, Papel, ConteudoSnapshot, DataMensagemOriginal, RespostaOriginalId)
+                SELECT {id}, MensagemId, NumeroSequencial, Papel, Conteudo, DataCriacao, RespostaOriginalId FROM ia.Mensagens
                 WHERE ConversaId = {conversa} AND Papel IN (2,3) AND StatusMensagem = 1;
             """, ct);
         foreach (var destinatario in destinatarios)

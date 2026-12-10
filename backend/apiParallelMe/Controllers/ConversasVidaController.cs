@@ -55,7 +55,25 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
 
-        var (resultado, resposta) = await geracao.EnviarAsync(usuario, vidaId, conversaId, dados, ct);
+        return ResultadoGeracao(await geracao.EnviarAsync(usuario, vidaId, conversaId, dados, ct));
+    }
+
+    [HttpPost("conversas/{conversaId:guid}/mensagens/{mensagemId:guid}/regenerar")]
+    [EnableRateLimiting("GeracaoConversa")]
+    public async Task<IActionResult> Regenerar(Guid vidaId, Guid conversaId, Guid mensagemId,
+        RegenerarRespostaConversaRequest dados, [FromServices] IGeracaoConversas geracao, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        if (dados.OperacaoId == Guid.Empty)
+            return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
+
+        return ResultadoGeracao(await geracao.RegenerarAsync(usuario, vidaId, conversaId, mensagemId, dados.OperacaoId, ct));
+    }
+
+    private IActionResult ResultadoGeracao((ResultadoGeracaoConversa Estado, RespostaGeradaConversa? Resposta) geracao)
+    {
+        var (resultado, resposta) = geracao;
         return resultado switch
         {
             ResultadoGeracaoConversa.Sucesso => Ok(resposta),
