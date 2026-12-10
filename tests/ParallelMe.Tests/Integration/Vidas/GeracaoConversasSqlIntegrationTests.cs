@@ -261,6 +261,9 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 pedido => Assert.Equal(dados.Mensagem, pedido.Conteudo),
                 primeira => Assert.Equal(original, primeira.MensagemId),
                 versao => Assert.Equal(original, versao.RespostaOriginalId));
+            var resumo = await repo.ResumirAsync(autor.UsuarioId, vida, conversa, null, default);
+            Assert.Equal(3, resumo!.MensagensAnalisadas);
+            Assert.Equal(new[] { dados.Mensagem, "Uma nova hipótese." }, resumo.Trechos.Select(t => t.Conteudo));
             Assert.Equal(2, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
 
             var copia = await repo.CompartilharAsync(autor.UsuarioId, vida, conversa,

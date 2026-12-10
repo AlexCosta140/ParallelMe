@@ -44,3 +44,8 @@ public sealed class NomePastaConversaRequest
 public sealed record MoverConversaRequest(Guid PastaId);
 
 public sealed record CategoriaConversaRequest(Guid CategoriaId);
+
+public sealed record ResumoConversa(int MensagensAnalisadas, bool TemMensagensAnteriores,
+    IReadOnlyList<TrechoResumoConversa> Trechos);
+
+public sealed record TrechoResumoConversa(Guid MensagemId, long NumeroSequencial, byte Papel, string Conteudo);

@@ -55,6 +55,13 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
         if (!await fontes.AnyAsync(ct))
             return null;
 
+        return await MensagensVisiveis(fontes, conversa, compartilhamento).OrderBy(m => m.NumeroSequencial)
+            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
+
+    private IQueryable<MensagemConversa> MensagensVisiveis(IQueryable<ConversaAcessivel> fontes, Guid conversa,
+        Guid? compartilhamento)
+    {
         var mensagens = db.Database.SqlQuery<MensagemConversa>($"""
             SELECT m.MensagemId, m.NumeroSequencial, m.Papel, m.Conteudo, m.DataCriacao, m.RespostaOriginalId FROM ia.Mensagens m
             WHERE m.ConversaId = {conversa} AND m.Papel IN (2,3) AND m.StatusMensagem = 1
@@ -65,8 +72,7 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
             FROM ia.ConversaCompartilhamentoMensagens m
             WHERE m.CompartilhamentoId = {compartilhamento} AND m.Papel IN (2,3)
             """).Where(m => fontes.Any(c => c.Modo == 2));
-        return await mensagens.Concat(copias).OrderBy(m => m.NumeroSequencial)
-            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+        return mensagens.Concat(copias);
     }
 
     private async Task<bool> BloquearVidaAsync(Guid usuario, Guid vida, CancellationToken ct)
