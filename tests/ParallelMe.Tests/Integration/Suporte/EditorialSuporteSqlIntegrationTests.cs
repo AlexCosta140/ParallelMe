@@ -1,3 +1,4 @@
+using ParallelMe.Application.DTOs.IA;
 using ParallelMe.Infrastructure.Repositories.IA;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.DTOs.Suporte;
@@ -73,6 +74,26 @@ public sealed class EditorialSuporteSqlIntegrationTests
             Assert.Equal("gpt-4.1", conversa.ModeloComplexo);
             Assert.Contains(configuracoes, c => c.Funcao == "RESUMO" && c.VersaoConfiguracao is null);
 
+            var parametrosIa = new EditarConfiguracaoIa
+            {
+                VersaoAtual = 0, Provedor = "OPENAI", Modelo = "gpt-4.1-mini",
+                CreditosPorResposta = 2, MaxTokensSaida = 512
+            };
+            Assert.Equal(ResultadoEdicaoIa.Proibido, (await ia.EditarAsync(uid, "B", "RESUMO", parametrosIa, default)).Resultado);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'IA.GERIR_CONFIGURACOES';
+                """);
+            Assert.Equal((ResultadoEdicaoIa.Sucesso, 1), await ia.EditarAsync(uid, "B", "RESUMO", parametrosIa, default));
+            Assert.Equal((ResultadoEdicaoIa.Conflito, 1), await ia.EditarAsync(uid, "B", "RESUMO", parametrosIa, default));
+            Assert.Equal((ResultadoEdicaoIa.Sucesso, 2), await ia.EditarAsync(uid, "B", "RESUMO", new()
+            {
+                VersaoAtual = 1, Provedor = "OPENAI", Modelo = "gpt-4.1-nano",
+                CreditosPorResposta = 1, MaxTokensSaida = 256
+            }, default));
+            Assert.Equal(new[] { 2, 1 }, (await ia.HistoricoAsync(uid, "B", "RESUMO", 1, default))!
+                .Select(h => h.VersaoConfiguracao));
+
             var criada = await editorial.CriarAsync(uid, dados, default);
             Assert.Equal(ResultadoEditorial.Sucesso, criada.Resultado);
             artigo = criada.Id;
@@ -112,6 +133,8 @@ public sealed class EditorialSuporteSqlIntegrationTests
                 DELETE suporte.Artigos WHERE ArtigoId = {artigo};
                 DELETE admin.AuditoriaAdministrativa WHERE AdministradorUsuarioId = {uid};
                 DELETE admin.AdministradorPerfis WHERE AdministradorId = {admin};
+                DELETE ia.HistoricoConfiguracoes WHERE AlteradoPorUsuarioId = {uid};
+                DELETE ia.ConfiguracoesPlano WHERE AlteradaPorUsuarioId = {uid};
                 DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
                 DELETE admin.Administradores WHERE AdministradorId = {admin};
                 DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
