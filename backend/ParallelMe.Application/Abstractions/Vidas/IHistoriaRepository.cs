@@ -15,4 +15,8 @@ public interface IHistoriaRepository
     Task<ConteudoAnexoHistoria?> BaixarAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo, CancellationToken ct);
     Task<ResultadoAnexoHistoria> EnviarAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
         string nome, byte[] conteudo, CancellationToken ct);
+    Task<IReadOnlyList<AnexoHistoriaLixeira>?> ListarAnexosLixeiraAsync(Guid usuario, Guid vida, Guid historia,
+        int pagina, CancellationToken ct);
+    Task<ResultadoAnexoHistoria> AlterarLixeiraAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
+        int? diasRecuperacao, CancellationToken ct);
 }

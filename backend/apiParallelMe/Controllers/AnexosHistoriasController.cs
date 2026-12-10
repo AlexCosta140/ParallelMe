@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ParallelMe.Application.Abstractions.Admin;
 using ParallelMe.Application.Abstractions.Vidas;
+using ParallelMe.Application.Exceptions;
 using ParallelMe.Application.DTOs.Vidas;
 
 namespace apiParallelMe.Controllers;
@@ -66,6 +68,48 @@ public sealed class AnexosHistoriasController(IHistoriaRepository historias) : C
             _ => throw new InvalidOperationException("Resultado de anexo desconhecido.")
         };
     }
+
+    [HttpGet("lixeira")]
+    public async Task<IActionResult> Lixeira(Guid vidaId, Guid historiaId, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var anexos = await historias.ListarAnexosLixeiraAsync(usuario, vidaId, historiaId, pagina, ct);
+        return anexos is null ? NotFound() : Ok(anexos);
+    }
+
+    [HttpDelete("{arquivoId:guid}")]
+    public async Task<IActionResult> Excluir(Guid vidaId, Guid historiaId, Guid arquivoId,
+        [FromServices] IParametroSistemaService parametros, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        const string chave = "ARMAZENAMENTO.LIXEIRA.PRAZO_RECUPERACAO_DIAS";
+        var dias = (await parametros.ObterObrigatoriosAsync([chave], ct)).ObterInteiro(chave);
+        if (dias <= 0 || dias > (DateTime.MaxValue - DateTime.UtcNow).TotalDays)
+            throw new ParametroSistemaIndisponivelException("Prazo de recuperação de anexos inválido.");
+
+        return ResponderLixeira(await historias.AlterarLixeiraAnexoAsync(usuario, vidaId, historiaId, arquivoId, dias, ct));
+    }
+
+    [HttpPut("lixeira/{arquivoId:guid}")]
+    public async Task<IActionResult> Restaurar(Guid vidaId, Guid historiaId, Guid arquivoId, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? ResponderLixeira(await historias.AlterarLixeiraAnexoAsync(usuario, vidaId, historiaId, arquivoId, null, ct))
+            : Unauthorized();
+
+    private IActionResult ResponderLixeira(ResultadoAnexoHistoria resultado) => resultado switch
+    {
+        ResultadoAnexoHistoria.Sucesso => NoContent(),
+        ResultadoAnexoHistoria.NaoEncontrado => NotFound(),
+        ResultadoAnexoHistoria.Proibido => Forbid(),
+        ResultadoAnexoHistoria.PrazoExpirado => Conflict(new { codigo = "HISTORIA_ANEXO_PRAZO_EXPIRADO" }),
+        ResultadoAnexoHistoria.Conflito => Conflict(new { codigo = "HISTORIA_ANEXO_OPERACAO_EM_CONFLITO" }),
+        _ => throw new InvalidOperationException("Resultado de lixeira desconhecido.")
+    };
 
     private bool Identificar(out Guid usuario) =>
         Guid.TryParse(User.FindFirst("sub")?.Value, out usuario) && usuario != Guid.Empty;
