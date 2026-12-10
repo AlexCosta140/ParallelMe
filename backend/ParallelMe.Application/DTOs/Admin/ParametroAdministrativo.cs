@@ -20,4 +20,13 @@ public sealed class AtualizarParametroAdministrativo
 public enum ResultadoParametroAdministrativo { Sucesso, Proibido, NaoEncontrado, Invalido, Conflito }
 
 public sealed record RevisaoParametroAdministrativo(long AuditoriaId, Guid? OperadorUsuarioId,
-    int? ValorAnterior, int? ValorNovo, string? Motivo, DateTime DataAlteracao);
+    int? ValorAnterior, int? ValorNovo, string? Motivo, DateTime DataAlteracao, long? AuditoriaOrigemId);
+
+public sealed class RestaurarParametroAdministrativo
+{
+    [Required, MinLength(8), MaxLength(8)]
+    public byte[] VersaoRegistro { get; init; } = [];
+
+    [Required, StringLength(500)]
+    public string Motivo { get; init; } = "";
+}

@@ -138,6 +138,30 @@ public sealed class EditorialSuporteSqlIntegrationTests
             Assert.Equal(parametro.Valor, revisao.ValorAnterior);
             Assert.Equal(mudanca.Valor, revisao.ValorNovo);
             Assert.Equal(mudanca.Motivo, revisao.Motivo);
+            var parametroAtual = Assert.Single((await parametros.ListarAsync(uid, default))!, p => p.Chave == chave);
+            var restauracao = new RestaurarParametroAdministrativo
+            {
+                VersaoRegistro = parametroAtual.VersaoRegistro, Motivo = "Retomar o prazo anterior"
+            };
+            var outroParametro = Assert.Single((await parametros.ListarAsync(uid, default))!,
+                p => p.Chave == "VIDAS.EXCLUSAO.PRAZO_RECUPERACAO_DIAS");
+            Assert.Equal(ResultadoParametroAdministrativo.NaoEncontrado,
+                await parametros.RestaurarAsync(uid, outroParametro.Chave, revisao.AuditoriaId, new()
+                {
+                    VersaoRegistro = outroParametro.VersaoRegistro, Motivo = "Origem incorreta"
+                }, default));
+            Assert.Equal(ResultadoParametroAdministrativo.Sucesso,
+                await parametros.RestaurarAsync(uid, chave, revisao.AuditoriaId, restauracao, default));
+            Assert.Equal(ResultadoParametroAdministrativo.Conflito,
+                await parametros.RestaurarAsync(uid, chave, revisao.AuditoriaId, restauracao, default));
+            Assert.Equal(parametro.Valor,
+                Assert.Single((await parametros.ListarAsync(uid, default))!, p => p.Chave == chave).Valor);
+            var historicoRestaurado = (await parametros.HistoricoAsync(uid, chave, 1, default)).Revisoes;
+            var registroRestauracao = Assert.Single(historicoRestaurado, r => r.AuditoriaOrigemId == revisao.AuditoriaId);
+            Assert.Equal(mudanca.Valor, registroRestauracao.ValorAnterior);
+            Assert.Equal(parametro.Valor, registroRestauracao.ValorNovo);
+            Assert.Equal(restauracao.Motivo, registroRestauracao.Motivo);
+
 
             var criada = await editorial.CriarAsync(uid, dados, default);
             Assert.Equal(ResultadoEditorial.Sucesso, criada.Resultado);

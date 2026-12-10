@@ -46,16 +46,28 @@ public sealed class ParametrosAdministrativosController(IParametrosAdministrativ
         if (!Identificar(out var operador))
             return Unauthorized();
 
-        return await parametros.AtualizarAsync(operador, chave, dados, ct) switch
-        {
-            ResultadoParametroAdministrativo.Sucesso => NoContent(),
-            ResultadoParametroAdministrativo.Proibido => Forbid(),
-            ResultadoParametroAdministrativo.NaoEncontrado => NotFound(),
-            ResultadoParametroAdministrativo.Invalido => BadRequest(new { codigo = "PARAMETRO_VALOR_INVALIDO" }),
-            ResultadoParametroAdministrativo.Conflito => Conflict(new { codigo = "PARAMETRO_VERSAO_DESATUALIZADA" }),
-            _ => throw new InvalidOperationException("Resultado de atualização de parâmetro desconhecido.")
-        };
+        return ResponderAlteracao(await parametros.AtualizarAsync(operador, chave, dados, ct));
     }
+
+    [HttpPost("{chave}/historico/{auditoriaId:long:min(1)}/restaurar")]
+    public async Task<IActionResult> Restaurar([StringLength(150)] string chave, long auditoriaId,
+        RestaurarParametroAdministrativo dados, CancellationToken ct)
+    {
+        if (!Identificar(out var operador))
+            return Unauthorized();
+
+        return ResponderAlteracao(await parametros.RestaurarAsync(operador, chave, auditoriaId, dados, ct));
+    }
+
+    private IActionResult ResponderAlteracao(ResultadoParametroAdministrativo resultado) => resultado switch
+    {
+        ResultadoParametroAdministrativo.Sucesso => NoContent(),
+        ResultadoParametroAdministrativo.Proibido => Forbid(),
+        ResultadoParametroAdministrativo.NaoEncontrado => NotFound(),
+        ResultadoParametroAdministrativo.Invalido => BadRequest(new { codigo = "PARAMETRO_VALOR_INVALIDO" }),
+        ResultadoParametroAdministrativo.Conflito => Conflict(new { codigo = "PARAMETRO_VERSAO_DESATUALIZADA" }),
+        _ => throw new InvalidOperationException("Resultado de atualização de parâmetro desconhecido.")
+    };
 
     private bool Identificar(out Guid operador) =>
         Guid.TryParse(User.FindFirst("sub")?.Value, out operador) && operador != Guid.Empty;
