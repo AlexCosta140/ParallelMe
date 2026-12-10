@@ -14,16 +14,24 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
 
     private IQueryable<ConversaAcessivel> Conversas(Guid usuario, Guid vida) =>
         db.Database.SqlQuery<ConversaAcessivel>($"""
-            SELECT ConversaId, CompartilhamentoId, Titulo, IniciadaPorUsuarioId, Modo, StatusConversa, DataReferencia
-            FROM ia.ConversasAcessiveis({usuario}, {vida})
+            SELECT c.ConversaId, c.CompartilhamentoId, c.Titulo, c.IniciadaPorUsuarioId, c.Modo, c.StatusConversa, c.DataReferencia,
+                CAST(CASE WHEN EXISTS (
+                    SELECT 1 FROM ia.ConversaFavoritos f
+                    WHERE f.UsuarioId = {usuario} AND f.ConversaId = c.ConversaId
+                        AND (f.CompartilhamentoId = c.CompartilhamentoId OR
+                            (f.CompartilhamentoId IS NULL AND c.CompartilhamentoId IS NULL))
+                ) THEN 1 ELSE 0 END AS bit) AS Favorita
+            FROM ia.ConversasAcessiveis({usuario}, {vida}) c
             """).Where(c => Seguranca.VidasAcessiveis(usuario, vida).Any());
 
-    public async Task<IReadOnlyList<ConversaAcessivel>?> ListarAsync(Guid usuario, Guid vida, int pagina, CancellationToken ct)
+    public async Task<IReadOnlyList<ConversaAcessivel>?> ListarAsync(Guid usuario, Guid vida, int pagina,
+        CancellationToken ct, bool somenteFavoritas = false)
     {
         if (!await Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct))
             return null;
 
-        return await Conversas(usuario, vida).OrderByDescending(c => c.DataReferencia)
+        return await Conversas(usuario, vida).Where(c => !somenteFavoritas || c.Favorita)
+            .OrderByDescending(c => c.DataReferencia)
             .ThenBy(c => c.ConversaId).ThenBy(c => c.CompartilhamentoId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
