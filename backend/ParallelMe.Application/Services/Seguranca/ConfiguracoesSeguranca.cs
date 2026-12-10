@@ -2,6 +2,9 @@ using ParallelMe.Application.Abstractions.Admin;
 using ParallelMe.Application.DTOs.Admin;
 using ParallelMe.Application.Exceptions;
 
+using ParallelMe.Application.Services.Admin;
+using static ParallelMe.Application.Services.Admin.GruposParametrosOperacionais;
+
 namespace ParallelMe.Application.Services.Seguranca;
 
 public sealed record ConfiguracaoSenha(int Minimo, int Maximo, bool Maiuscula, bool Minuscula,
@@ -12,7 +15,6 @@ public sealed record ConfiguracaoRecuperacao(int ValidadeMinutos, int MaxTentati
 public sealed class ConfiguracoesSeguranca(IParametroSistemaService parametros)
 {
     private const string S = "SEGURANCA.SENHAS.";
-    private const string R = "SEGURANCA.RECUPERACAO_SENHA.";
     private static int Limite(ParametrosSistema p, string chave, int min, int max)
     {
         var v = p.ObterInteiro(chave);
@@ -52,10 +54,10 @@ public sealed class ConfiguracoesSeguranca(IParametroSistemaService parametros)
     }
     public async Task<ConfiguracaoRecuperacao> ObterRecuperacaoAsync(CancellationToken ct = default)
     {
-        var p = await parametros.ObterObrigatoriosAsync([R + "VALIDADE_MINUTOS", R + "MAX_TENTATIVAS_TOKEN",
-            R + "MAX_SOLICITACOES_CONTA", R + "JANELA_SOLICITACOES_MINUTOS", R + "MAX_SOLICITACOES_IP", R + "JANELA_SOLICITACOES_IP_MINUTOS"], ct);
-        return new(Limite(p,R+"VALIDADE_MINUTOS",1,30), Limite(p,R+"MAX_TENTATIVAS_TOKEN",1,10),
-            Limite(p,R+"MAX_SOLICITACOES_CONTA",1,10), Limite(p,R+"JANELA_SOLICITACOES_MINUTOS",1,1440),
-            Limite(p,R+"MAX_SOLICITACOES_IP",1,100), Limite(p,R+"JANELA_SOLICITACOES_IP_MINUTOS",1,1440));
+        var p = await parametros.ObterObrigatoriosAsync(Obter(RecuperacaoSenha).Select(r => r.Chave).ToArray(), ct);
+        return new(Valor(RecuperacaoValidade), Valor(RecuperacaoTentativas), Valor(RecuperacaoMaxConta),
+            Valor(RecuperacaoJanelaConta), Valor(RecuperacaoMaxIp), Valor(RecuperacaoJanelaIp));
+
+        int Valor(RegraParametroOperacional regra) => Limite(p, regra.Chave, regra.Minimo, regra.Maximo);
     }
 }

@@ -6,10 +6,12 @@ using ParallelMe.Application.Exceptions;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Domain.Entities.Vidas;
 using ParallelMe.Infrastructure.Data;
+using static ParallelMe.Application.Services.Admin.GruposParametrosOperacionais;
+
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 public sealed class CategoriaVidaRepository(ParallelMeDbContext db, IParametroSistemaService parametros) : ICategoriaVidaRepository
 {
- private const string Chave = "VIDAS.CATEGORIAS.LIMITE_PERSONALIZADAS";
+ private static string Chave => CategoriaLimite.Chave;
  private IQueryable<Usuario> Elegiveis(Guid id)
  {
   var agora = DateTime.UtcNow;
@@ -43,7 +45,7 @@ public sealed class CategoriaVidaRepository(ParallelMeDbContext db, IParametroSi
   {
    var p = await parametros.ObterObrigatoriosAsync(new[] { Chave }, ct);
    var limite = p.ObterInteiro(Chave);
-   if (limite <= 0) throw new ParametroSistemaIndisponivelException("Limite de categorias inválido.");
+   if (!CategoriaLimite.Aceita(limite)) throw new ParametroSistemaIndisponivelException("Limite de categorias inválido.");
    if (await db.CategoriasVida.CountAsync(x => x.UsuarioId == usuarioId && x.Ativa, ct) >= limite) return new(StatusOperacaoCategoria.LimiteAtingido);
   }
   if (criar || operacao == OperacaoCategoria.Editar || operacao == OperacaoCategoria.Reativar)

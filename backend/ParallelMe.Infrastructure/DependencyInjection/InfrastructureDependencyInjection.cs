@@ -70,6 +70,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IVerificadorSenhaComprometida, VerificadorSenhaComprometida>();
         services.AddScoped<IParametroSistemaRepository, ParametroSistemaRepository>();
         services.AddScoped<IParametrosAdministrativos, ParametrosAdministrativos>();
+        services.AddScoped<IConfiguracoesOperacionais, ConfiguracoesOperacionais>();
         services.AddScoped<IConsultaAcessoAdministrativo, ConsultaAcessoAdministrativo>();
         services.AddScoped<IGestaoAcessoAdministrativo, GestaoAcessoAdministrativo>();
         services.AddScoped<IPreferenciasUsuarioRepository, PreferenciasUsuarioRepository>();

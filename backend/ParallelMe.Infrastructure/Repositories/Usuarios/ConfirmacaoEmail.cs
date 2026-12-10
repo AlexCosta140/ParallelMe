@@ -10,14 +10,16 @@ using ParallelMe.Application.Exceptions;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Infrastructure.Data;
 
+using static ParallelMe.Application.Services.Admin.GruposParametrosOperacionais;
+
 namespace ParallelMe.Infrastructure.Repositories.Usuarios;
 
 public sealed class ConfirmacaoEmail(
     ParallelMeDbContext db, IParametroSistemaService parametros, IConfiguration configuracao) : IConfirmacaoEmail
 {
-    private const string Validade = "USUARIOS.CONFIRMACAO_EMAIL.VALIDADE_MINUTOS";
-    private const string Tentativas = "USUARIOS.CONFIRMACAO_EMAIL.MAX_TENTATIVAS";
-    private const string Reenvio = "USUARIOS.CONFIRMACAO_EMAIL.REENVIO_SEGUNDOS";
+    private static string Validade => EmailValidade.Chave;
+    private static string Tentativas => EmailTentativas.Chave;
+    private static string Reenvio => EmailReenvio.Chave;
     internal const string TipoMensagem = "CONFIRMACAO_EMAIL_CADASTRO";
     internal const string TipoAlteracao = "CONFIRMACAO_ALTERACAO_EMAIL";
     internal const string VersaoChave = "confirmacao-email-v1";
@@ -155,7 +157,7 @@ public sealed class ConfirmacaoEmail(
         var validade = valores.ObterInteiro(Validade);
         var tentativas = valores.ObterInteiro(Tentativas);
         var reenvio = valores.ObterInteiro(Reenvio);
-        if (validade is < 1 or > 60 || tentativas is < 1 or > 10 || reenvio is < 30 or > 3600)
+        if (!EmailValidade.Aceita(validade) || !EmailTentativas.Aceita(tentativas) || !EmailReenvio.Aceita(reenvio))
             throw new ParametroSistemaIndisponivelException("Parâmetros de confirmação de e-mail inválidos.");
         return (validade, tentativas, reenvio);
     }
