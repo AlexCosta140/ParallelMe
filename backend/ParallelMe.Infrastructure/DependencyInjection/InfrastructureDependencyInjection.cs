@@ -92,6 +92,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         services.AddScoped<IConsultasComerciais, ConsultasComerciais>();
+        services.AddScoped<ICatalogoComercialAdministrativo, CatalogoComercialAdministrativo>();
         services.AddScoped<MercadoPago>();
         services.AddScoped<FluxoPagamentos>();
         services.AddScoped<AlertasArmazenamento>();
