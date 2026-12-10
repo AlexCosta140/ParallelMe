@@ -112,6 +112,32 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 new() { Modo = 1, Destinatarios = [convidado.UsuarioId] }, default);
             Assert.Equal(OperacaoConversa.Sucesso, compartilhamento.Resultado);
 
+            var personalidades = new PersonalidadesIa(db);
+            var catalogoPersonalidades = (await personalidades.CatalogoAsync(autor.UsuarioId, default))!;
+            var amigavel = Assert.Single(catalogoPersonalidades, p => p.Codigo == "AMIGAVEL");
+            var profissional = Assert.Single(catalogoPersonalidades, p => p.Codigo == "PROFISSIONAL");
+            var personalizada = Assert.Single(catalogoPersonalidades, p => p.Codigo == "PERSONALIZADA");
+
+            Assert.Equal(1, (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.Escopo);
+            Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, null, null, new(amigavel.PersonalidadeId, null), default));
+            Assert.Equal(amigavel.PersonalidadeId,
+                (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.PersonalidadeId);
+            Assert.Equal(ResultadoPersonalidadeIa.NaoEncontrada,
+                await personalidades.ConfigurarAsync(convidado.UsuarioId, vida, null, new(profissional.PersonalidadeId, null), default));
+            Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, vida, null, new(profissional.PersonalidadeId, null), default));
+            Assert.Equal(profissional.PersonalidadeId,
+                (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.PersonalidadeId);
+            Assert.False((await personalidades.ConsultarAsync(convidado.UsuarioId, vida, conversa, default)).Acessivel);
+            Assert.Equal(ResultadoPersonalidadeIa.ConfiguracaoInvalida,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, vida, conversa, new(personalizada.PersonalidadeId, null), default));
+            Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, vida, conversa,
+                    new(personalizada.PersonalidadeId, "Prefiro frases curtas."), default));
+            Assert.Equal("Prefiro frases curtas.",
+                (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.EstiloPersonalizado);
+
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["OpenAI:ApiKey"] = "teste-sem-credencial-real" }).Build();
             var remoto = new OpenAiSimulada();
@@ -239,6 +265,16 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
                     new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
             Assert.Equal(4, remoto.Chamadas);
+            Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, vida, conversa, null, default));
+            Assert.Equal(3, (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.Escopo);
+            Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, vida, null, null, default));
+            Assert.Equal(2, (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.Escopo);
+            Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
+                await personalidades.ConfigurarAsync(autor.UsuarioId, null, null, null, default));
+            Assert.Equal(1, (await personalidades.ConsultarAsync(autor.UsuarioId, vida, conversa, default)).Efetiva!.Escopo);
+
             var aposRegeneracao = Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!,
                 c => c.CompartilhamentoId is null);
             Assert.Equal("Meus estudos de piano", aposRegeneracao.Titulo);
@@ -283,6 +319,9 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 DELETE FROM memorias.SugestoesMemoria WHERE VidaId = {vida};
                 DELETE FROM ia.Mensagens WHERE ConversaId = {conversa};
                 DELETE FROM memorias.Memorias WHERE VidaId = {vida};
+                DELETE FROM ia.HistoricoPersonalidadeEscopo WHERE ConversaId = {conversa} OR VidaId = {vida};
+                DELETE FROM ia.ConfiguracoesPersonalidadeEscopo WHERE ConversaId = {conversa} OR VidaId = {vida};
+                DELETE FROM ia.ConfiguracoesPersonalidade WHERE UsuarioId = {autor.UsuarioId};
                 DELETE FROM ia.Conversas WHERE ConversaId = {conversa};
 
                 """);
@@ -323,6 +362,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
             Assert.Equal("json_object", json.RootElement.GetProperty("response_format").GetProperty("type").GetString());
             var instrucoes = json.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
             Assert.Equal(Chamadas == 1, instrucoes!.Contains("tituloSugerido", StringComparison.Ordinal));
+            Assert.Contains("Prefiro frases curtas.", texto);
             Assert.Contains("PUBLICA_PERMITIDA", texto);
             Assert.DoesNotContain("PRIVADA_OMITIDA", texto);
             Assert.DoesNotContain("BLOQUEADA_OMITIDA", texto);

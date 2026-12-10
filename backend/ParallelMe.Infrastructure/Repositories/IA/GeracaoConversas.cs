@@ -21,7 +21,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
     private sealed record OperacaoAnterior(Guid MensagemId, string Conteudo, byte StatusMensagem, string Pedido, Guid? RespostaOriginalId);
     private sealed record PedidoOriginal(string Conteudo, long NumeroSequencial);
     private sealed record Contexto(string Modelo, int MaxTokens, IReadOnlyList<TurnoConversa> Historico,
-        IReadOnlyList<MemoriaContexto> Memorias, string Pedido, bool SugerirTitulo);
+        IReadOnlyList<MemoriaContexto> Memorias, string Pedido, bool SugerirTitulo, EstiloConversa? Estilo);
     public sealed record GeracaoPendente(Guid UsuarioId, Guid VidaId, Guid ConversaId, Guid OperacaoId,
         Guid MensagemId, DateTime DataInicioProcessamento);
 
@@ -192,6 +192,10 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
                 @VersaoConfiguracao = {config.VersaoConfiguracao}, @CreditosReservados = {config.Creditos.Value};
             """, ct);
 
+        var estilo = await db.Database.SqlQuery<EstiloConversa>($"""
+            SELECT InstrucoesEstilo, EstiloPersonalizado FROM ia.PersonalidadeEfetiva({usuario}, {vida}, {conversa})
+            """).SingleOrDefaultAsync(ct);
+
         var sugerirTitulo = respostaOriginal is null && await db.Database.SqlQuery<int>($"""
             SELECT 1 AS [Value] FROM ia.Conversas
             WHERE ConversaId = {conversa} AND NULLIF(LTRIM(RTRIM(Titulo)), N'') IS NULL AND TituloSugerido IS NULL
@@ -213,7 +217,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             """, ct);
         await tx.CommitAsync(ct);
         return (ResultadoGeracaoConversa.Processando, new(operacao, id, null) { RespostaOriginalId = respostaOriginal },
-            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias, texto, sugerirTitulo));
+            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias, texto, sugerirTitulo, estilo));
     }
 
     private async Task<Configuracao?> ObterConfiguracaoAsync(Guid usuario, CancellationToken ct)
