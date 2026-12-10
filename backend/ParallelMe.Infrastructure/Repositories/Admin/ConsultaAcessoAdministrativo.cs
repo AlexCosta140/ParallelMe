@@ -5,7 +5,7 @@ using ParallelMe.Infrastructure.Data;
 
 namespace ParallelMe.Infrastructure.Repositories.Admin;
 
-public sealed class ConsultaAcessoAdministrativo(ParallelMeDbContext db) : IConsultaAcessoAdministrativo
+public sealed partial class ConsultaAcessoAdministrativo(ParallelMeDbContext db) : IConsultaAcessoAdministrativo
 {
     private sealed record Permissao(string? Codigo, string? Nome, string? Modulo);
 
@@ -37,9 +37,7 @@ public sealed class ConsultaAcessoAdministrativo(ParallelMeDbContext db) : ICons
     {
         const string codigo = "SISTEMA.CONSULTAR_PERFIS";
         const int tamanho = 30;
-        var permitido = db.Database.SqlQuery<int>($"""
-            SELECT Permitido AS [Value] FROM admin.PermissaoAtiva({usuario}, {codigo})
-            """);
+        var permitido = Permitido(usuario, codigo);
         if (!await permitido.AnyAsync(ct))
             return null;
 
