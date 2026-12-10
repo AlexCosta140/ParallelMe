@@ -20,8 +20,10 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
                     WHERE f.UsuarioId = {usuario} AND f.ConversaId = c.ConversaId
                         AND (f.CompartilhamentoId = c.CompartilhamentoId OR
                             (f.CompartilhamentoId IS NULL AND c.CompartilhamentoId IS NULL))
-                ) THEN 1 ELSE 0 END AS bit) AS Favorita, organizacao.PastaId
+                ) THEN 1 ELSE 0 END AS bit) AS Favorita, organizacao.PastaId, original.TituloSugerido
             FROM ia.ConversasAcessiveis({usuario}, {vida}) c
+            LEFT JOIN ia.Conversas original ON original.ConversaId = c.ConversaId
+                AND c.CompartilhamentoId IS NULL AND original.IniciadaPorUsuarioId = {usuario}
             LEFT JOIN ia.ConversasEmPastas organizacao ON organizacao.UsuarioId = {usuario}
                 AND organizacao.ConversaId = c.ConversaId AND (organizacao.CompartilhamentoId = c.CompartilhamentoId OR
                     (organizacao.CompartilhamentoId IS NULL AND c.CompartilhamentoId IS NULL))
@@ -104,6 +106,7 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
         var qtd = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE ia.Conversas
             SET Titulo = CASE WHEN {arquivar} IS NULL THEN {titulo?.Trim()} ELSE Titulo END,
+                TituloSugerido = CASE WHEN {arquivar} IS NULL THEN NULL ELSE TituloSugerido END,
                 StatusConversa = CASE WHEN {arquivar} IS NULL THEN StatusConversa ELSE {status} END,
                 DataArquivamento = CASE WHEN {arquivar} IS NULL THEN DataArquivamento
                     WHEN {arquivar} = 1 THEN COALESCE(DataArquivamento, SYSUTCDATETIME()) ELSE NULL END
