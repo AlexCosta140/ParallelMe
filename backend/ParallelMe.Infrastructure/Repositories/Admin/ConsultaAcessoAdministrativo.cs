@@ -28,4 +28,38 @@ public sealed class ConsultaAcessoAdministrativo(ParallelMeDbContext db) : ICons
         return linhas.Where(p => p.Codigo is not null)
             .Select(p => new PermissaoAdministrativa(p.Codigo!, p.Nome!, p.Modulo!)).ToArray();
     }
+
+    private sealed record Perfil(Guid PerfilId, string Codigo, string Nome, string? Descricao, bool Sistema, bool Ativo,
+        string? CodigoPermissao, string? NomePermissao, string? ModuloPermissao, bool? PermissaoAtiva);
+
+    public async Task<IReadOnlyList<PerfilAdministrativo>?> ListarPerfisAsync(Guid usuario, bool incluirInativos,
+        int pagina, CancellationToken ct)
+    {
+        const string codigo = "SISTEMA.CONSULTAR_PERFIS";
+        const int tamanho = 30;
+        var permitido = db.Database.SqlQuery<int>($"""
+            SELECT Permitido AS [Value] FROM admin.PermissaoAtiva({usuario}, {codigo})
+            """);
+        if (!await permitido.AnyAsync(ct))
+            return null;
+
+        var linhas = await db.Database.SqlQuery<Perfil>($"""
+            SELECT perfil.PerfilAcessoId AS PerfilId, perfil.Codigo, perfil.Nome, perfil.Descricao, perfil.Sistema, perfil.Ativo,
+                p.Codigo AS CodigoPermissao, p.Nome AS NomePermissao, p.Modulo AS ModuloPermissao, p.Ativa AS PermissaoAtiva
+            FROM (
+                SELECT PerfilAcessoId, Codigo, Nome, Descricao, Sistema, Ativo FROM admin.PerfisAcesso
+                WHERE Ativo = 1 OR {incluirInativos} = 1
+                ORDER BY Nome, PerfilAcessoId OFFSET {(pagina - 1) * tamanho} ROWS FETCH NEXT {tamanho} ROWS ONLY
+            ) perfil
+            LEFT JOIN admin.PerfilPermissoes pp ON pp.PerfilAcessoId = perfil.PerfilAcessoId
+            LEFT JOIN admin.Permissoes p ON p.PermissaoId = pp.PermissaoId
+            """).Where(p => permitido.Any()).OrderBy(p => p.Nome).ThenBy(p => p.PerfilId)
+            .ThenBy(p => p.ModuloPermissao).ThenBy(p => p.CodigoPermissao).ToListAsync(ct);
+
+        return linhas.GroupBy(p => new { p.PerfilId, p.Codigo, p.Nome, p.Descricao, p.Sistema, p.Ativo })
+            .Select(g => new PerfilAdministrativo(g.Key.PerfilId, g.Key.Codigo, g.Key.Nome, g.Key.Descricao,
+                g.Key.Sistema, g.Key.Ativo, g.Where(p => p.CodigoPermissao is not null)
+                    .Select(p => new PermissaoDoPerfil(p.CodigoPermissao!, p.NomePermissao!, p.ModuloPermissao!,
+                        p.PermissaoAtiva == true)).ToArray())).ToArray();
+    }
 }

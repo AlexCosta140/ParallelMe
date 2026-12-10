@@ -31,6 +31,7 @@ public sealed class EditorialSuporteSqlIntegrationTests
         usuario.ConfirmarEmail();
         var uid = usuario.UsuarioId;
         var perfil = Guid.NewGuid();
+        var perfilInativo = Guid.NewGuid();
         var admin = Guid.NewGuid();
         var slug = $"ajuda-{Guid.NewGuid():N}";
         var artigo = Guid.Empty;
@@ -107,6 +108,25 @@ public sealed class EditorialSuporteSqlIntegrationTests
             }, default));
             Assert.Equal(new[] { 2, 1 }, (await ia.HistoricoAsync(uid, "B", "RESUMO", 1, default))!
                 .Select(h => h.VersaoConfiguracao));
+
+            Assert.Null(await acesso.ListarPerfisAsync(uid, false, 1, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SISTEMA.CONSULTAR_PERFIS';
+                """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfisAcesso (PerfilAcessoId, Codigo, Nome, Ativo)
+                VALUES ({perfilInativo}, {perfilInativo.ToString("N")}, N'Perfil inativo de teste', 0);
+                """);
+            var perfis = (await acesso.ListarPerfisAsync(uid, false, 1, default))!;
+            Assert.Contains(Assert.Single(perfis, p => p.PerfilId == perfil).Permissoes,
+                p => p.Codigo == "SUPORTE.ATENDER" && p.Ativa);
+            Assert.All(perfis, p => Assert.True(p.Ativo));
+            var inativo = Assert.Single((await acesso.ListarPerfisAsync(uid, true, 1, default))!,
+                p => p.PerfilId == perfilInativo);
+            Assert.False(inativo.Ativo);
+            Assert.Empty(inativo.Permissoes);
+            Assert.Empty((await acesso.ListarPerfisAsync(uid, false, 10000, default))!);
 
             var parametros = new ParametrosAdministrativos(db);
             Assert.Null(await parametros.ListarAsync(uid, default));
@@ -219,7 +239,7 @@ public sealed class EditorialSuporteSqlIntegrationTests
                 DELETE ia.ConfiguracoesPlano WHERE AlteradaPorUsuarioId = {uid};
                 DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
                 DELETE admin.Administradores WHERE AdministradorId = {admin};
-                DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                DELETE admin.PerfisAcesso WHERE PerfilAcessoId IN ({perfil}, {perfilInativo});
                 DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
                 DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
                 """);
