@@ -534,7 +534,8 @@ public sealed class AutenticacaoServiceTests
             usuarioRepository,
             autenticacaoRepository,
             passwordHasher,
-            tokenService);
+            tokenService,
+            new ParametrosSegurancaFake().Criar());
     }
 
     private static Usuario CriarUsuarioAtivo()

@@ -18,6 +18,7 @@ public sealed class ConfiguracoesOperacionais(ParallelMeDbContext db) : IConfigu
     private const string Consultar = "SISTEMA.CONSULTAR_PARAMETROS";
     private const string Gerir = "SISTEMA.GERIR_PARAMETROS";
     private const string GerirSeguranca = "SEGURANCA.GERIR_PARAMETROS_OPERACIONAIS";
+    private const string GerirAutenticacao = "SEGURANCA.GERIR_POLITICA_AUTENTICACAO";
     private const string Entidade = "CONFIGURACAO_OPERACIONAL";
 
     private sealed record Entrada(string Chave, int? Valor, byte[] VersaoRegistro);
@@ -73,7 +74,8 @@ public sealed class ConfiguracoesOperacionais(ParallelMeDbContext db) : IConfigu
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (!await PermitidoAsync(operador, Gerir, ct) ||
-            ((grupo is ConfirmacaoEmail or RecuperacaoSenha) && !await PermitidoAsync(operador, GerirSeguranca, ct)))
+            ((grupo is ConfirmacaoEmail or RecuperacaoSenha) && !await PermitidoAsync(operador, GerirSeguranca, ct)) ||
+            (GrupoDeAutenticacao(grupo) && !await PermitidoAsync(operador, GerirAutenticacao, ct)))
             return new(Proibido);
 
         var regras = Obter(grupo);
@@ -105,6 +107,10 @@ public sealed class ConfiguracoesOperacionais(ParallelMeDbContext db) : IConfigu
 
             if (valores.Count != regras.Count || regras.Any(r =>
                 !valores.TryGetValue(r.Chave, out var valor) || valor is not int inteiro || !r.Aceita(inteiro)))
+                return new(Invalido);
+
+            if (grupo == ComprimentoSenha && !ComprimentosCompativeis(valores[SenhaMinimo.Chave]!.Value,
+                valores[SenhaMaximo.Chave]!.Value))
                 return new(Invalido);
 
             var alterados = atuais.Where(p => p.Valor != valores[p.Chave]).ToArray();
