@@ -71,6 +71,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IPreferenciasUsuarioRepository, PreferenciasUsuarioRepository>();
         services.AddScoped<IOnboardingUsuarioRepository, OnboardingUsuarioRepository>();
         services.AddScoped<ICategoriaVidaRepository, CategoriaVidaRepository>();
+        services.AddScoped<ICategoriasPadraoVida, CategoriasPadraoVida>();
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
         services.AddScoped<ICategoriasConteudo, CategoriasConteudo>();
@@ -85,6 +86,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IMemoriaRepository, MemoriaRepository>();
         services.AddScoped<ISuporteUsuario, SuporteUsuario>();
         services.AddScoped<IAtendimentoSuporte, AtendimentoSuporte>();
+        services.AddScoped<IAnexosChamado, AnexosChamado>();
         services.AddScoped<IEditorialSuporte, EditorialSuporte>();
         services.AddScoped<CalculadorCapacidadeVida>();
         services.AddScoped<IParticipanteVidaRepository, ParticipanteVidaRepository>();
