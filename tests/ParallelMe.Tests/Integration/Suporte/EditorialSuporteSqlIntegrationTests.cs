@@ -1,3 +1,5 @@
+using ParallelMe.Application.DTOs.Admin;
+using ParallelMe.Infrastructure.Repositories.Admin;
 using ParallelMe.Application.DTOs.IA;
 using ParallelMe.Infrastructure.Repositories.IA;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +34,8 @@ public sealed class EditorialSuporteSqlIntegrationTests
         var admin = Guid.NewGuid();
         var slug = $"ajuda-{Guid.NewGuid():N}";
         var artigo = Guid.Empty;
+        const string chave = "ARMAZENAMENTO.LIXEIRA.PRAZO_RECUPERACAO_DIAS";
+        var parametroAnterior = await db.ParametrosSistema.AsNoTracking().SingleAsync(p => p.Chave == chave);
 
         try
         {
@@ -94,6 +98,36 @@ public sealed class EditorialSuporteSqlIntegrationTests
             Assert.Equal(new[] { 2, 1 }, (await ia.HistoricoAsync(uid, "B", "RESUMO", 1, default))!
                 .Select(h => h.VersaoConfiguracao));
 
+            var parametros = new ParametrosAdministrativos(db);
+            Assert.Null(await parametros.ListarAsync(uid, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SISTEMA.CONSULTAR_PARAMETROS';
+                """);
+            var parametro = Assert.Single((await parametros.ListarAsync(uid, default))!, p => p.Chave == chave);
+            var mudanca = new AtualizarParametroAdministrativo
+            {
+                Valor = parametro.Valor == 31 ? 30 : 31,
+                VersaoRegistro = parametro.VersaoRegistro,
+                Motivo = "Ajuste administrativo de teste"
+            };
+            Assert.Equal(ResultadoParametroAdministrativo.Proibido, await parametros.AtualizarAsync(uid, chave, mudanca, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SISTEMA.GERIR_PARAMETROS';
+                """);
+            Assert.Equal(ResultadoParametroAdministrativo.Invalido, await parametros.AtualizarAsync(uid, chave, new()
+            {
+                Valor = 0, VersaoRegistro = parametro.VersaoRegistro, Motivo = "Prazo inválido"
+            }, default));
+            Assert.Equal(ResultadoParametroAdministrativo.Sucesso, await parametros.AtualizarAsync(uid, chave, mudanca, default));
+            Assert.Equal(ResultadoParametroAdministrativo.Conflito, await parametros.AtualizarAsync(uid, chave, mudanca, default));
+            Assert.Equal(mudanca.Valor, Assert.Single((await parametros.ListarAsync(uid, default))!, p => p.Chave == chave).Valor);
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM admin.AuditoriaAdministrativa
+                WHERE AdministradorUsuarioId = {uid} AND Acao = 'ALTERAR_PARAMETRO' AND EntidadeId = {chave}
+                """).SingleAsync());
+
             var criada = await editorial.CriarAsync(uid, dados, default);
             Assert.Equal(ResultadoEditorial.Sucesso, criada.Resultado);
             artigo = criada.Id;
@@ -131,6 +165,9 @@ public sealed class EditorialSuporteSqlIntegrationTests
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE suporte.HistoricoArtigos WHERE ArtigoId = {artigo};
                 DELETE suporte.Artigos WHERE ArtigoId = {artigo};
+                UPDATE admin.ParametrosSistema SET Valor = {parametroAnterior.Valor},
+                    DataAlteracao = {parametroAnterior.DataAlteracao}, AlteradoPorUsuarioId = {parametroAnterior.AlteradoPorUsuarioId}
+                WHERE Chave = {chave} AND AlteradoPorUsuarioId = {uid};
                 DELETE admin.AuditoriaAdministrativa WHERE AdministradorUsuarioId = {uid};
                 DELETE admin.AdministradorPerfis WHERE AdministradorId = {admin};
                 DELETE ia.HistoricoConfiguracoes WHERE AlteradoPorUsuarioId = {uid};
