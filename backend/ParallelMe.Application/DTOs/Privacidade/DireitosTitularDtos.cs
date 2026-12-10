@@ -16,7 +16,7 @@ public sealed class SolicitarDireitoRequest
 
 public sealed record SolicitacaoTitular(Guid SolicitacaoPrivacidadeId, string Protocolo, string TipoSolicitacao,
     string StatusSolicitacao, string? DescricaoSolicitacao, string? EscopoSolicitacao, bool IdentidadeVerificada,
-    DateTime DataRecebimento, DateTime? DataConclusao, string? RespostaTitular, string? MotivoIndeferimento);
+    DateTime DataRecebimento, DateTime? DataConclusao, string? RespostaTitular, string? MotivoIndeferimento, long? EventoComplementoId = null, string? PerguntaComplemento = null);
 
 public sealed record ConsentimentoTitular(Guid ConsentimentoId, string Codigo, string Nome,
     string StatusConsentimento, string BaseLegal, string? VersaoAviso, DateTime? DataConcessao,

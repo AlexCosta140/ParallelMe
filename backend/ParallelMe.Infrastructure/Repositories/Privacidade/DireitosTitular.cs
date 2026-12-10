@@ -12,10 +12,19 @@ public sealed class DireitosTitular(ParallelMeDbContext db) : IDireitosTitular
 
     private IQueryable<SolicitacaoTitular> Solicitacoes(Guid usuario) =>
         db.Database.SqlQuery<SolicitacaoTitular>($"""
-            SELECT SolicitacaoPrivacidadeId, Protocolo, TipoSolicitacao, StatusSolicitacao,
-                DescricaoSolicitacao, EscopoSolicitacao, IdentidadeVerificada,
-                DataRecebimento, DataConclusao, RespostaTitular, MotivoIndeferimento
-            FROM privacidade.SolicitacoesPrivacidade WHERE UsuarioId = {usuario}
+            SELECT s.SolicitacaoPrivacidadeId, s.Protocolo, s.TipoSolicitacao, s.StatusSolicitacao,
+                s.DescricaoSolicitacao, s.EscopoSolicitacao, s.IdentidadeVerificada,
+                s.DataRecebimento, s.DataConclusao, s.RespostaTitular, s.MotivoIndeferimento,
+                complemento.HistoricoSolicitacaoId AS EventoComplementoId, complemento.Descricao AS PerguntaComplemento
+            FROM privacidade.SolicitacoesPrivacidade s
+            OUTER APPLY (
+                SELECT TOP (1) h.HistoricoSolicitacaoId, h.Descricao
+                FROM privacidade.HistoricoSolicitacoesPrivacidade h
+                WHERE h.SolicitacaoPrivacidadeId = s.SolicitacaoPrivacidadeId
+                    AND s.StatusSolicitacao = 'AGUARDANDO_TITULAR' AND h.Acao = 'SOLICITAR_COMPLEMENTO'
+                ORDER BY h.HistoricoSolicitacaoId DESC
+            ) complemento
+            WHERE s.UsuarioId = {usuario}
             """);
 
     public async Task<IReadOnlyList<SolicitacaoTitular>> ListarAsync(Guid usuario, int pagina, CancellationToken ct) =>
