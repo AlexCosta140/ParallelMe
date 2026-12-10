@@ -25,3 +25,10 @@ public sealed record MensagemConversa(Guid MensagemId, long NumeroSequencial, by
 public sealed record ResultadoPesquisaVida(Guid Id, Guid? CompartilhamentoId, string Tipo, string? Titulo,
     Guid? CategoriaId, DateTime DataReferencia);
 public enum OperacaoConversa { Sucesso, NaoEncontrada, Proibida, DestinatariosInvalidos }
+
+public sealed record MemoriaUtilizadaResposta(Guid MemoriaId, string TituloMemoriaUtilizada,
+    int? VersaoMemoriaUtilizada, DateTime DataUtilizacao);
+
+public sealed record MemoriaBloqueadaConversa(Guid MemoriaId, string Titulo, DateTime DataExclusao);
+
+public sealed record MemoriaDisponivelConversa(Guid MemoriaId, string Titulo, byte Importancia);

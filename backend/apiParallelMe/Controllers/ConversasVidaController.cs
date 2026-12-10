@@ -78,6 +78,54 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             ? Responder(await conversas.RevogarAsync(usuario, vidaId, conversaId, compartilhamentoId, ct))
             : Unauthorized();
 
+    [HttpGet("conversas/{conversaId:guid}/mensagens/{mensagemId:guid}/memorias")]
+    public async Task<IActionResult> MemoriasUtilizadas(Guid vidaId, Guid conversaId, Guid mensagemId,
+        Guid? compartilhamentoId, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var itens = await conversas.MemoriasUtilizadasAsync(usuario, vidaId, conversaId, mensagemId,
+            compartilhamentoId, pagina, ct);
+        return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpGet("conversas/{conversaId:guid}/memorias/disponiveis")]
+    public async Task<IActionResult> MemoriasDisponiveis(Guid vidaId, Guid conversaId,
+        [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var itens = await conversas.MemoriasDisponiveisAsync(usuario, vidaId, conversaId, pagina, ct);
+        return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpGet("conversas/{conversaId:guid}/memorias/bloqueadas")]
+    public async Task<IActionResult> MemoriasBloqueadas(Guid vidaId, Guid conversaId,
+        [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var itens = await conversas.MemoriasBloqueadasAsync(usuario, vidaId, conversaId, pagina, ct);
+        return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpPut("conversas/{conversaId:guid}/memorias/bloqueadas/{memoriaId:guid}")]
+    public Task<IActionResult> BloquearMemoria(Guid vidaId, Guid conversaId, Guid memoriaId, CancellationToken ct)
+        => AlterarBloqueio(vidaId, conversaId, memoriaId, true, ct);
+
+    [HttpDelete("conversas/{conversaId:guid}/memorias/bloqueadas/{memoriaId:guid}")]
+    public Task<IActionResult> DesbloquearMemoria(Guid vidaId, Guid conversaId, Guid memoriaId, CancellationToken ct)
+        => AlterarBloqueio(vidaId, conversaId, memoriaId, false, ct);
+
+    private async Task<IActionResult> AlterarBloqueio(Guid vidaId, Guid conversaId, Guid memoriaId,
+        bool bloquear, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.AlterarBloqueioMemoriaAsync(usuario, vidaId, conversaId, memoriaId, bloquear, ct))
+            : Unauthorized();
+
     [HttpGet("pesquisa")]
     public async Task<IActionResult> Pesquisar(Guid vidaId, [Required, StringLength(120)] string termo,
         Guid? categoria, DateOnly? de, DateOnly? ate, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)

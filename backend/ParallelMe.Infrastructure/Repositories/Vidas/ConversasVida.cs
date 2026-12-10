@@ -7,7 +7,7 @@ using ParallelMe.Infrastructure.Data;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
-public sealed class ConversasVida(ParallelMeDbContext db) : IConversasVida
+public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVida
 {
     private const int TamanhoPagina = 30;
     private SegurancaVida Seguranca => new(db);
