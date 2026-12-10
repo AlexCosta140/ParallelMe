@@ -67,6 +67,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IParametroSistemaRepository, ParametroSistemaRepository>();
         services.AddScoped<IParametrosAdministrativos, ParametrosAdministrativos>();
         services.AddScoped<IConsultaAcessoAdministrativo, ConsultaAcessoAdministrativo>();
+        services.AddScoped<IGestaoAcessoAdministrativo, GestaoAcessoAdministrativo>();
         services.AddScoped<IPreferenciasUsuarioRepository, PreferenciasUsuarioRepository>();
         services.AddScoped<IOnboardingUsuarioRepository, OnboardingUsuarioRepository>();
         services.AddScoped<ICategoriaVidaRepository, CategoriaVidaRepository>();
