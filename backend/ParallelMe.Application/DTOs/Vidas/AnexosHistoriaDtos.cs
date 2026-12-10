@@ -1,6 +1,6 @@
 namespace ParallelMe.Application.DTOs.Vidas;
 
-public sealed record AnexoHistoria(Guid ArquivoId, string NomeOriginal, long TamanhoBytes, DateTime DataUpload);
+public sealed record AnexoHistoria(Guid ArquivoId, string NomeOriginal, long TamanhoBytes, DateTime DataUpload, bool Capa = false);
 
 public sealed record ConteudoAnexoHistoria(string NomeOriginal, byte[] Conteudo);
 
@@ -8,3 +8,5 @@ public enum ResultadoAnexoHistoria { Sucesso, NaoEncontrado, Proibido, ArquivoIn
 
 public sealed record AnexoHistoriaLixeira(Guid ArquivoId, string NomeOriginal, long TamanhoBytes,
     DateTime DataExclusao, DateTime DataLimiteRestauracao);
+
+public sealed record CapaHistoria(byte[] Conteudo, string ContentType);

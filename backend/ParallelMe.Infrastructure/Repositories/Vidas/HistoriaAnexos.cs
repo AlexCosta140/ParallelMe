@@ -21,11 +21,12 @@ public sealed partial class HistoriaRepository
             return null;
 
         return await db.Database.SqlQuery<AnexoHistoria>($"""
-            SELECT a.ArquivoId, a.NomeOriginal, a.TamanhoBytes, a.DataUpload
+            SELECT a.ArquivoId, a.NomeOriginal, a.TamanhoBytes, a.DataUpload,
+                CAST(CASE WHEN v.Finalidade = 'CAPA' THEN 1 ELSE 0 END AS bit) AS Capa
             FROM armazenamento.Arquivos a JOIN armazenamento.VinculosArquivos v ON v.ArquivoId = a.ArquivoId
             JOIN armazenamento.ConteudosArquivos c ON c.ArquivoId = a.ArquivoId
             WHERE v.VidaId = {vida} AND v.RegistroId = {historia}
-                AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade = 'ANEXO' AND v.DataDesvinculo IS NULL
+                AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL
                 AND a.StatusArquivo = 'ATIVO' AND a.StatusVerificacao IN ('APROVADO','INDEFINIDO')
             """).Where(a => visiveis.Any()).OrderByDescending(a => a.DataUpload).ThenBy(a => a.ArquivoId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
@@ -39,7 +40,7 @@ public sealed partial class HistoriaRepository
                 AND a.StatusVerificacao IN ('APROVADO','INDEFINIDO')
                 AND EXISTS (SELECT 1 FROM armazenamento.VinculosArquivos v
                     WHERE v.ArquivoId = a.ArquivoId AND v.VidaId = {vida} AND v.RegistroId = {historia}
-                        AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade = 'ANEXO' AND v.DataDesvinculo IS NULL)
+                        AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL)
             """).Where(a => Visiveis(usuario, vida).Any(h => h.HistoriaId == historia)).SingleOrDefaultAsync(ct);
 
     public async Task<ResultadoAnexoHistoria> EnviarAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
@@ -53,13 +54,9 @@ public sealed partial class HistoriaRepository
         var hash = SHA256.HashData(conteudo);
         Seguranca.ValidarTransacao();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await Seguranca.BloquearUsuario(usuario, ct) ||
-            (await Seguranca.BloquearVida(vida, ct))?.StatusVida != StatusVidaEnum.Ativa ||
-            !await Visiveis(usuario, vida).AnyAsync(h => h.HistoriaId == historia, ct))
-            return ResultadoAnexoHistoria.NaoEncontrado;
-
-        if (!await Seguranca.Participantes(usuario, vida).AnyAsync(p => p.Papel != PapelParticipanteVidaEnum.Leitor, ct))
-            return ResultadoAnexoHistoria.Proibido;
+        var acesso = await AutorizarEdicaoAnexoAsync(usuario, vida, historia, ct);
+        if (acesso != ResultadoAnexoHistoria.Sucesso)
+            return acesso;
 
         var enviada = await db.Database.SqlQuery<ArquivoEnviado>($"""
             SELECT a.NomeOriginal, a.HashConteudo FROM armazenamento.Arquivos a
@@ -67,7 +64,7 @@ public sealed partial class HistoriaRepository
                 AND a.StatusArquivo = 'ATIVO' AND a.ProvedorArmazenamento = 'SQL_SERVER' AND a.HashConteudo IS NOT NULL
                 AND EXISTS (SELECT 1 FROM armazenamento.VinculosArquivos v
                     WHERE v.ArquivoId = a.ArquivoId AND v.VidaId = {vida} AND v.RegistroId = {historia}
-                        AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade = 'ANEXO' AND v.DataDesvinculo IS NULL)
+                        AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL)
             """).SingleOrDefaultAsync(ct);
         if (enviada is not null)
             return enviada.NomeOriginal == nome && enviada.HashConteudo.AsSpan().SequenceEqual(hash)

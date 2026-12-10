@@ -19,4 +19,6 @@ public interface IHistoriaRepository
         int pagina, CancellationToken ct);
     Task<ResultadoAnexoHistoria> AlterarLixeiraAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
         int? diasRecuperacao, CancellationToken ct);
+    Task<CapaHistoria?> ObterCapaAsync(Guid usuario, Guid vida, Guid historia, CancellationToken ct);
+    Task<ResultadoAnexoHistoria> DefinirCapaAsync(Guid usuario, Guid vida, Guid historia, Guid? arquivo, CancellationToken ct);
 }
