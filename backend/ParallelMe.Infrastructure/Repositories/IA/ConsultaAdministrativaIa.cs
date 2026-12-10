@@ -5,7 +5,7 @@ using ParallelMe.Infrastructure.Data;
 
 namespace ParallelMe.Infrastructure.Repositories.IA;
 
-public sealed class ConsultaAdministrativaIa(ParallelMeDbContext db) : IConsultaAdministrativaIa
+public sealed partial class ConsultaAdministrativaIa(ParallelMeDbContext db) : IConsultaAdministrativaIa
 {
     private const string Permissao = "IA.CONSULTAR_CONFIGURACOES";
 
