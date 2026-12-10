@@ -286,6 +286,9 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
 
         if (podePublicar)
         {
+            if (texto!.SugestaoMemoria is string sugestao)
+                await RegistrarSugestaoMemoriaAsync(pendente, sugestao, ct);
+
             foreach (var memoria in memorias)
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT ia.MemoriasUtilizadasMensagem (MensagemId, MemoriaId, TituloMemoriaUtilizada,

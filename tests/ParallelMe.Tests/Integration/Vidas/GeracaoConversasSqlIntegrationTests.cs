@@ -6,6 +6,7 @@ using ParallelMe.Domain.Entities.Assinaturas;
 using ParallelMe.Infrastructure.Repositories.Comercial;
 using ParallelMe.Infrastructure.Repositories.IA;
 using ParallelMe.Application.DTOs.IA;
+using ParallelMe.Application.DTOs.Vidas;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Domain.Entities.Vidas;
@@ -116,7 +117,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
             var remoto = new OpenAiSimulada();
             using var http = new HttpClient(remoto);
             var geracao = new GeracaoConversas(db, new OpenAiConversas(http, config));
-            var dados = new EnviarMensagemConversaRequest { OperacaoId = Guid.NewGuid(), Mensagem = "E se eu estudar música?" };
+            var dados = new EnviarMensagemConversaRequest { OperacaoId = Guid.NewGuid(), Mensagem = "Toco piano há dez anos. E se eu estudar música?" };
             Assert.Equal(ResultadoGeracaoConversa.Proibida,
                 (await geracao.EnviarAsync(convidado.UsuarioId, vida, conversa, dados, default)).Resultado);
 
@@ -224,6 +225,29 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
                     new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
             Assert.Equal(4, remoto.Chamadas);
+
+            var memorias = new MemoriaRepository(db);
+            var sugestao = Assert.Single((await memorias.ListarSugestoesAsync(autor.UsuarioId, vida, 1, default))!);
+            Assert.Equal("Toco piano há dez anos.", sugestao.ConteudoSugerido);
+            Assert.Empty((await memorias.ListarSugestoesAsync(convidado.UsuarioId, vida, 1, default))!);
+            Assert.False(await db.Database.SqlQuery<int>($"""
+                SELECT 1 AS [Value] FROM memorias.Memorias WHERE VidaId = {vida} AND Conteudo = {sugestao.ConteudoSugerido}
+                """).AnyAsync());
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM memorias.SugestaoMemoriaFontes f
+                JOIN ia.Mensagens m ON m.MensagemId = f.MensagemId AND m.Papel = 2
+                WHERE f.SugestaoMemoriaId = {sugestao.SugestaoMemoriaId} AND f.ConversaId = {conversa}
+                    AND m.CodigoOperacao = {dados.OperacaoId}
+                """).SingleAsync());
+            var decisao = new DecisaoSugestaoMemoriaRequest { Aprovar = true, Classificacao = 1 };
+            Assert.Equal(ResultadoGravacaoMemoria.NaoEncontrada, (await memorias.DecidirSugestaoAsync(
+                convidado.UsuarioId, vida, sugestao.SugestaoMemoriaId, decisao, default)).Resultado);
+            var aprovada = await memorias.DecidirSugestaoAsync(autor.UsuarioId, vida, sugestao.SugestaoMemoriaId, decisao, default);
+            Assert.Equal(ResultadoGravacaoMemoria.Sucesso, aprovada.Resultado);
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM memorias.Memorias WHERE MemoriaId = {aprovada.Id}
+                    AND CriadoPorUsuarioId = {autor.UsuarioId} AND Visibilidade = 2 AND Origem = 2
+                """).SingleAsync());
         }
         finally
         {
@@ -237,6 +261,8 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 DELETE FROM ia.MemoriasExcluidasConversa WHERE ConversaId = {conversa};
                 DELETE FROM ia.MemoriasUtilizadasMensagem WHERE MensagemId IN
                     (SELECT MensagemId FROM ia.Mensagens WHERE ConversaId = {conversa});
+                DELETE FROM memorias.SugestaoMemoriaFontes WHERE ConversaId = {conversa};
+                DELETE FROM memorias.SugestoesMemoria WHERE VidaId = {vida};
                 DELETE FROM ia.Mensagens WHERE ConversaId = {conversa};
                 DELETE FROM memorias.Memorias WHERE VidaId = {vida};
                 DELETE FROM ia.Conversas WHERE ConversaId = {conversa};
@@ -276,6 +302,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
             var texto = await request.Content!.ReadAsStringAsync(ct);
             using var json = JsonDocument.Parse(texto);
             Assert.False(json.RootElement.GetProperty("store").GetBoolean());
+            Assert.Equal("json_object", json.RootElement.GetProperty("response_format").GetProperty("type").GetString());
             Assert.Contains("PUBLICA_PERMITIDA", texto);
             Assert.DoesNotContain("PRIVADA_OMITIDA", texto);
             Assert.DoesNotContain("BLOQUEADA_OMITIDA", texto);
@@ -294,16 +321,21 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 var mensagens = json.RootElement.GetProperty("messages").EnumerateArray().ToArray();
                 var pedido = mensagens[^1];
                 Assert.Equal("user", pedido.GetProperty("role").GetString());
-                Assert.Equal("E se eu estudar música?", pedido.GetProperty("content").GetString());
+                Assert.Equal("Toco piano há dez anos. E se eu estudar música?", pedido.GetProperty("content").GetString());
                 Assert.DoesNotContain(mensagens, m => m.GetProperty("role").GetString() == "assistant");
             }
             if (Falhar)
                 return new(HttpStatusCode.ServiceUnavailable);
+            var conteudo = JsonSerializer.Serialize(new
+            {
+                resposta = VerificarRegeneracao ? "Uma nova hipótese." : "Isso é uma hipótese.",
+                sugestaoMemoria = VerificarRegeneracao ? "PUBLICA_PERMITIDA" : "Toco piano há dez anos."
+            });
             return new(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new
                 {
-                    choices = new[] { new { message = new { content = VerificarRegeneracao ? "Uma nova hipótese." : "Isso é uma hipótese." } } },
+                    choices = new[] { new { message = new { content = conteudo } } },
                     usage = new { prompt_tokens = 90, completion_tokens = 7 }
                 })
             };
