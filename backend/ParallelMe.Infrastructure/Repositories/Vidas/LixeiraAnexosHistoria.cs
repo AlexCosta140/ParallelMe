@@ -22,7 +22,7 @@ public sealed partial class HistoriaRepository
             FROM armazenamento.Lixeira l JOIN armazenamento.Arquivos a ON a.ArquivoId = l.ArquivoId
             JOIN armazenamento.VinculosArquivos v ON v.ArquivoId = a.ArquivoId
             WHERE v.VidaId = {vida} AND v.RegistroId = {historia} AND v.TipoRegistro = 'HISTORIA'
-                AND v.Finalidade = 'ANEXO' AND v.DataDesvinculo IS NULL AND a.ProvedorArmazenamento = 'SQL_SERVER'
+                AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL AND a.ProvedorArmazenamento = 'SQL_SERVER'
                 AND a.StatusArquivo = 'NA_LIXEIRA' AND l.StatusItem = 'NA_LIXEIRA'
                 AND l.DataLimiteRestauracao > SYSUTCDATETIME()
             """).Where(a => permitido.Any()).OrderByDescending(a => a.DataExclusao).ThenBy(a => a.ArquivoId)
@@ -34,12 +34,9 @@ public sealed partial class HistoriaRepository
     {
         Seguranca.ValidarTransacao();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await Seguranca.BloquearUsuario(usuario, ct) ||
-            (await Seguranca.BloquearVida(vida, ct))?.StatusVida != StatusVidaEnum.Ativa ||
-            !await Visiveis(usuario, vida).AnyAsync(h => h.HistoriaId == historia, ct))
-            return ResultadoAnexoHistoria.NaoEncontrado;
-        if (!await Seguranca.Participantes(usuario, vida).AnyAsync(p => p.Papel != PapelParticipanteVidaEnum.Leitor, ct))
-            return ResultadoAnexoHistoria.Proibido;
+        var acesso = await AutorizarEdicaoAnexoAsync(usuario, vida, historia, ct);
+        if (acesso != ResultadoAnexoHistoria.Sucesso)
+            return acesso;
 
         var anexo = await db.Database.SqlQuery<AnexoParaLixeira>($"""
             SELECT a.StatusArquivo, a.UsuarioProprietarioId, a.TamanhoBytes, l.ItemLixeiraId, l.DataLimiteRestauracao
@@ -50,7 +47,7 @@ public sealed partial class HistoriaRepository
                 AND a.StatusArquivo IN ('ATIVO','NA_LIXEIRA')
                 AND EXISTS (SELECT 1 FROM armazenamento.VinculosArquivos v WHERE v.ArquivoId = a.ArquivoId
                     AND v.VidaId = {vida} AND v.RegistroId = {historia} AND v.TipoRegistro = 'HISTORIA'
-                    AND v.Finalidade = 'ANEXO' AND v.DataDesvinculo IS NULL)
+                    AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL)
                 AND 1 = (SELECT COUNT(*) FROM armazenamento.VinculosArquivos v
                     WHERE v.ArquivoId = a.ArquivoId AND v.DataDesvinculo IS NULL)
             """).SingleOrDefaultAsync(ct);
@@ -64,6 +61,9 @@ public sealed partial class HistoriaRepository
                 return ResultadoAnexoHistoria.Sucesso;
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE armazenamento.VinculosArquivos SET Finalidade = 'ANEXO'
+                WHERE ArquivoId = {arquivo} AND VidaId = {vida} AND RegistroId = {historia}
+                    AND TipoRegistro = 'HISTORIA' AND Finalidade = 'CAPA' AND DataDesvinculo IS NULL;
                 UPDATE armazenamento.Arquivos SET StatusArquivo = 'NA_LIXEIRA' WHERE ArquivoId = {arquivo};
 
                 INSERT armazenamento.Lixeira (ArquivoId, UsuarioId, ExcluidoPorUsuarioId, DataExclusao, DataLimiteRestauracao)

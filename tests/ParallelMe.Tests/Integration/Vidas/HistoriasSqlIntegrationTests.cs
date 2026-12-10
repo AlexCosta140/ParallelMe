@@ -100,6 +100,8 @@ public sealed class HistoriasSqlIntegrationTests
             var listado = Assert.Single((await repo.ListarAnexosAsync(leitor.UsuarioId, vida, historia, 1, default))!);
             Assert.Equal(arquivo, listado.ArquivoId);
             Assert.Equal("documento.bin", listado.NomeOriginal);
+            Assert.Equal(ResultadoAnexoHistoria.ArquivoInvalido,
+                await repo.DefinirCapaAsync(autor.UsuarioId, vida, historia, arquivo, default));
             var download = await repo.BaixarAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, default);
             Assert.Equal(conteudo, download!.Conteudo);
 
@@ -156,6 +158,48 @@ public sealed class HistoriasSqlIntegrationTests
             var versoesDoAutor = await repo.HistoricoAsync(autor.UsuarioId, vida, historia, 1, default);
             Assert.NotNull(versoesDoAutor);
             Assert.Equal("Texto privado", Assert.Single(versoesDoAutor).Conteudo);
+
+            var imagem = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=");
+            var primeiraCapa = Guid.NewGuid();
+            var segundaCapa = Guid.NewGuid();
+            foreach (var id in new[] { primeiraCapa, segundaCapa })
+                Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                    await repo.EnviarAnexoAsync(autor.UsuarioId, vida, historia, id, "capa.png", imagem, default));
+
+            Assert.Equal(ResultadoAnexoHistoria.Proibido,
+                await repo.DefinirCapaAsync(leitor.UsuarioId, vida, historia, primeiraCapa, default));
+            Assert.Equal(ResultadoAnexoHistoria.NaoEncontrado,
+                await repo.DefinirCapaAsync(autor.UsuarioId, vida, historia, Guid.NewGuid(), default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.DefinirCapaAsync(autor.UsuarioId, vida, historia, primeiraCapa, default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.DefinirCapaAsync(autor.UsuarioId, vida, historia, segundaCapa, default));
+            var listaComCapa = (await repo.ListarAnexosAsync(leitor.UsuarioId, vida, historia, 1, default))!;
+            Assert.Equal(2, listaComCapa.Count);
+            Assert.Equal(segundaCapa, Assert.Single(listaComCapa, a => a.Capa).ArquivoId);
+            var capa = await repo.ObterCapaAsync(leitor.UsuarioId, vida, historia, default);
+            Assert.Equal("image/png", capa!.ContentType);
+            Assert.Equal(imagem, capa.Conteudo);
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, segundaCapa, 30, default));
+            Assert.Null(await repo.ObterCapaAsync(leitor.UsuarioId, vida, historia, default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, segundaCapa, null, default));
+            Assert.DoesNotContain((await repo.ListarAnexosAsync(leitor.UsuarioId, vida, historia, 1, default))!, a => a.Capa);
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.DefinirCapaAsync(autor.UsuarioId, vida, historia, primeiraCapa, default));
+            Assert.Equal(ResultadoGravacaoHistoria.Sucesso,
+                (await repo.GravarAsync(autor.UsuarioId, vida, historia, new()
+                {
+                    Titulo = "Privada novamente", Conteudo = "Texto privado", Classificacao = 1,
+                    Privada = true, VersaoRegistro = atual.VersaoRegistro
+                }, default)).Resultado);
+            Assert.Null(await repo.ObterCapaAsync(leitor.UsuarioId, vida, historia, default));
+            Assert.NotNull(await repo.ObterCapaAsync(autor.UsuarioId, vida, historia, default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.DefinirCapaAsync(autor.UsuarioId, vida, historia, null, default));
+            Assert.Null(await repo.ObterCapaAsync(autor.UsuarioId, vida, historia, default));
+            Assert.NotNull(await repo.BaixarAnexoAsync(autor.UsuarioId, vida, historia, primeiraCapa, default));
         }
         finally
         {
