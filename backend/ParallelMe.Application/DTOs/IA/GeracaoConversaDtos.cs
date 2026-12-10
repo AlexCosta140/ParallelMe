@@ -10,7 +10,12 @@ public sealed class EnviarMensagemConversaRequest
     public Guid OperacaoId { get; init; }
 }
 
-public sealed record RespostaGeradaConversa(Guid OperacaoId, Guid MensagemId, string? Conteudo);
+public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId);
+
+public sealed record RespostaGeradaConversa(Guid OperacaoId, Guid MensagemId, string? Conteudo)
+{
+    public Guid? RespostaOriginalId { get; init; }
+}
 
 public enum ResultadoGeracaoConversa
 {

@@ -186,13 +186,44 @@ public sealed class GeracaoConversasSqlIntegrationTests
             Assert.Equal(7, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
             Assert.Equal(2, (await repo.MensagensAsync(autor.UsuarioId, vida, conversa, null, 1, default))!.Count);
 
+            remoto.AguardarInterrupcao = false;
+            remoto.VerificarRegeneracao = true;
+            var operacaoRegenerada = Guid.NewGuid();
+            var original = resposta.Resposta!.MensagemId;
+            Assert.Equal(ResultadoGeracaoConversa.Proibida,
+                (await geracao.RegenerarAsync(convidado.UsuarioId, vida, conversa, original, operacaoRegenerada, default)).Resultado);
+
+            var regenerada = await geracao.RegenerarAsync(autor.UsuarioId, vida, conversa, original, operacaoRegenerada, default);
+            Assert.Equal(ResultadoGeracaoConversa.Sucesso, regenerada.Resultado);
+            Assert.Equal(original, regenerada.Resposta?.RespostaOriginalId);
+            Assert.Equal("Uma nova hipótese.", regenerada.Resposta?.Conteudo);
+            Assert.Equal(regenerada,
+                await geracao.RegenerarAsync(autor.UsuarioId, vida, conversa, original, operacaoRegenerada, default));
+            Assert.Equal(ResultadoGeracaoConversa.Conflito,
+                (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
+                    new() { OperacaoId = operacaoRegenerada, Mensagem = dados.Mensagem }, default)).Resultado);
+
+            var historico = await repo.MensagensAsync(autor.UsuarioId, vida, conversa, null, 1, default);
+            Assert.Collection(historico!,
+                pedido => Assert.Equal(dados.Mensagem, pedido.Conteudo),
+                primeira => Assert.Equal(original, primeira.MensagemId),
+                versao => Assert.Equal(original, versao.RespostaOriginalId));
+            Assert.Equal(2, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+
+            var copia = await repo.CompartilharAsync(autor.UsuarioId, vida, conversa,
+                new() { Modo = 2, Destinatarios = [convidado.UsuarioId] }, default);
+            Assert.Equal(OperacaoConversa.Sucesso, copia.Resultado);
+            var mensagensCopia = await repo.MensagensAsync(convidado.UsuarioId, vida, conversa, copia.Id, 1, default);
+            Assert.Equal(original, Assert.Single(mensagensCopia!,
+                m => m.MensagemId == regenerada.Resposta!.MensagemId).RespostaOriginalId);
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 0 WHERE UsuarioId = {autor.UsuarioId};
                 """);
             Assert.Equal(ResultadoGeracaoConversa.SaldoInsuficiente,
                 (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
                     new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
-            Assert.Equal(3, remoto.Chamadas);
+            Assert.Equal(4, remoto.Chamadas);
         }
         finally
         {
@@ -234,6 +265,7 @@ public sealed class GeracaoConversasSqlIntegrationTests
         public int Chamadas { get; private set; }
         public bool Falhar { get; set; }
         public bool AguardarInterrupcao { get; set; }
+        public bool VerificarRegeneracao { get; set; }
         public TaskCompletionSource InicioInterrupcao { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource CancelamentoObservado { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -257,13 +289,21 @@ public sealed class GeracaoConversasSqlIntegrationTests
                     throw;
                 }
             }
+            if (VerificarRegeneracao)
+            {
+                var mensagens = json.RootElement.GetProperty("messages").EnumerateArray().ToArray();
+                var pedido = mensagens[^1];
+                Assert.Equal("user", pedido.GetProperty("role").GetString());
+                Assert.Equal("E se eu estudar música?", pedido.GetProperty("content").GetString());
+                Assert.DoesNotContain(mensagens, m => m.GetProperty("role").GetString() == "assistant");
+            }
             if (Falhar)
                 return new(HttpStatusCode.ServiceUnavailable);
             return new(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new
                 {
-                    choices = new[] { new { message = new { content = "Isso é uma hipótese." } } },
+                    choices = new[] { new { message = new { content = VerificarRegeneracao ? "Uma nova hipótese." : "Isso é uma hipótese." } } },
                     usage = new { prompt_tokens = 90, completion_tokens = 7 }
                 })
             };

@@ -18,22 +18,30 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
         int VersaoConfiguracao, long? Creditos, int MaxTokensSaida);
     private sealed record MemoriaContexto(Guid MemoriaId, string Titulo, string Conteudo, byte Visibilidade,
         int Versao, byte[] VersaoRegistro);
-    private sealed record OperacaoAnterior(Guid MensagemId, string Conteudo, byte StatusMensagem, string Pedido);
+    private sealed record OperacaoAnterior(Guid MensagemId, string Conteudo, byte StatusMensagem, string Pedido, Guid? RespostaOriginalId);
+    private sealed record PedidoOriginal(string Conteudo, long NumeroSequencial);
     private sealed record Contexto(string Modelo, int MaxTokens, IReadOnlyList<TurnoConversa> Historico,
-        IReadOnlyList<MemoriaContexto> Memorias);
+        IReadOnlyList<MemoriaContexto> Memorias, string Pedido);
     public sealed record GeracaoPendente(Guid UsuarioId, Guid VidaId, Guid ConversaId, Guid OperacaoId,
         Guid MensagemId, DateTime DataInicioProcessamento);
 
-    public async Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> EnviarAsync(
+    public Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> EnviarAsync(
         Guid usuario, Guid vida, Guid conversa, EnviarMensagemConversaRequest dados, CancellationToken ct)
+        => GerarAsync(usuario, vida, conversa, dados.OperacaoId, dados.Mensagem.Trim(), null, ct);
+
+    public Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> RegenerarAsync(
+        Guid usuario, Guid vida, Guid conversa, Guid respostaOriginal, Guid operacao, CancellationToken ct)
+        => GerarAsync(usuario, vida, conversa, operacao, "", respostaOriginal, ct);
+
+    private async Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> GerarAsync(
+        Guid usuario, Guid vida, Guid conversa, Guid operacao, string mensagem, Guid? respostaOriginal, CancellationToken ct)
     {
-        var mensagem = dados.Mensagem.Trim();
         ResultadoGeracaoConversa resultado;
         RespostaGeradaConversa? resposta;
         Contexto? contexto;
         try
         {
-            (resultado, resposta, contexto) = await PrepararAsync(usuario, vida, conversa, dados.OperacaoId, mensagem, ct);
+            (resultado, resposta, contexto) = await PrepararAsync(usuario, vida, conversa, operacao, mensagem, respostaOriginal, ct);
         }
         catch (SqlException ex) when (ex.Number is 50013 or 50014 or 50015)
         {
@@ -56,7 +64,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
         {
             var memoriaJson = contexto.Memorias.Count == 0 ? "" : JsonSerializer.Serialize(
                 contexto.Memorias.Select(m => new { m.Titulo, m.Conteudo }));
-            gerado = await AguardarProvedorAsync(resposta.MensagemId, contexto, memoriaJson, mensagem, ct);
+            gerado = await AguardarProvedorAsync(resposta.MensagemId, contexto, memoriaJson, contexto.Pedido, ct);
         }
         catch (Exception ex) when (ex is ParametroSistemaIndisponivelException or OperationCanceledException or SqlException)
         {
@@ -64,14 +72,14 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
         }
 
         using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var pendente = new GeracaoPendente(usuario, vida, conversa, dados.OperacaoId, resposta.MensagemId, DateTime.UtcNow);
+        var pendente = new GeracaoPendente(usuario, vida, conversa, operacao, resposta.MensagemId, DateTime.UtcNow);
         var estadoFinal = await FinalizarAsync(pendente, gerado, contexto.Memorias, apenasVencido: false, limite.Token);
         return (estadoFinal, estadoFinal == ResultadoGeracaoConversa.Sucesso
             ? resposta with { Conteudo = gerado!.Conteudo } : resposta);
     }
 
     private async Task<(ResultadoGeracaoConversa, RespostaGeradaConversa?, Contexto?)> PrepararAsync(
-        Guid usuario, Guid vida, Guid conversa, Guid operacao, string texto, CancellationToken ct)
+        Guid usuario, Guid vida, Guid conversa, Guid operacao, string texto, Guid? respostaOriginal, CancellationToken ct)
     {
         Seguranca.ValidarTransacao();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -91,14 +99,18 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             return (ResultadoGeracaoConversa.NaoEncontrada, null, null);
 
         var anterior = await db.Database.SqlQuery<OperacaoAnterior>($"""
-            SELECT r.MensagemId, r.Conteudo, r.StatusMensagem, p.Conteudo AS Pedido
-            FROM ia.Mensagens r JOIN ia.Mensagens p ON p.ConversaId = r.ConversaId AND p.CodigoOperacao = r.CodigoOperacao
+            SELECT r.MensagemId, r.Conteudo, r.StatusMensagem, p.Conteudo AS Pedido, r.RespostaOriginalId
+            FROM ia.Mensagens r
+            LEFT JOIN ia.Mensagens o ON o.MensagemId = r.RespostaOriginalId AND o.ConversaId = r.ConversaId
+            JOIN ia.Mensagens p ON p.ConversaId = r.ConversaId
+                AND p.CodigoOperacao = COALESCE(o.CodigoOperacao, r.CodigoOperacao)
             WHERE r.ConversaId = {conversa} AND r.CodigoOperacao = {operacao} AND r.Papel = 3
                 AND p.Papel = 2 AND p.UsuarioAutorId = {usuario}
             """).SingleOrDefaultAsync(ct);
         if (anterior is not null)
         {
-            if (!string.Equals(anterior.Pedido, texto, StringComparison.Ordinal))
+            if (anterior.RespostaOriginalId != respostaOriginal ||
+                (respostaOriginal is null && !string.Equals(anterior.Pedido, texto, StringComparison.Ordinal)))
                 return (ResultadoGeracaoConversa.Conflito, null, null);
 
             var estado = anterior.StatusMensagem switch
@@ -109,7 +121,8 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
                 _ => ResultadoGeracaoConversa.Falhou
             };
             return (estado, new(operacao, anterior.MensagemId,
-                estado == ResultadoGeracaoConversa.Sucesso ? anterior.Conteudo : null), null);
+                estado == ResultadoGeracaoConversa.Sucesso ? anterior.Conteudo : null)
+                { RespostaOriginalId = respostaOriginal }, null);
         }
 
         if (await db.Database.SqlQuery<int>($"""
@@ -118,6 +131,30 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             """).AnyAsync(ct))
             return (ResultadoGeracaoConversa.Conflito, null, null);
 
+        var limiteHistorico = long.MaxValue;
+        if (respostaOriginal is Guid origem)
+        {
+            var pedido = await db.Database.SqlQuery<PedidoOriginal>($"""
+                SELECT p.Conteudo, p.NumeroSequencial FROM ia.Mensagens r
+                JOIN ia.Mensagens p ON p.ConversaId = r.ConversaId AND p.CodigoOperacao = r.CodigoOperacao
+                WHERE r.MensagemId = {origem} AND r.ConversaId = {conversa} AND r.Papel = 3
+                    AND r.StatusMensagem = 1 AND r.RespostaOriginalId IS NULL
+                    AND p.Papel = 2 AND p.StatusMensagem = 1 AND p.UsuarioAutorId = {usuario}
+                """).SingleOrDefaultAsync(ct);
+            if (pedido is null)
+                return (ResultadoGeracaoConversa.NaoEncontrada, null, null);
+
+            if (await db.Database.SqlQuery<int>($"""
+                SELECT 1 AS [Value] FROM ia.Mensagens
+                WHERE ConversaId = {conversa} AND Papel = 2 AND StatusMensagem = 1
+                    AND NumeroSequencial > {pedido.NumeroSequencial}
+                """).AnyAsync(ct))
+                return (ResultadoGeracaoConversa.Conflito, null, null);
+
+            texto = pedido.Conteudo;
+            limiteHistorico = pedido.NumeroSequencial;
+        }
+
         if (!openAi.Disponivel)
             return (ResultadoGeracaoConversa.Indisponivel, null, null);
         var config = await ObterConfiguracaoAsync(usuario, ct);
@@ -125,9 +162,16 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
             return (ResultadoGeracaoConversa.Indisponivel, null, null);
 
         var historico = await db.Database.SqlQuery<TurnoConversa>($"""
-            SELECT TOP (8) Papel, LEFT(Conteudo, 1500) AS Conteudo, NumeroSequencial FROM ia.Mensagens
-            WHERE ConversaId = {conversa} AND Papel IN (2,3) AND StatusMensagem = 1
-            ORDER BY NumeroSequencial DESC
+            SELECT TOP (8) m.Papel, LEFT(m.Conteudo, 1500) AS Conteudo, m.NumeroSequencial
+            FROM ia.Mensagens m
+            WHERE m.ConversaId = {conversa} AND m.Papel IN (2,3) AND m.StatusMensagem = 1
+                AND m.NumeroSequencial < {limiteHistorico}
+                AND (m.Papel = 2 OR NOT EXISTS (
+                    SELECT 1 FROM ia.Mensagens versao WHERE versao.ConversaId = m.ConversaId
+                        AND versao.Papel = 3 AND versao.StatusMensagem = 1
+                        AND versao.RespostaOriginalId = COALESCE(m.RespostaOriginalId, m.MensagemId)
+                        AND versao.NumeroSequencial > m.NumeroSequencial))
+            ORDER BY m.NumeroSequencial DESC
             """).ToListAsync(ct);
         historico.Reverse();
         var compartilhar = await CompartilhamentoContinuoAsync(conversa, ct);
@@ -152,15 +196,19 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, OpenAiConve
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             DECLARE @sequencia bigint = COALESCE((SELECT MAX(NumeroSequencial) FROM ia.Mensagens
                 WHERE ConversaId = {conversa}), 0);
-            INSERT ia.Mensagens (MensagemId, ConversaId, UsuarioAutorId, NumeroSequencial, Papel, Conteudo,
-                StatusMensagem, CodigoOperacao, DataInicioProcessamento, ModeloCodigo, ConfiguracaoVersao)
-            VALUES (NEWID(), {conversa}, {usuario}, @sequencia + 1, 2, {texto}, 2, {operacao}, SYSUTCDATETIME(), NULL, NULL),
-                   ({id}, {conversa}, NULL, @sequencia + 2, 3, N'', 2, {operacao}, SYSUTCDATETIME(),
-                     {config.CodigoModelo}, {config.VersaoConfiguracao});
+            IF {respostaOriginal} IS NULL
+                INSERT ia.Mensagens (ConversaId, UsuarioAutorId, NumeroSequencial, Papel, Conteudo,
+                    StatusMensagem, CodigoOperacao, DataInicioProcessamento)
+                VALUES ({conversa}, {usuario}, @sequencia + 1, 2, {texto}, 2, {operacao}, SYSUTCDATETIME());
+
+            INSERT ia.Mensagens (MensagemId, ConversaId, NumeroSequencial, Papel, Conteudo,
+                StatusMensagem, CodigoOperacao, DataInicioProcessamento, ModeloCodigo, ConfiguracaoVersao, RespostaOriginalId)
+            VALUES ({id}, {conversa}, @sequencia + CASE WHEN {respostaOriginal} IS NULL THEN 2 ELSE 1 END,
+                3, N'', 2, {operacao}, SYSUTCDATETIME(), {config.CodigoModelo}, {config.VersaoConfiguracao}, {respostaOriginal});
             """, ct);
         await tx.CommitAsync(ct);
-        return (ResultadoGeracaoConversa.Processando, new(operacao, id, null),
-            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias));
+        return (ResultadoGeracaoConversa.Processando, new(operacao, id, null) { RespostaOriginalId = respostaOriginal },
+            new(config.CodigoModelo, config.MaxTokensSaida, historico, memorias, texto));
     }
 
     private async Task<Configuracao?> ObterConfiguracaoAsync(Guid usuario, CancellationToken ct)
