@@ -14,7 +14,7 @@ namespace apiParallelMe.Controllers;
 [Route("api/vidas/{vidaId:guid}/historias/{historiaId:guid}/anexos")]
 public sealed class AnexosHistoriasController(IHistoriaRepository historias) : ControllerBase
 {
-    private const int LimiteArquivo = 10 * 1024 * 1024;
+    private const int LimiteArquivo = FormatosMidiaHistoria.LimiteBytes;
 
     [HttpGet]
     public async Task<IActionResult> Listar(Guid vidaId, Guid historiaId, [Range(1, 10000)] int pagina = 1,

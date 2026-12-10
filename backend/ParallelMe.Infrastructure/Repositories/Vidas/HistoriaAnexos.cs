@@ -2,13 +2,13 @@ using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.DTOs.Vidas;
+using ParallelMe.Application.Abstractions.Vidas;
 using ParallelMe.Domain.Entities.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
 public sealed partial class HistoriaRepository
 {
-    private const int LimiteConteudoAnexo = 10 * 1024 * 1024;
     private sealed record ArquivoEnviado(string NomeOriginal, byte[] HashConteudo);
     private sealed record CotaAnexo(long CicloArmazenamentoId, long CotaPlanoBytes, long CotaAdicionalBytes,
         long EspacoUtilizadoBytes, long EspacoReservadoBytes);
@@ -48,7 +48,7 @@ public sealed partial class HistoriaRepository
     {
         nome = Path.GetFileName(nome.Replace('\\', '/')).Trim();
         if (arquivo == Guid.Empty || nome.Length is 0 or > 260 || nome is "." or ".." || nome.Any(char.IsControl) ||
-            conteudo.Length is 0 or > LimiteConteudoAnexo)
+            conteudo.Length is 0 or > FormatosMidiaHistoria.LimiteBytes)
             return ResultadoAnexoHistoria.ArquivoInvalido;
 
         var hash = SHA256.HashData(conteudo);
@@ -97,8 +97,9 @@ public sealed partial class HistoriaRepository
                 INSERT armazenamento.Arquivos (ArquivoId, UsuarioProprietarioId, NomeOriginal, NomeArmazenado,
                     ContentType, TamanhoBytes, HashConteudo, ProvedorArmazenamento, ChaveObjeto,
                     StatusArquivo, StatusVerificacao, CriadoPorUsuarioId)
-                VALUES ({arquivo}, {titular}, {nome}, {chave}, 'application/octet-stream', {conteudo.LongLength}, {hash},
-                    'SQL_SERVER', {chave}, 'ATIVO', 'INDEFINIDO', {usuario});
+                SELECT {arquivo}, {titular}, {nome}, {chave}, m.TipoMime, {conteudo.LongLength}, {hash},
+                    'SQL_SERVER', {chave}, 'ATIVO', 'INDEFINIDO', {usuario}
+                FROM armazenamento.ClassificarMidia({conteudo[..Math.Min(conteudo.Length, 16)]}) m;
 
                 INSERT armazenamento.ConteudosArquivos (ArquivoId, Conteudo) VALUES ({arquivo}, {conteudo});
                 INSERT armazenamento.VinculosArquivos (ArquivoId, VidaId, TipoRegistro, RegistroId, Finalidade, VinculadoPorUsuarioId)

@@ -79,6 +79,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ICategoriasPadraoVida, CategoriasPadraoVida>();
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
+        services.AddScoped<IMidiaHistoria, HistoriaRepository>();
         services.AddScoped<ICategoriasConteudo, CategoriasConteudo>();
         services.AddScoped<ExpurgoAnexosHistoria>();
         services.AddScoped<IConversasVida, ConversasVida>();
@@ -99,6 +100,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         services.AddScoped<IConsultasComerciais, ConsultasComerciais>();
+        services.AddScoped<IExtratoArmazenamento, ExtratoArmazenamento>();
         services.AddScoped<ICatalogoComercialAdministrativo, CatalogoComercialAdministrativo>();
         services.AddScoped<MercadoPago>();
         services.AddScoped<FluxoPagamentos>();
