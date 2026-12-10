@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ParallelMe.Application.Abstractions.IA;
 using ParallelMe.Application.DTOs.IA;
 
@@ -42,6 +43,31 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
 
         var itens = await conversas.MensagensAsync(usuario, vidaId, conversaId, compartilhamentoId, pagina, ct);
         return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpPost("conversas/{conversaId:guid}/mensagens")]
+    [EnableRateLimiting("GeracaoConversa")]
+    public async Task<IActionResult> Enviar(Guid vidaId, Guid conversaId, EnviarMensagemConversaRequest dados,
+        [FromServices] IGeracaoConversas geracao, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        if (dados.OperacaoId == Guid.Empty)
+            return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
+
+        var (resultado, resposta) = await geracao.EnviarAsync(usuario, vidaId, conversaId, dados, ct);
+        return resultado switch
+        {
+            ResultadoGeracaoConversa.Sucesso => Ok(resposta),
+            ResultadoGeracaoConversa.Processando => Accepted(resposta),
+            ResultadoGeracaoConversa.NaoEncontrada => NotFound(),
+            ResultadoGeracaoConversa.Proibida => Forbid(),
+            ResultadoGeracaoConversa.Conflito => Conflict(new { codigo = "CONVERSA_OPERACAO_EM_CONFLITO" }),
+            ResultadoGeracaoConversa.SaldoInsuficiente => StatusCode(402, new { codigo = "CREDITOS_IA_INSUFICIENTES" }),
+            ResultadoGeracaoConversa.Indisponivel => StatusCode(503, new { codigo = "IA_INDISPONIVEL" }),
+            ResultadoGeracaoConversa.Falhou => StatusCode(502, new { codigo = "GERACAO_IA_FALHOU", resposta }),
+            _ => throw new InvalidOperationException("Resultado de geração desconhecido.")
+        };
     }
 
     [HttpPut("conversas/{conversaId:guid}/titulo")]

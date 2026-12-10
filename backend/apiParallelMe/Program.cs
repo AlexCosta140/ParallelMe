@@ -23,6 +23,9 @@ builder.Services.AddControllers();
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
+if (!string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
+    builder.Configuration.GetValue<bool>("OpenAI:ProcessarReservasVencidas"))
+    builder.Services.AddHostedService<GeracoesVencidasWorker>();
 if (builder.Configuration.GetValue<bool>("Assinaturas:ProcessarEncerramentos"))
     builder.Services.AddHostedService<EncerramentoAssinaturasWorker>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["ConfirmacaoEmail:Smtp:Host"]))
@@ -307,6 +310,17 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             });
     });
+
+    options.AddPolicy("GeracaoConversa", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 12,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
