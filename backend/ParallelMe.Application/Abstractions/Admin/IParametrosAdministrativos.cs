@@ -9,4 +9,6 @@ public interface IParametrosAdministrativos
         HistoricoAsync(Guid operador, string chave, int pagina, CancellationToken ct);
     Task<ResultadoParametroAdministrativo> AtualizarAsync(Guid operador, string chave,
         AtualizarParametroAdministrativo dados, CancellationToken ct);
+    Task<ResultadoParametroAdministrativo> RestaurarAsync(Guid operador, string chave, long auditoriaId,
+        RestaurarParametroAdministrativo dados, CancellationToken ct);
 }

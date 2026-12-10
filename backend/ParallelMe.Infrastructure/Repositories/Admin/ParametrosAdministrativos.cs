@@ -49,22 +49,34 @@ public sealed class ParametrosAdministrativos(ParallelMeDbContext db) : IParamet
             return (ResultadoParametroAdministrativo.NaoEncontrado, []);
 
         const int tamanhoPagina = 30;
-        var revisoes = await db.Database.SqlQuery<RevisaoParametroAdministrativo>($"""
-            SELECT AuditoriaAdministrativaId AS AuditoriaId, AdministradorUsuarioId AS OperadorUsuarioId,
-                TRY_CONVERT(int, JSON_VALUE(DadosAnteriores, '$.valor')) AS ValorAnterior,
-                TRY_CONVERT(int, JSON_VALUE(DadosNovos, '$.valor')) AS ValorNovo,
-                Descricao AS Motivo, DataEvento AS DataAlteracao
-            FROM admin.AuditoriaAdministrativa
-            WHERE Acao = 'ALTERAR_PARAMETRO' AND Modulo = 'SISTEMA' AND Entidade = 'PARAMETRO' AND EntidadeId = {chave}
-            """).Where(r => permitido.Any() && parametro.Any())
+        var revisoes = await Revisoes(chave).Where(r => permitido.Any() && parametro.Any())
             .OrderByDescending(r => r.DataAlteracao).ThenByDescending(r => r.AuditoriaId)
             .Skip((pagina - 1) * tamanhoPagina).Take(tamanhoPagina).ToListAsync(ct);
 
         return (ResultadoParametroAdministrativo.Sucesso, revisoes);
     }
 
-    public async Task<ResultadoParametroAdministrativo> AtualizarAsync(Guid operador, string chave,
+    private IQueryable<RevisaoParametroAdministrativo> Revisoes(string chave) =>
+        db.Database.SqlQuery<RevisaoParametroAdministrativo>($"""
+            SELECT AuditoriaAdministrativaId AS AuditoriaId, AdministradorUsuarioId AS OperadorUsuarioId,
+                TRY_CONVERT(int, JSON_VALUE(DadosAnteriores, '$.valor')) AS ValorAnterior,
+                TRY_CONVERT(int, JSON_VALUE(DadosNovos, '$.valor')) AS ValorNovo,
+                Descricao AS Motivo, DataEvento AS DataAlteracao,
+                TRY_CONVERT(bigint, JSON_VALUE(DadosNovos, '$.auditoriaOrigemId')) AS AuditoriaOrigemId
+            FROM admin.AuditoriaAdministrativa WITH (READCOMMITTEDLOCK)
+            WHERE Acao = 'ALTERAR_PARAMETRO' AND Modulo = 'SISTEMA' AND Entidade = 'PARAMETRO' AND EntidadeId = {chave}
+            """);
+
+    public Task<ResultadoParametroAdministrativo> AtualizarAsync(Guid operador, string chave,
         AtualizarParametroAdministrativo dados, CancellationToken ct)
+        => GravarAsync(operador, chave, dados.Valor, dados.VersaoRegistro, dados.Motivo, null, ct);
+
+    public Task<ResultadoParametroAdministrativo> RestaurarAsync(Guid operador, string chave, long auditoriaId,
+        RestaurarParametroAdministrativo dados, CancellationToken ct)
+        => GravarAsync(operador, chave, null, dados.VersaoRegistro, dados.Motivo, auditoriaId, ct);
+
+    private async Task<ResultadoParametroAdministrativo> GravarAsync(Guid operador, string chave, int? valorSolicitado,
+        byte[] versaoRegistro, string motivo, long? auditoriaOrigemId, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (!await Permitido(operador, Gerir).AnyAsync(ct))
@@ -72,11 +84,9 @@ public sealed class ParametrosAdministrativos(ParallelMeDbContext db) : IParamet
         if (!Chaves.Contains(chave, StringComparer.Ordinal))
             return ResultadoParametroAdministrativo.NaoEncontrado;
 
-        var motivo = dados.Motivo.Trim();
-        if (dados.Valor is not int valor || dados.VersaoRegistro.Length != 8 || motivo.Length is 0 or > 500 ||
-            !ValorValido(chave, valor))
+        motivo = motivo.Trim();
+        if (versaoRegistro.Length != 8 || motivo.Length is 0 or > 500)
             return ResultadoParametroAdministrativo.Invalido;
-
         var atual = await db.Database.SqlQuery<ParametroAdministrativo>($"""
             SELECT Chave, Nome, Descricao, TRY_CONVERT(int, Valor) AS Valor, Editavel, Ativo, DataAlteracao, VersaoRegistro
             FROM admin.ParametrosSistema WITH (UPDLOCK,HOLDLOCK)
@@ -86,14 +96,26 @@ public sealed class ParametrosAdministrativos(ParallelMeDbContext db) : IParamet
             return ResultadoParametroAdministrativo.NaoEncontrado;
         if (!atual.Ativo || !atual.Editavel)
             return ResultadoParametroAdministrativo.Proibido;
-        if (!atual.VersaoRegistro.AsSpan().SequenceEqual(dados.VersaoRegistro))
+        if (!atual.VersaoRegistro.AsSpan().SequenceEqual(versaoRegistro))
             return ResultadoParametroAdministrativo.Conflito;
+
+        if (auditoriaOrigemId is long origem)
+        {
+            var revisao = await Revisoes(chave).SingleOrDefaultAsync(r => r.AuditoriaId == origem, ct);
+            if (revisao is null)
+                return ResultadoParametroAdministrativo.NaoEncontrado;
+            valorSolicitado = revisao.ValorAnterior;
+        }
+
+        if (valorSolicitado is not int valor || !ValorValido(chave, valor))
+            return ResultadoParametroAdministrativo.Invalido;
+
         if (atual.Valor == valor)
             return ResultadoParametroAdministrativo.Sucesso;
 
         var novo = valor.ToString(CultureInfo.InvariantCulture);
         var antes = JsonSerializer.Serialize(new { valor = atual.Valor });
-        var depois = JsonSerializer.Serialize(new { valor });
+        var depois = JsonSerializer.Serialize(new { valor, auditoriaOrigemId });
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE admin.ParametrosSistema SET Valor = {novo}, DataAlteracao = SYSUTCDATETIME(), AlteradoPorUsuarioId = {operador}
             WHERE Chave = CONVERT(varchar(150), {chave});
