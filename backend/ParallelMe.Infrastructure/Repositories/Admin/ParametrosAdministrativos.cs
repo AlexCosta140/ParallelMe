@@ -33,6 +33,36 @@ public sealed class ParametrosAdministrativos(ParallelMeDbContext db) : IParamet
             """).Where(p => Chaves.Contains(p.Chave) && permitido.Any()).OrderBy(p => p.Chave).ToListAsync(ct);
     }
 
+    public async Task<(ResultadoParametroAdministrativo Resultado, IReadOnlyList<RevisaoParametroAdministrativo> Revisoes)>
+        HistoricoAsync(Guid operador, string chave, int pagina, CancellationToken ct)
+    {
+        var permitido = Permitido(operador, Consultar);
+        if (!await permitido.AnyAsync(ct))
+            return (ResultadoParametroAdministrativo.Proibido, []);
+
+        if (!Chaves.Contains(chave, StringComparer.Ordinal))
+            return (ResultadoParametroAdministrativo.NaoEncontrado, []);
+
+        var parametro = db.ParametrosSistema.AsNoTracking()
+            .Where(p => p.Chave == chave && p.TipoValor == "INTEIRO");
+        if (!await parametro.AnyAsync(ct))
+            return (ResultadoParametroAdministrativo.NaoEncontrado, []);
+
+        const int tamanhoPagina = 30;
+        var revisoes = await db.Database.SqlQuery<RevisaoParametroAdministrativo>($"""
+            SELECT AuditoriaAdministrativaId AS AuditoriaId, AdministradorUsuarioId AS OperadorUsuarioId,
+                TRY_CONVERT(int, JSON_VALUE(DadosAnteriores, '$.valor')) AS ValorAnterior,
+                TRY_CONVERT(int, JSON_VALUE(DadosNovos, '$.valor')) AS ValorNovo,
+                Descricao AS Motivo, DataEvento AS DataAlteracao
+            FROM admin.AuditoriaAdministrativa
+            WHERE Acao = 'ALTERAR_PARAMETRO' AND Modulo = 'SISTEMA' AND Entidade = 'PARAMETRO' AND EntidadeId = {chave}
+            """).Where(r => permitido.Any() && parametro.Any())
+            .OrderByDescending(r => r.DataAlteracao).ThenByDescending(r => r.AuditoriaId)
+            .Skip((pagina - 1) * tamanhoPagina).Take(tamanhoPagina).ToListAsync(ct);
+
+        return (ResultadoParametroAdministrativo.Sucesso, revisoes);
+    }
+
     public async Task<ResultadoParametroAdministrativo> AtualizarAsync(Guid operador, string chave,
         AtualizarParametroAdministrativo dados, CancellationToken ct)
     {
