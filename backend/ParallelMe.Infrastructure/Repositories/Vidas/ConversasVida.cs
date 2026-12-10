@@ -20,17 +20,24 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
                     WHERE f.UsuarioId = {usuario} AND f.ConversaId = c.ConversaId
                         AND (f.CompartilhamentoId = c.CompartilhamentoId OR
                             (f.CompartilhamentoId IS NULL AND c.CompartilhamentoId IS NULL))
-                ) THEN 1 ELSE 0 END AS bit) AS Favorita
+                ) THEN 1 ELSE 0 END AS bit) AS Favorita, organizacao.PastaId
             FROM ia.ConversasAcessiveis({usuario}, {vida}) c
+            LEFT JOIN ia.ConversasEmPastas organizacao ON organizacao.UsuarioId = {usuario}
+                AND organizacao.ConversaId = c.ConversaId AND (organizacao.CompartilhamentoId = c.CompartilhamentoId OR
+                    (organizacao.CompartilhamentoId IS NULL AND c.CompartilhamentoId IS NULL))
             """).Where(c => Seguranca.VidasAcessiveis(usuario, vida).Any());
 
     public async Task<IReadOnlyList<ConversaAcessivel>?> ListarAsync(Guid usuario, Guid vida, int pagina,
-        CancellationToken ct, bool somenteFavoritas = false)
+        CancellationToken ct, bool somenteFavoritas = false, Guid? pasta = null)
     {
         if (!await Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct))
             return null;
 
-        return await Conversas(usuario, vida).Where(c => !somenteFavoritas || c.Favorita)
+        if (pasta is Guid id && !await Pastas(usuario, vida).AnyAsync(p => p.PastaId == id, ct))
+            return null;
+
+        return await Conversas(usuario, vida)
+            .Where(c => (!somenteFavoritas || c.Favorita) && (pasta == null || c.PastaId == pasta))
             .OrderByDescending(c => c.DataReferencia)
             .ThenBy(c => c.ConversaId).ThenBy(c => c.CompartilhamentoId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);

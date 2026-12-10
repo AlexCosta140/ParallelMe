@@ -89,7 +89,37 @@ public sealed class ConversasVidaSqlIntegrationTests
             Assert.False(Assert.Single((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default))!,
                 c => c.CompartilhamentoId == copia.Id).Favorita);
 
+            var pastaAutor = await repo.GravarPastaAsync(autor.UsuarioId, vida, null, "Arquivo pessoal", default);
+            Assert.Equal(OperacaoConversa.Sucesso, pastaAutor.Resultado);
+            Assert.Equal(OperacaoConversa.NomePastaEmUso,
+                (await repo.GravarPastaAsync(autor.UsuarioId, vida, null, " Arquivo pessoal ", default)).Resultado);
+            Assert.Empty((await repo.ListarPastasAsync(convidado.UsuarioId, vida, 1, default))!);
+            Assert.Equal(OperacaoConversa.NaoEncontrada,
+                await repo.MoverParaPastaAsync(convidado.UsuarioId, vida, conversa, continua.Id, pastaAutor.Id, default));
+
+            var pastaConvidado = await repo.GravarPastaAsync(convidado.UsuarioId, vida, null, "Arquivo pessoal", default);
+            Assert.Equal(OperacaoConversa.Sucesso, pastaConvidado.Resultado);
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.MoverParaPastaAsync(convidado.UsuarioId, vida, conversa, continua.Id, pastaConvidado.Id, default));
+            Assert.Equal(continua.Id, Assert.Single(
+                (await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, pasta: pastaConvidado.Id))!).CompartilhamentoId);
+            Assert.Null(await repo.ListarAsync(autor.UsuarioId, vida, 1, default, pasta: pastaConvidado.Id));
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.MoverParaPastaAsync(convidado.UsuarioId, vida, conversa, continua.Id, null, default));
+            Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, pasta: pastaConvidado.Id))!);
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.MoverParaPastaAsync(convidado.UsuarioId, vida, conversa, continua.Id, pastaConvidado.Id, default));
+            Assert.Equal(OperacaoConversa.Sucesso,
+                (await repo.GravarPastaAsync(autor.UsuarioId, vida, pastaAutor.Id, "Ideias", default)).Resultado);
+            Assert.Equal("Ideias", Assert.Single((await repo.ListarPastasAsync(autor.UsuarioId, vida, 1, default))!).Nome);
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.MoverParaPastaAsync(autor.UsuarioId, vida, conversa, null, pastaAutor.Id, default));
+            Assert.Equal(OperacaoConversa.Sucesso, await repo.ExcluirPastaAsync(autor.UsuarioId, vida, pastaAutor.Id, default));
+            Assert.Null(Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!,
+                c => c.CompartilhamentoId is null).PastaId);
+
             await repo.RevogarAsync(autor.UsuarioId, vida, conversa, continua.Id, default);
+            Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, pasta: pastaConvidado.Id))!);
             Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, somenteFavoritas: true))!);
             Assert.Equal(OperacaoConversa.NaoEncontrada,
                 await repo.AlterarFavoritoAsync(convidado.UsuarioId, vida, conversa, continua.Id, true, default));
