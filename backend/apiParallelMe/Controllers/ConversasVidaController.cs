@@ -15,13 +15,66 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
 {
     [HttpGet("conversas")]
     public async Task<IActionResult> Listar(Guid vidaId, [Range(1, 10000)] int pagina = 1,
-        CancellationToken ct = default, bool somenteFavoritas = false)
+        CancellationToken ct = default, bool somenteFavoritas = false, Guid? pastaId = null)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
-        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct, somenteFavoritas);
+        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct, somenteFavoritas, pastaId);
         return itens is null ? NotFound() : Ok(itens);
     }
+
+    [HttpGet("conversas/pastas")]
+    public async Task<IActionResult> ListarPastas(Guid vidaId, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var pastas = await conversas.ListarPastasAsync(usuario, vidaId, pagina, ct);
+        return pastas is null ? NotFound() : Ok(pastas);
+    }
+
+    [HttpPost("conversas/pastas")]
+    public async Task<IActionResult> CriarPasta(Guid vidaId, NomePastaConversaRequest dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var (resultado, id) = await conversas.GravarPastaAsync(usuario, vidaId, null, dados.Nome, ct);
+        return resultado == OperacaoConversa.Sucesso
+            ? CreatedAtAction(nameof(Listar), new { vidaId, pastaId = id }, new PastaConversa(id, dados.Nome.Trim()))
+            : Responder(resultado);
+    }
+
+    [HttpPut("conversas/pastas/{pastaId:guid}")]
+    public async Task<IActionResult> RenomearPasta(Guid vidaId, Guid pastaId, NomePastaConversaRequest dados, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder((await conversas.GravarPastaAsync(usuario, vidaId, pastaId, dados.Nome, ct)).Resultado)
+            : Unauthorized();
+
+    [HttpDelete("conversas/pastas/{pastaId:guid}")]
+    public async Task<IActionResult> ExcluirPasta(Guid vidaId, Guid pastaId, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.ExcluirPastaAsync(usuario, vidaId, pastaId, ct))
+            : Unauthorized();
+
+    [HttpPut("conversas/{conversaId:guid}/pasta")]
+    public async Task<IActionResult> MoverParaPasta(Guid vidaId, Guid conversaId, Guid? compartilhamentoId,
+        MoverConversaRequest dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        if (dados.PastaId == Guid.Empty)
+            return BadRequest(new { codigo = "CONVERSA_PASTA_OBRIGATORIA" });
+
+        return Responder(await conversas.MoverParaPastaAsync(usuario, vidaId, conversaId, compartilhamentoId, dados.PastaId, ct));
+    }
+
+    [HttpDelete("conversas/{conversaId:guid}/pasta")]
+    public async Task<IActionResult> RemoverDaPasta(Guid vidaId, Guid conversaId, Guid? compartilhamentoId, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.MoverParaPastaAsync(usuario, vidaId, conversaId, compartilhamentoId, null, ct))
+            : Unauthorized();
 
     [HttpPost("conversas")]
     public async Task<IActionResult> Criar(Guid vidaId, TituloConversaRequest dados, CancellationToken ct)
@@ -226,6 +279,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         OperacaoConversa.Sucesso => NoContent(),
         OperacaoConversa.NaoEncontrada => NotFound(),
         OperacaoConversa.Proibida => Forbid(),
+        OperacaoConversa.NomePastaEmUso => Conflict(new { codigo = "CONVERSA_NOME_PASTA_EM_USO" }),
         OperacaoConversa.DestinatariosInvalidos => BadRequest(new { codigo = "CONVERSA_DESTINATARIOS_INVALIDOS" }),
         _ => throw new InvalidOperationException("Resultado de conversa desconhecido.")
     };

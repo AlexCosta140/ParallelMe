@@ -19,12 +19,12 @@ public sealed class CompartilharConversaRequest
 }
 
 public sealed record ConversaAcessivel(Guid ConversaId, Guid? CompartilhamentoId, string? Titulo,
-    Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia, bool Favorita = false);
+    Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia, bool Favorita = false, Guid? PastaId = null);
 public sealed record MensagemConversa(Guid MensagemId, long NumeroSequencial, byte Papel,
     string Conteudo, DateTime DataCriacao, Guid? RespostaOriginalId = null);
 public sealed record ResultadoPesquisaVida(Guid Id, Guid? CompartilhamentoId, string Tipo, string? Titulo,
     Guid? CategoriaId, DateTime DataReferencia);
-public enum OperacaoConversa { Sucesso, NaoEncontrada, Proibida, DestinatariosInvalidos }
+public enum OperacaoConversa { Sucesso, NaoEncontrada, Proibida, DestinatariosInvalidos, NomePastaEmUso }
 
 public sealed record MemoriaUtilizadaResposta(Guid MemoriaId, string TituloMemoriaUtilizada,
     int? VersaoMemoriaUtilizada, DateTime DataUtilizacao);
@@ -32,3 +32,13 @@ public sealed record MemoriaUtilizadaResposta(Guid MemoriaId, string TituloMemor
 public sealed record MemoriaBloqueadaConversa(Guid MemoriaId, string Titulo, DateTime DataExclusao);
 
 public sealed record MemoriaDisponivelConversa(Guid MemoriaId, string Titulo, byte Importancia);
+
+public sealed record PastaConversa(Guid PastaId, string Nome);
+
+public sealed class NomePastaConversaRequest
+{
+    [Required, StringLength(100)]
+    public string Nome { get; init; } = "";
+}
+
+public sealed record MoverConversaRequest(Guid PastaId);
