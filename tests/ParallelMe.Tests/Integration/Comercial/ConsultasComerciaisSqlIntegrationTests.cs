@@ -115,6 +115,90 @@ public sealed class ConsultasComerciaisSqlIntegrationTests
         await Assert.ThrowsAsync<ParametroSistemaIndisponivelException>(() => repo.SaldoCreditosAsync(titular.UsuarioId, default));
     }
 
+    [Fact]
+    public async Task AlertasDeCotaRespeitamLimitesPreferenciasEVigencia()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        await using var db = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
+            .UseSqlServer(conexao).Options);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var usuario = CriarUsuario();
+        var agora = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        var alertas = new AlertasArmazenamento(db, new RelogioFixo(agora));
+        var inicio = agora.UtcDateTime.AddDays(-1);
+        var fim = agora.UtcDateTime.AddDays(1);
+        var vencido = inicio.AddDays(-1);
+
+        Task<List<string>> TiposAsync() => db.Database.SqlQuery<string>($"""
+            SELECT t.Codigo AS [Value] FROM notificacoes.Notificacoes n
+            JOIN notificacoes.Tipos t ON t.TipoNotificacaoId = n.TipoNotificacaoId
+            WHERE n.UsuarioId = {usuario.UsuarioId}
+            """).OrderBy(t => t).ToListAsync();
+
+        try
+        {
+            db.Usuarios.Add(usuario);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT armazenamento.CiclosArmazenamento
+                    (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo, CotaPlanoBytes, CotaAdicionalBytes,
+                     EspacoUtilizadoBytes, EspacoReservadoBytes)
+                VALUES ({usuario.UsuarioId}, 'alertas-atual', {inicio}, {fim}, 800, 200, 699, 400),
+                    ({usuario.UsuarioId}, 'alertas-vencido', {vencido}, {inicio}, 1000, 0, 1000, 0),
+                    ({usuario.UsuarioId}, 'alertas-sem-cota', {inicio}, {fim}, 0, 0, 1, 0);
+
+                INSERT notificacoes.PreferenciasUsuario (UsuarioId, TipoNotificacaoId, CanalNotificacaoId, Habilitada)
+                SELECT {usuario.UsuarioId}, t.TipoNotificacaoId, c.CanalNotificacaoId, 0
+                FROM notificacoes.Tipos t CROSS JOIN notificacoes.Canais c
+                WHERE t.Codigo = 'ARMAZENAMENTO_85' AND c.Codigo = 'APP';
+                """);
+
+            await alertas.ProcessarAsync(default);
+            Assert.Empty(await TiposAsync());
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE armazenamento.CiclosArmazenamento SET EspacoUtilizadoBytes = 700
+                WHERE UsuarioId = {usuario.UsuarioId} AND IdentificadorCiclo = 'alertas-atual'
+                """);
+            await alertas.ProcessarAsync(default);
+            Assert.Equal("ARMAZENAMENTO_70", Assert.Single(await TiposAsync()));
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE armazenamento.CiclosArmazenamento SET EspacoUtilizadoBytes = 1000
+                WHERE UsuarioId = {usuario.UsuarioId} AND IdentificadorCiclo = 'alertas-atual'
+                """);
+            await alertas.ProcessarAsync(default);
+            await alertas.ProcessarAsync(default);
+            Assert.Equal(new[] { "ARMAZENAMENTO_100", "ARMAZENAMENTO_70", "ARMAZENAMENTO_95" }, await TiposAsync());
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE notificacoes.PreferenciasUsuario SET Habilitada = 1 WHERE UsuarioId = {usuario.UsuarioId};
+                UPDATE armazenamento.CiclosArmazenamento SET StatusCiclo = 'ENCERRADO'
+                WHERE UsuarioId = {usuario.UsuarioId} AND IdentificadorCiclo = 'alertas-atual';
+
+                INSERT armazenamento.CiclosArmazenamento
+                    (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo, CotaPlanoBytes, EspacoUtilizadoBytes)
+                VALUES ({usuario.UsuarioId}, 'alertas-novo', {inicio}, {fim}, 1000, 850);
+                """);
+            await alertas.ProcessarAsync(default);
+            Assert.Equal(new[] { "ARMAZENAMENTO_100", "ARMAZENAMENTO_70", "ARMAZENAMENTO_70",
+                "ARMAZENAMENTO_85", "ARMAZENAMENTO_95" }, await TiposAsync());
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE notificacoes.Notificacoes WHERE UsuarioId = {usuario.UsuarioId};
+                DELETE notificacoes.PreferenciasUsuario WHERE UsuarioId = {usuario.UsuarioId};
+                DELETE armazenamento.CiclosArmazenamento WHERE UsuarioId = {usuario.UsuarioId};
+                """);
+            await db.Credenciais.Where(c => c.UsuarioId == usuario.UsuarioId).ExecuteDeleteAsync();
+            await db.Usuarios.Where(u => u.UsuarioId == usuario.UsuarioId).ExecuteDeleteAsync();
+        }
+    }
+
     private static Usuario CriarUsuario()
     {
         var email = $"comercial-{Guid.NewGuid():N}@parallelme.local";
