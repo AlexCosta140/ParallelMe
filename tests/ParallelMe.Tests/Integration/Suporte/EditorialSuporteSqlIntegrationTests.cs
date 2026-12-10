@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.IA;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.DTOs.Suporte;
 using ParallelMe.Domain.Entities.Usuarios;
@@ -38,6 +39,8 @@ public sealed class EditorialSuporteSqlIntegrationTests
             db.ChangeTracker.Clear();
 
             var editorial = new EditorialSuporte(db);
+            var ia = new ConsultaAdministrativaIa(db);
+            Assert.Null(await ia.ListarAsync(uid, null, default));
             var publico = new SuporteUsuario(db);
             var dados = new CriarArtigoAjudaRequest
             {
@@ -57,6 +60,18 @@ public sealed class EditorialSuporteSqlIntegrationTests
                 INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
                 SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SUPORTE.GERIR_CONTEUDO';
                 """);
+
+            Assert.Null(await ia.ListarAsync(uid, null, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'IA.CONSULTAR_CONFIGURACOES';
+                """);
+            var configuracoes = (await ia.ListarAsync(uid, "C", default))!;
+            Assert.All(configuracoes, c => Assert.Equal("C", c.Plano));
+            var conversa = Assert.Single(configuracoes, c => c.Funcao == "CONVERSA");
+            Assert.Equal("gpt-4.1-mini", conversa.Modelo);
+            Assert.Equal("gpt-4.1", conversa.ModeloComplexo);
+            Assert.Contains(configuracoes, c => c.Funcao == "RESUMO" && c.VersaoConfiguracao is null);
 
             var criada = await editorial.CriarAsync(uid, dados, default);
             Assert.Equal(ResultadoEditorial.Sucesso, criada.Resultado);
