@@ -15,6 +15,7 @@ using ParallelMe.Infrastructure.Security;
 
 namespace ParallelMe.Tests.Integration.Comercial;
 
+[Collection("Comercial SQL exclusivo")]
 public sealed class FluxoPagamentosSqlIntegrationTests
 {
     private const string ChaveWebhook = "chave-exclusiva-de-teste-sql";

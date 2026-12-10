@@ -8,6 +8,7 @@ using ParallelMe.Infrastructure.Security;
 
 namespace ParallelMe.Tests.Integration.Comercial;
 
+[Collection("Comercial SQL exclusivo")]
 public sealed class ConsultasComerciaisSqlIntegrationTests
 {
     [Fact]

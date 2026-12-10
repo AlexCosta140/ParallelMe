@@ -75,6 +75,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         }
 
         Oferta? oferta;
+        Guid? assinaturaId = null;
         if (dados.Tipo == "ASSINATURA")
         {
             oferta = await db.Database.SqlQuery<Oferta>($"""
@@ -83,6 +84,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
                     AND DisponivelParaVenda = 1 AND ValorMensal IS NOT NULL
                 """).SingleOrDefaultAsync(ct);
             var atual = await AssinaturaAtual(usuario, ct);
+            assinaturaId = atual?.AssinaturaId;
             if (atual is not null && (atual.PlanoId != dados.ProdutoId || atual.CancelamentoAgendado ||
                 atual.StatusAssinatura != "ATIVA"))
                 return (ResultadoFinanceiro.Conflito, null);
@@ -120,9 +122,9 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         var agora = DateTime.UtcNow;
         var expira = agora.AddMinutes(30);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT pagamentos.Transacoes (TransacaoId, UsuarioId, ProvedorPagamentoId, TipoOrigem,
+            INSERT pagamentos.Transacoes (TransacaoId, UsuarioId, ProvedorPagamentoId, AssinaturaId, TipoOrigem,
                 ReferenciaInternaId, ChaveIdempotencia, Valor, Moeda, Descricao, DataCriacao, DataExpiracao)
-            VALUES ({id}, {usuario}, {provedor}, {dados.Tipo}, {oferta.Id}, {chave}, {oferta.Valor},
+            VALUES ({id}, {usuario}, {provedor}, {assinaturaId}, {dados.Tipo}, {oferta.Id}, {chave}, {oferta.Valor},
                 {oferta.Moeda}, {oferta.Nome}, {agora}, {expira});
             """, ct);
 
@@ -256,14 +258,20 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
     private async Task AplicarAssinaturaAsync(Pedido pedido, Guid plano, string? referencia, DateTime agora, CancellationToken ct)
     {
         var atual = await AssinaturaAtual(pedido.UsuarioId, ct);
-        if (atual is not null && (atual.PlanoId != plano || atual.StatusAssinatura != "ATIVA" || atual.CancelamentoAgendado))
+        if (atual is not null && (atual.PlanoId != plano || atual.StatusAssinatura != "ATIVA"))
             throw new ParametroSistemaIndisponivelException("A ativação da assinatura exige conciliação.");
+
+        var manterCancelamento = atual?.CancelamentoAgendado == true ||
+            (atual is null && pedido.AssinaturaId is Guid origem && await db.Assinaturas.AnyAsync(a =>
+                a.AssinaturaId == origem && a.UsuarioId == pedido.UsuarioId && a.StatusAssinatura == "CANCELADA" &&
+                a.DataSolicitacaoCancelamento != null, ct));
 
         var assinatura = atual?.AssinaturaId ?? Guid.NewGuid();
         var ciclo = Guid.NewGuid();
         var inicio = atual?.DataFimPeriodoAtual is DateTime fimAnterior && fimAnterior > agora ? fimAnterior : agora;
         var dia = inicio == agora ? (byte)agora.Day : atual?.DiaCobrancaOriginal ?? (byte)inicio.Day;
         var fim = VencimentoMensal(inicio, dia);
+        DateTime? cancelamentoEfetivo = manterCancelamento ? fim : null;
         var numero = (atual?.Numero ?? 0) + 1;
         var uid = pedido.UsuarioId;
         var nomeProvedor = referencia is null ? "PROMOCIONAL" : "MERCADO_PAGO";
@@ -273,11 +281,14 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             IF NOT EXISTS (SELECT 1 FROM assinaturas.Assinaturas WHERE AssinaturaId = {assinatura})
                 INSERT assinaturas.Assinaturas (AssinaturaId, UsuarioId, PlanoId, StatusAssinatura, DataContratacao,
-                    DataInicioVigencia, DataFimPeriodoAtual, DiaCobrancaOriginal, RenovacaoAutomatica, ProvedorPagamento)
-                VALUES ({assinatura}, {uid}, {plano}, 'ATIVA', {agora}, {inicio}, {fim}, {dia}, 0, {nomeProvedor});
+                    DataInicioVigencia, DataFimPeriodoAtual, DiaCobrancaOriginal, RenovacaoAutomatica, ProvedorPagamento,
+                    CancelamentoAgendado, DataSolicitacaoCancelamento, DataCancelamentoEfetivo)
+                VALUES ({assinatura}, {uid}, {plano}, 'ATIVA', {agora}, {inicio}, {fim}, {dia}, 0, {nomeProvedor},
+                    {manterCancelamento}, CASE WHEN {manterCancelamento} = 1 THEN {agora} ELSE NULL END, {cancelamentoEfetivo});
             ELSE
                 UPDATE assinaturas.Assinaturas SET DataFimPeriodoAtual = {fim}, DiaCobrancaOriginal = {dia},
-                    DataInicioVigencia = COALESCE({inicioVigencia}, DataInicioVigencia), DataAlteracao = {agora}
+                    DataInicioVigencia = COALESCE({inicioVigencia}, DataInicioVigencia), DataAlteracao = {agora},
+                    DataCancelamentoEfetivo = {cancelamentoEfetivo}
                 WHERE AssinaturaId = {assinatura};
 
             INSERT assinaturas.CiclosAssinatura (CicloAssinaturaId, AssinaturaId, IdentificadorCiclo, PlanoId,

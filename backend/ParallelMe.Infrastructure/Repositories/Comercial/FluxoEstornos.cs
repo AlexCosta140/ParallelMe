@@ -3,7 +3,6 @@ using System.Numerics;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.DTOs.Comercial;
 using ParallelMe.Application.Exceptions;
-using ParallelMe.Domain.Entities.Vidas;
 using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.Comercial;
@@ -104,7 +103,7 @@ public sealed partial class FluxoPagamentos
             // Para uma mensalidade, apenas o ciclo pago mais recente admite estorno integral.
             var ultimo = await db.Database.SqlQuery<Guid>($"""
                 SELECT TOP (1) CicloAssinaturaId AS [Value] FROM assinaturas.CiclosAssinatura
-                WHERE AssinaturaId = {pedido.AssinaturaId} AND StatusCiclo = 'PAGO'
+                WHERE AssinaturaId = {pedido.AssinaturaId} AND StatusCiclo IN ('PAGO','ENCERRADO')
                 ORDER BY NumeroCiclo DESC
                 """).ToListAsync(ct);
             if (pedido.CicloAssinaturaId is null || ultimo.Count != 1 || ultimo[0] != pedido.CicloAssinaturaId ||
@@ -208,7 +207,7 @@ public sealed partial class FluxoPagamentos
         var assinatura = pedido.AssinaturaId;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE assinaturas.CiclosAssinatura SET StatusCiclo = 'ESTORNADO'
-            WHERE CicloAssinaturaId = {ciclo} AND AssinaturaId = {assinatura} AND StatusCiclo = 'PAGO';
+            WHERE CicloAssinaturaId = {ciclo} AND AssinaturaId = {assinatura} AND StatusCiclo IN ('PAGO','ENCERRADO');
             IF @@ROWCOUNT <> 1 THROW 51013, 'Ciclo de assinatura inconsistente.', 1;
             UPDATE ia.CiclosCreditos SET StatusCiclo = 'ENCERRADO', DataEncerramento = {agora}
             WHERE UsuarioId = {pedido.UsuarioId} AND IdentificadorCiclo = {ciclo};
@@ -217,35 +216,23 @@ public sealed partial class FluxoPagamentos
             """, ct);
         var fim = await db.Database.SqlQuery<DateTime?>($"""
             SELECT MAX(DataFim) AS [Value] FROM assinaturas.CiclosAssinatura
-            WHERE AssinaturaId = {assinatura} AND StatusCiclo = 'PAGO'
+            WHERE AssinaturaId = {assinatura} AND StatusCiclo IN ('PAGO','ENCERRADO')
             """).SingleAsync(ct);
         if (fim > agora)
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE assinaturas.Assinaturas SET DataFimPeriodoAtual = {fim}, DataAlteracao = {agora}
-                WHERE AssinaturaId = {assinatura};
+                WHERE AssinaturaId = {assinatura} AND StatusAssinatura = 'ATIVA';
                 """, ct);
             return;
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var atualizadas = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE assinaturas.Assinaturas SET StatusAssinatura = 'CANCELADA', RenovacaoAutomatica = 0,
-                DataCancelamentoEfetivo = {agora}, DataAlteracao = {agora} WHERE AssinaturaId = {assinatura};
+                DataCancelamentoEfetivo = {agora}, DataAlteracao = {agora}
+            WHERE AssinaturaId = {assinatura} AND StatusAssinatura = 'ATIVA';
             """, ct);
-        var vidas = await db.ParticipantesVida.AsNoTracking().Where(p => p.UsuarioId == pedido.UsuarioId &&
-            p.Papel == PapelParticipanteVidaEnum.Proprietario && p.StatusParticipacao == StatusParticipacaoVidaEnum.Ativo)
-            .Select(p => p.VidaId).OrderBy(id => id).ToListAsync(ct);
-        foreach (var vida in vidas)
-        {
-            var registro = await new SegurancaVida(db).BloquearVida(vida, ct);
-            if (registro?.StatusVida != StatusVidaEnum.Ativa)
-                continue;
-            await db.Vidas.Where(v => v.VidaId == vida).ExecuteUpdateAsync(s => s
-                .SetProperty(v => v.StatusVida, StatusVidaEnum.Inativa)
-                .SetProperty(v => v.DataInativacao, agora)
-                .SetProperty(v => v.DataAlteracao, agora), ct);
-            await RevogacaoTransferenciaVida.AplicarAsync(db, vida, null, pedido.UsuarioId,
-                MotivoCancelamentoTransferenciaVidaEnum.VidaInativada, agora, ct);
-        }
+        if (atualizadas == 1)
+            await VidasSemAssinatura.InativarAsync(db, pedido.UsuarioId, agora, ct);
     }
 }
