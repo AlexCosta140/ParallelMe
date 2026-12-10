@@ -155,13 +155,44 @@ public sealed class GeracaoConversasSqlIntegrationTests
             await geracao.EncerrarVencidaAsync(pendente, default);
             Assert.Equal(7, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
 
+            remoto.Falhar = false;
+            remoto.AguardarInterrupcao = true;
+            var dadosInterrompidos = new EnviarMensagemConversaRequest
+            {
+                OperacaoId = Guid.NewGuid(),
+                Mensagem = "Hipótese interrompida"
+            };
+            await using var dbInterrupcao = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
+                .UseSqlServer(conexao).Options);
+            var interrupcao = new GeracaoConversas(dbInterrupcao, new OpenAiConversas(http, config));
+            using var limiteTeste = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var emAndamento = geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dadosInterrompidos, limiteTeste.Token);
+            await remoto.InicioInterrupcao.Task.WaitAsync(limiteTeste.Token);
+            Assert.Equal(ResultadoGeracaoConversa.NaoEncontrada,
+                await interrupcao.InterromperAsync(convidado.UsuarioId, vida, conversa, dadosInterrompidos.OperacaoId, limiteTeste.Token));
+            Assert.Equal(ResultadoGeracaoConversa.Conflito,
+                await interrupcao.InterromperAsync(autor.UsuarioId, vida, conversa, dados.OperacaoId, limiteTeste.Token));
+            Assert.Equal(ResultadoGeracaoConversa.Interrompida,
+                await interrupcao.InterromperAsync(autor.UsuarioId, vida, conversa, dadosInterrompidos.OperacaoId, limiteTeste.Token));
+            Assert.Equal(ResultadoGeracaoConversa.Interrompida,
+                await interrupcao.InterromperAsync(autor.UsuarioId, vida, conversa, dadosInterrompidos.OperacaoId, limiteTeste.Token));
+            await remoto.CancelamentoObservado.Task.WaitAsync(limiteTeste.Token);
+            Assert.Equal(ResultadoGeracaoConversa.Interrompida, (await emAndamento).Resultado);
+            Assert.Equal(ResultadoGeracaoConversa.Interrompida,
+                (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dadosInterrompidos, default)).Resultado);
+            Assert.Equal("CANCELADO", await db.Database.SqlQuery<string>($"""
+                SELECT StatusConsumo AS [Value] FROM ia.Consumo WHERE OperacaoId = {dadosInterrompidos.OperacaoId}
+                """).SingleAsync());
+            Assert.Equal(7, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+            Assert.Equal(2, (await repo.MensagensAsync(autor.UsuarioId, vida, conversa, null, 1, default))!.Count);
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 0 WHERE UsuarioId = {autor.UsuarioId};
                 """);
             Assert.Equal(ResultadoGeracaoConversa.SaldoInsuficiente,
                 (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
                     new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
-            Assert.Equal(2, remoto.Chamadas);
+            Assert.Equal(3, remoto.Chamadas);
         }
         finally
         {
@@ -202,6 +233,9 @@ public sealed class GeracaoConversasSqlIntegrationTests
     {
         public int Chamadas { get; private set; }
         public bool Falhar { get; set; }
+        public bool AguardarInterrupcao { get; set; }
+        public TaskCompletionSource InicioInterrupcao { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource CancelamentoObservado { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -213,6 +247,16 @@ public sealed class GeracaoConversasSqlIntegrationTests
             Assert.Contains("PUBLICA_PERMITIDA", texto);
             Assert.DoesNotContain("PRIVADA_OMITIDA", texto);
             Assert.DoesNotContain("BLOQUEADA_OMITIDA", texto);
+            if (AguardarInterrupcao)
+            {
+                InicioInterrupcao.TrySetResult();
+                try { await Task.Delay(Timeout.InfiniteTimeSpan, ct); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    CancelamentoObservado.TrySetResult();
+                    throw;
+                }
+            }
             if (Falhar)
                 return new(HttpStatusCode.ServiceUnavailable);
             return new(HttpStatusCode.OK)

@@ -14,5 +14,5 @@ public sealed record RespostaGeradaConversa(Guid OperacaoId, Guid MensagemId, st
 
 public enum ResultadoGeracaoConversa
 {
-    Sucesso, Processando, NaoEncontrada, Proibida, Conflito, SaldoInsuficiente, Indisponivel, Falhou
+    Sucesso, Processando, NaoEncontrada, Proibida, Conflito, SaldoInsuficiente, Indisponivel, Falhou, Interrompida
 }
