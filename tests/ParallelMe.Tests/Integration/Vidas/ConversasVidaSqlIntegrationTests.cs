@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ParallelMe.Application.DTOs.IA;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Domain.Entities.Vidas;
 using ParallelMe.Infrastructure.Data;
@@ -47,17 +48,26 @@ public sealed class ConversasVidaSqlIntegrationTests
             db.ChangeTracker.Clear();
             var criada = await repo.CriarAsync(autor.UsuarioId, vida, "Primeira conversa", default);
             conversa = criada.Id;
-            Assert.Equal(ParallelMe.Application.DTOs.IA.OperacaoConversa.Sucesso, criada.Resultado);
+            Assert.Equal(OperacaoConversa.Sucesso, criada.Resultado);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT ia.Mensagens (ConversaId, NumeroSequencial, Papel, Conteudo)
                 VALUES ({conversa}, 1, 2, N'palavra antiga'), ({conversa}, 2, 1, N'prompt interno');
                 """);
             Assert.Empty((await repo.PesquisarAsync(convidado.UsuarioId, vida, "antiga", null, null, null, 1, default))!);
             Assert.Null(await repo.MensagensAsync(convidado.UsuarioId, vida, conversa, null, 1, default));
+            Assert.Equal(OperacaoConversa.NaoEncontrada,
+                await repo.AlterarFavoritoAsync(convidado.UsuarioId, vida, conversa, null, true, default));
+            Assert.False(Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!).Favorita);
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.AlterarFavoritoAsync(autor.UsuarioId, vida, conversa, null, true, default));
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.AlterarFavoritoAsync(autor.UsuarioId, vida, conversa, null, true, default));
+            Assert.True(Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default, somenteFavoritas: true))!).Favorita);
+
 
             var copia = await repo.CompartilharAsync(autor.UsuarioId, vida, conversa,
                 new() { Modo = 2, Destinatarios = [convidado.UsuarioId] }, default);
-            Assert.Equal(ParallelMe.Application.DTOs.IA.OperacaoConversa.Sucesso, copia.Resultado);
+            Assert.Equal(OperacaoConversa.Sucesso, copia.Resultado);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT ia.Mensagens (ConversaId, NumeroSequencial, Papel, Conteudo)
                 VALUES ({conversa}, 3, 3, N'palavra posterior');
@@ -71,7 +81,24 @@ public sealed class ConversasVidaSqlIntegrationTests
             var continua = await repo.CompartilharAsync(autor.UsuarioId, vida, conversa,
                 new() { Modo = 1, Destinatarios = [] }, default);
             Assert.Equal(2, (await repo.MensagensAsync(convidado.UsuarioId, vida, conversa, continua.Id, 1, default))!.Count);
+            Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, somenteFavoritas: true))!);
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.AlterarFavoritoAsync(convidado.UsuarioId, vida, conversa, continua.Id, true, default));
+            Assert.Equal(continua.Id, Assert.Single(
+                (await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, somenteFavoritas: true))!).CompartilhamentoId);
+            Assert.False(Assert.Single((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default))!,
+                c => c.CompartilhamentoId == copia.Id).Favorita);
+
             await repo.RevogarAsync(autor.UsuarioId, vida, conversa, continua.Id, default);
+            Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, somenteFavoritas: true))!);
+            Assert.Equal(OperacaoConversa.NaoEncontrada,
+                await repo.AlterarFavoritoAsync(convidado.UsuarioId, vida, conversa, continua.Id, true, default));
+
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.AlterarFavoritoAsync(autor.UsuarioId, vida, conversa, null, false, default));
+            Assert.Equal(OperacaoConversa.Sucesso,
+                await repo.AlterarFavoritoAsync(autor.UsuarioId, vida, conversa, null, false, default));
+            Assert.Empty((await repo.ListarAsync(autor.UsuarioId, vida, 1, default, somenteFavoritas: true))!);
             Assert.Empty((await repo.PesquisarAsync(convidado.UsuarioId, vida, "posterior", null, null, null, 1, default))!);
         }
         finally

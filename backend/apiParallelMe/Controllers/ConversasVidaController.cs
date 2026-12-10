@@ -14,11 +14,12 @@ namespace apiParallelMe.Controllers;
 public sealed class ConversasVidaController(IConversasVida conversas) : ControllerBase
 {
     [HttpGet("conversas")]
-    public async Task<IActionResult> Listar(Guid vidaId, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Listar(Guid vidaId, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default, bool somenteFavoritas = false)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
-        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct);
+        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct, somenteFavoritas);
         return itens is null ? NotFound() : Ok(itens);
     }
 
@@ -120,6 +121,14 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
     public Task<IActionResult> Desarquivar(Guid vidaId, Guid conversaId, CancellationToken ct)
         => Arquivo(vidaId, conversaId, false, ct);
 
+    [HttpPut("conversas/{conversaId:guid}/favorito")]
+    public Task<IActionResult> Favoritar(Guid vidaId, Guid conversaId, Guid? compartilhamentoId, CancellationToken ct)
+        => Favorito(vidaId, conversaId, compartilhamentoId, true, ct);
+
+    [HttpDelete("conversas/{conversaId:guid}/favorito")]
+    public Task<IActionResult> Desfavoritar(Guid vidaId, Guid conversaId, Guid? compartilhamentoId, CancellationToken ct)
+        => Favorito(vidaId, conversaId, compartilhamentoId, false, ct);
+
     [HttpPost("conversas/{conversaId:guid}/compartilhamentos")]
     public async Task<IActionResult> Compartilhar(Guid vidaId, Guid conversaId, CompartilharConversaRequest dados,
         CancellationToken ct)
@@ -204,6 +213,12 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
     private async Task<IActionResult> Arquivo(Guid vidaId, Guid conversaId, bool arquivar, CancellationToken ct)
         => Identificar(out var usuario)
             ? Responder(await conversas.EditarAsync(usuario, vidaId, conversaId, null, arquivar, ct))
+            : Unauthorized();
+
+    private async Task<IActionResult> Favorito(Guid vidaId, Guid conversaId, Guid? compartilhamentoId,
+        bool favoritar, CancellationToken ct)
+        => Identificar(out var usuario)
+            ? Responder(await conversas.AlterarFavoritoAsync(usuario, vidaId, conversaId, compartilhamentoId, favoritar, ct))
             : Unauthorized();
 
     private IActionResult Responder(OperacaoConversa resultado) => resultado switch
