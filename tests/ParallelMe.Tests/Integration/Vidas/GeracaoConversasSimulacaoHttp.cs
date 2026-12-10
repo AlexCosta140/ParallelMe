@@ -7,6 +7,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using ParallelMe.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -58,6 +61,9 @@ public sealed partial class GeracaoConversasSqlIntegrationTests
             }));
             builder.ConfigureTestServices(services =>
             {
+                services.RemoveAll<ParallelMeDbContext>();
+                services.AddScoped(_ => new ParallelMeDbContext(
+                    new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options));
                 services.AddSingleton(new UsuarioSimulacao(usuario));
                 services.AddAuthentication(options =>
                 {

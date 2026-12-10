@@ -21,3 +21,22 @@ internal sealed class ProvedorConversasSimulado(TimeSpan atraso, bool simularFal
             sugerirTitulo ? "Conversa de teste local" : null);
     }
 }
+
+internal sealed record ConfiguracaoSimulacaoIa(bool Habilitada, TimeSpan Atraso, bool Falhar)
+{
+    internal static ConfiguracaoSimulacaoIa Ler(IConfiguration configuracao, IHostEnvironment ambiente)
+    {
+        var secao = configuracao.GetSection("IA:SimulacaoLocal");
+        if (!secao.GetValue<bool>("Habilitada"))
+            return new(false, TimeSpan.Zero, false);
+
+        if (!ambiente.IsDevelopment())
+            throw new InvalidOperationException("A simulação de IA está disponível somente no ambiente Development.");
+
+        var atraso = secao.GetValue("AtrasoSegundos", 3);
+        if (atraso is < 0 or > 15)
+            throw new InvalidOperationException("O atraso da simulação de IA deve estar entre 0 e 15 segundos.");
+
+        return new(true, TimeSpan.FromSeconds(atraso), secao.GetValue<bool>("Falhar"));
+    }
+}

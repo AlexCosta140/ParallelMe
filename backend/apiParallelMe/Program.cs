@@ -26,19 +26,16 @@ builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 var simularIa = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada");
-if (simularIa)
+builder.Services.RemoveAll<IProvedorConversas>();
+builder.Services.AddScoped<IProvedorConversas>(services =>
 {
-    if (!builder.Environment.IsDevelopment())
-        throw new InvalidOperationException("A simulação de IA está disponível somente no ambiente Development.");
-
-    var atraso = builder.Configuration.GetValue("IA:SimulacaoLocal:AtrasoSegundos", 3);
-    if (atraso is < 0 or > 15)
-        throw new InvalidOperationException("O atraso da simulação de IA deve estar entre 0 e 15 segundos.");
-
-    var falhar = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Falhar");
-    builder.Services.RemoveAll<IProvedorConversas>();
-    builder.Services.AddSingleton<IProvedorConversas>(new ProvedorConversasSimulado(TimeSpan.FromSeconds(atraso), falhar));
-}
+    var simulacao = services.GetRequiredService<ConfiguracaoSimulacaoIa>();
+    return simulacao.Habilitada
+        ? new ProvedorConversasSimulado(simulacao.Atraso, simulacao.Falhar)
+        : ActivatorUtilities.CreateInstance<OpenAiConversas>(services);
+});
+builder.Services.AddSingleton(services => ConfiguracaoSimulacaoIa.Ler(
+    services.GetRequiredService<IConfiguration>(), services.GetRequiredService<IHostEnvironment>()));
 
 if (simularIa || !string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
     builder.Configuration.GetValue<bool>("OpenAI:ProcessarReservasVencidas"))
@@ -367,6 +364,7 @@ builder.Services.AddRateLimiter(options =>
 // --------------------------------------------------
 
 var app = builder.Build();
+_ = app.Services.GetRequiredService<ConfiguracaoSimulacaoIa>();
 
 app.Use(async (context, next) =>
 {
