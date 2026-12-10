@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.IA;
 using ParallelMe.Application.Abstractions.Comercial;
 using ParallelMe.Infrastructure.Repositories.Comercial;
 using ParallelMe.Application.Abstractions.IA;
@@ -69,6 +70,9 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
         services.AddScoped<IConversasVida, ConversasVida>();
+        services.AddScoped<OpenAiConversas>();
+        services.AddScoped<GeracaoConversas>();
+        services.AddScoped<IGeracaoConversas>(sp => sp.GetRequiredService<GeracaoConversas>());
         services.AddScoped<IDecisoesVida, DecisoesVida>();
         services.AddScoped<IMemoriaRepository, MemoriaRepository>();
         services.AddScoped<ISuporteUsuario, SuporteUsuario>();

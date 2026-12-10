@@ -1,0 +1,240 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using ParallelMe.Domain.Entities.Assinaturas;
+using ParallelMe.Infrastructure.Repositories.Comercial;
+using ParallelMe.Infrastructure.Repositories.IA;
+using ParallelMe.Application.DTOs.IA;
+using Microsoft.EntityFrameworkCore;
+using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Domain.Entities.Vidas;
+using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Vidas;
+using ParallelMe.Infrastructure.Security;
+
+namespace ParallelMe.Tests.Integration.Vidas;
+
+[Collection("Comercial SQL exclusivo")]
+public sealed class GeracaoConversasSqlIntegrationTests
+{
+    [Fact]
+    public async Task RespostaUsaContextoPermitidoELiquidaReservaUmaVez()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        await using var db = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
+            .UseSqlServer(conexao).Options);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var autor = CriarUsuario();
+        var convidado = CriarUsuario();
+        var vida = Guid.NewGuid();
+        var conversa = Guid.Empty;
+        var repo = new ConversasVida(db);
+        var provedor = await db.Database.SqlQuery<Guid>($"""
+            SELECT ProvedorId AS [Value] FROM ia.Provedores WHERE Codigo = 'OPENAI'
+            """).SingleOrDefaultAsync();
+        var criouProvedor = provedor == Guid.Empty;
+        if (criouProvedor)
+            provedor = Guid.NewGuid();
+        var modelo = Guid.NewGuid();
+        var configPlano = Guid.NewGuid();
+        var plano = await db.Planos.AsNoTracking().SingleAsync(p => p.CodigoPlano == "B");
+        var funcao = await db.Database.SqlQuery<Guid>($"""
+            SELECT FuncaoId AS [Value] FROM ia.Funcoes WHERE Codigo = 'CONVERSA'
+            """).SingleAsync();
+        var configAnterior = await db.Database.SqlQuery<Guid>($"""
+            SELECT ConfiguracaoPlanoId AS [Value] FROM ia.ConfiguracoesPlano
+            WHERE CodigoPlano = 'B' AND FuncaoId = {funcao} AND Ativa = 1
+            """).SingleOrDefaultAsync();
+        try
+        {
+            db.AddRange(autor, convidado, new Vida
+            {
+                VidaId = vida, Nome = "Vida das memórias usadas", StatusVida = StatusVidaEnum.Ativa, DataCriacao = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+            db.Add(new ParticipanteVida
+            {
+                ParticipanteId = Guid.NewGuid(), VidaId = vida, UsuarioId = autor.UsuarioId,
+                Papel = PapelParticipanteVidaEnum.Proprietario, DataEntrada = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            db.Add(new ParticipanteVida
+            {
+                ParticipanteId = Guid.NewGuid(), VidaId = vida, UsuarioId = convidado.UsuarioId,
+                Papel = PapelParticipanteVidaEnum.Leitor, DataEntrada = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var criada = await repo.CriarAsync(autor.UsuarioId, vida, "Conversa com contexto", default);
+            Assert.Equal(OperacaoConversa.Sucesso, criada.Resultado);
+            conversa = criada.Id;
+            var agora = DateTime.UtcNow;
+            var inicio = agora.AddDays(-1);
+            var fim = agora.AddDays(20);
+            var publica = Guid.NewGuid();
+            var privada = Guid.NewGuid();
+            var bloqueada = Guid.NewGuid();
+            db.Assinaturas.Add(new Assinatura
+            {
+                AssinaturaId = Guid.NewGuid(), UsuarioId = autor.UsuarioId, PlanoId = plano.PlanoId,
+                StatusAssinatura = "ATIVA", DataContratacao = inicio, DataInicioVigencia = inicio, DataFimPeriodoAtual = fim
+            });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            if (criouProvedor)
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT ia.Provedores (ProvedorId, Codigo, Nome) VALUES ({provedor}, N'OPENAI', N'OpenAI teste');
+                    """);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE ia.ConfiguracoesPlano SET Ativa = 0 WHERE ConfiguracaoPlanoId = {configAnterior};
+                INSERT ia.Modelos (ModeloId, ProvedorId, CodigoModelo, NomeExibicao)
+                VALUES ({modelo}, {provedor}, {modelo.ToString("N")}, N'Modelo teste');
+                INSERT ia.ConfiguracoesPlano (ConfiguracaoPlanoId, CodigoPlano, FuncaoId, ModeloId, ParametrosJson)
+                VALUES ({configPlano}, 'B', {funcao}, {modelo}, {JsonSerializer.Serialize(new { creditosPorResposta = 5, maxTokensSaida = 256 })});
+                INSERT ia.CiclosCreditos (UsuarioId, IdentificadorCiclo, CodigoPlano, DataInicio, DataFim,
+                    CreditosConcedidos, CreditosRestantes) VALUES ({autor.UsuarioId}, NEWID(), 'B', {inicio}, {fim}, 3, 3);
+                INSERT ia.SaldosCreditosAdicionais (UsuarioId, CreditosDisponiveis) VALUES ({autor.UsuarioId}, 9);
+                INSERT memorias.Memorias (MemoriaId, VidaId, CriadoPorUsuarioId, Titulo, Conteudo, Visibilidade)
+                VALUES ({publica}, {vida}, {autor.UsuarioId}, N'Memória pública', N'PUBLICA_PERMITIDA', 1),
+                    ({privada}, {vida}, {autor.UsuarioId}, N'Memória privada', N'PRIVADA_OMITIDA', 2),
+                    ({bloqueada}, {vida}, {autor.UsuarioId}, N'Memória bloqueada', N'BLOQUEADA_OMITIDA', 1);
+                """);
+            await repo.AlterarBloqueioMemoriaAsync(autor.UsuarioId, vida, conversa, bloqueada, true, default);
+            var compartilhamento = await repo.CompartilharAsync(autor.UsuarioId, vida, conversa,
+                new() { Modo = 1, Destinatarios = [convidado.UsuarioId] }, default);
+            Assert.Equal(OperacaoConversa.Sucesso, compartilhamento.Resultado);
+
+            var config = new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["OpenAI:ApiKey"] = "teste-sem-credencial-real" }).Build();
+            var remoto = new OpenAiSimulada();
+            using var http = new HttpClient(remoto);
+            var geracao = new GeracaoConversas(db, new OpenAiConversas(http, config));
+            var dados = new EnviarMensagemConversaRequest { OperacaoId = Guid.NewGuid(), Mensagem = "E se eu estudar música?" };
+            Assert.Equal(ResultadoGeracaoConversa.Proibida,
+                (await geracao.EnviarAsync(convidado.UsuarioId, vida, conversa, dados, default)).Resultado);
+
+            var resposta = await geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dados, default);
+            Assert.Equal(ResultadoGeracaoConversa.Sucesso, resposta.Resultado);
+            Assert.Equal("Isso é uma hipótese.", resposta.Resposta?.Conteudo);
+            var repetida = await geracao.EnviarAsync(autor.UsuarioId, vida, conversa, dados, default);
+            Assert.Equal(resposta.Resposta, repetida.Resposta);
+            Assert.Equal(1, remoto.Chamadas);
+            var catalogo = new ConsultasComerciais(db);
+            var saldo = await catalogo.SaldoCreditosAsync(autor.UsuarioId, default);
+            Assert.Equal(0, saldo.CreditosMensaisRestantes);
+            Assert.Equal(7, saldo.CreditosAdicionais);
+            var usadas = await repo.MemoriasUtilizadasAsync(convidado.UsuarioId, vida, conversa,
+                resposta.Resposta!.MensagemId, compartilhamento.Id, 1, default);
+            Assert.Equal(publica, Assert.Single(usadas!).MemoriaId);
+
+            remoto.Falhar = true;
+            var falhou = await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
+                new() { OperacaoId = Guid.NewGuid(), Mensagem = "Outra hipótese" }, default);
+            Assert.Equal(ResultadoGeracaoConversa.Falhou, falhou.Resultado);
+            Assert.Equal(7, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+            Assert.Equal(2, (await repo.MensagensAsync(autor.UsuarioId, vida, conversa, null, 1, default))!.Count);
+
+            var abandonada = Guid.NewGuid();
+            var ciclo = saldo.CicloCreditoId!.Value;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                EXEC ia.usp_ReservarCreditos @OperacaoId={abandonada}, @UsuarioId={autor.UsuarioId},
+                    @CicloCreditoId={ciclo}, @FuncaoId={funcao}, @ModeloId={modelo}, @VersaoConfiguracao=1, @CreditosReservados=5;
+                INSERT ia.Mensagens (ConversaId, CodigoOperacao, NumeroSequencial, Papel, Conteudo,
+                    StatusMensagem, DataInicioProcessamento)
+                VALUES ({conversa}, {abandonada}, 5, 3, N'', 2, {agora.AddMinutes(-3)});
+                """);
+            var pendente = Assert.Single(await geracao.ListarVencidasAsync(default), p => p.OperacaoId == abandonada);
+            await geracao.EncerrarVencidaAsync(pendente, default);
+            await geracao.EncerrarVencidaAsync(pendente, default);
+            Assert.Equal(7, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 0 WHERE UsuarioId = {autor.UsuarioId};
+                """);
+            Assert.Equal(ResultadoGeracaoConversa.SaldoInsuficiente,
+                (await geracao.EnviarAsync(autor.UsuarioId, vida, conversa,
+                    new() { OperacaoId = Guid.NewGuid(), Mensagem = "Nova tentativa" }, default)).Resultado);
+            Assert.Equal(2, remoto.Chamadas);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM ia.ConversaCompartilhamentoMensagens WHERE CompartilhamentoId IN
+                    (SELECT CompartilhamentoId FROM ia.ConversaCompartilhamentos WHERE ConversaId = {conversa});
+                DELETE FROM ia.ConversaCompartilhamentoDestinatarios WHERE CompartilhamentoId IN
+                    (SELECT CompartilhamentoId FROM ia.ConversaCompartilhamentos WHERE ConversaId = {conversa});
+                DELETE FROM ia.ConversaCompartilhamentos WHERE ConversaId = {conversa};
+                DELETE FROM ia.MemoriasExcluidasConversa WHERE ConversaId = {conversa};
+                DELETE FROM ia.MemoriasUtilizadasMensagem WHERE MensagemId IN
+                    (SELECT MensagemId FROM ia.Mensagens WHERE ConversaId = {conversa});
+                DELETE FROM ia.Mensagens WHERE ConversaId = {conversa};
+                DELETE FROM memorias.Memorias WHERE VidaId = {vida};
+                DELETE FROM ia.Conversas WHERE ConversaId = {conversa};
+
+                """);
+            await db.ParticipantesVida.Where(p => p.VidaId == vida).ExecuteDeleteAsync();
+            await db.Vidas.Where(v => v.VidaId == vida).ExecuteDeleteAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE ia.MovimentacoesCreditos WHERE UsuarioId = {autor.UsuarioId};
+                DELETE ia.Consumo WHERE UsuarioId = {autor.UsuarioId};
+                DELETE ia.CiclosCreditos WHERE UsuarioId = {autor.UsuarioId};
+                DELETE ia.SaldosCreditosAdicionais WHERE UsuarioId = {autor.UsuarioId};
+                DELETE assinaturas.Assinaturas WHERE UsuarioId = {autor.UsuarioId};
+                DELETE ia.ConfiguracoesPlano WHERE ConfiguracaoPlanoId = {configPlano};
+                UPDATE ia.ConfiguracoesPlano SET Ativa = 1 WHERE ConfiguracaoPlanoId = {configAnterior};
+                DELETE ia.Modelos WHERE ModeloId = {modelo};
+                IF {criouProvedor} = 1 DELETE ia.Provedores WHERE ProvedorId = {provedor};
+                """);
+            await db.Credenciais.Where(c => c.UsuarioId == autor.UsuarioId || c.UsuarioId == convidado.UsuarioId).ExecuteDeleteAsync();
+            await db.Usuarios.Where(u => u.UsuarioId == autor.UsuarioId || u.UsuarioId == convidado.UsuarioId).ExecuteDeleteAsync();
+        }
+    }
+
+    private sealed class OpenAiSimulada : HttpMessageHandler
+    {
+        public int Chamadas { get; private set; }
+        public bool Falhar { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Chamadas++;
+            Assert.Equal("https://api.openai.com/v1/chat/completions", request.RequestUri?.AbsoluteUri);
+            var texto = await request.Content!.ReadAsStringAsync(ct);
+            using var json = JsonDocument.Parse(texto);
+            Assert.False(json.RootElement.GetProperty("store").GetBoolean());
+            Assert.Contains("PUBLICA_PERMITIDA", texto);
+            Assert.DoesNotContain("PRIVADA_OMITIDA", texto);
+            Assert.DoesNotContain("BLOQUEADA_OMITIDA", texto);
+            if (Falhar)
+                return new(HttpStatusCode.ServiceUnavailable);
+            return new(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    choices = new[] { new { message = new { content = "Isso é uma hipótese." } } },
+                    usage = new { prompt_tokens = 90, completion_tokens = 7 }
+                })
+            };
+        }
+    }
+
+    private static Usuario CriarUsuario()
+    {
+        var email = $"contextomemorias-{Guid.NewGuid():N}@parallelme.local";
+        var senha = new PasswordHasher().GerarHash("ContextoMemoriasTeste123!abc");
+        var agora = DateTime.UtcNow;
+        var usuario = Usuario.Criar("Maria", "Teste", email, email.ToUpperInvariant(),
+            new DateOnly(1990, 1, 1), "1.0", agora, "1.0", agora,
+            senha.PasswordHash, senha.AlgoritmoHash, senha.ParametrosHash);
+        usuario.ConfirmarEmail();
+        return usuario;
+    }
+}
