@@ -41,6 +41,41 @@ public sealed class ConfiguracoesOperacionaisController(IConfiguracoesOperaciona
     public Task<IActionResult> AtualizarRegrasVida(AtualizarConfiguracaoOperacional dados, CancellationToken ct)
         => Atualizar(RegrasVida, dados, ct);
 
+    [HttpGet(ComprimentoSenha)]
+    public Task<IActionResult> ConsultarComprimento(CancellationToken ct) => Consultar(ComprimentoSenha, ct);
+
+    [HttpPut(ComprimentoSenha)]
+    public Task<IActionResult> AtualizarComprimento(AtualizarConfiguracaoOperacional dados, CancellationToken ct)
+        => Atualizar(ComprimentoSenha, dados, ct);
+
+    [HttpGet(HistoricoSenha)]
+    public Task<IActionResult> ConsultarHistoricoSenha(CancellationToken ct) => Consultar(HistoricoSenha, ct);
+
+    [HttpPut(HistoricoSenha)]
+    public Task<IActionResult> AtualizarHistoricoSenha(AtualizarConfiguracaoOperacional dados, CancellationToken ct)
+        => Atualizar(HistoricoSenha, dados, ct);
+
+    [HttpGet(VerificacaoSenha)]
+    public Task<IActionResult> ConsultarVerificacao(CancellationToken ct) => Consultar(VerificacaoSenha, ct);
+
+    [HttpPut(VerificacaoSenha)]
+    public Task<IActionResult> AtualizarVerificacao(AtualizarConfiguracaoOperacional dados, CancellationToken ct)
+        => Atualizar(VerificacaoSenha, dados, ct);
+
+    [HttpGet(BloqueioLogin)]
+    public Task<IActionResult> ConsultarBloqueio(CancellationToken ct) => Consultar(BloqueioLogin, ct);
+
+    [HttpPut(BloqueioLogin)]
+    public Task<IActionResult> AtualizarBloqueio(AtualizarConfiguracaoOperacional dados, CancellationToken ct)
+        => Atualizar(BloqueioLogin, dados, ct);
+
+    [HttpGet(DuracaoSessao)]
+    public Task<IActionResult> ConsultarSessao(CancellationToken ct) => Consultar(DuracaoSessao, ct);
+
+    [HttpPut(DuracaoSessao)]
+    public Task<IActionResult> AtualizarSessao(AtualizarConfiguracaoOperacional dados, CancellationToken ct)
+        => Atualizar(DuracaoSessao, dados, ct);
+
     [HttpGet("{grupo}/historico")]
     public Task<IActionResult> Historico([StringLength(40)] string grupo, [Range(1, 10000)] int pagina = 1,
         CancellationToken ct = default)

@@ -17,7 +17,13 @@ internal sealed class ParametrosSegurancaFake : IParametroSistemaService
         Definir("VERIFICAR_COMPROMETIDAS", "true", "BOOLEANO");
         Definir("TIMEOUT_VERIFICACAO_SEGUNDOS", "3", "INTEIRO");
         Definir("MODO_VERIFICACAO", "RIGOROSO", "TEXTO");
+        DefinirInteiro("SEGURANCA.LOGIN.MAX_FALHAS", "5");
+        DefinirInteiro("SEGURANCA.LOGIN.BLOQUEIO_MINUTOS", "15");
+        DefinirInteiro("SEGURANCA.SESSOES.DURACAO_DIAS", "30");
     }
+    private void DefinirInteiro(string chave, string valor)
+        => dados[chave] = new(chave, "INTEIRO", valor, true);
+
     public void Definir(string chave, string valor, string tipo = "BOOLEANO")
     {
         chave = "SEGURANCA.SENHAS." + chave;

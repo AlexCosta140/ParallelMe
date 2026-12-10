@@ -5,15 +5,12 @@ using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Application.DTOs.Seguranca;
 using ParallelMe.Domain.Entities.Seguranca;
 using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Application.Services.Admin;
 
 namespace ParallelMe.Application.Services.Seguranca;
 
 public sealed class AutenticacaoService : IAutenticacaoService
 {
-    private const short LimiteTentativas = 5;
-    private const int DuracaoBloqueioMinutos = 15;
-    private const int DuracaoSessaoDias = 30;
-
     private const string CodigoFalha = "AUTENTICACAO_INVALIDA";
     private const string MensagemFalha = "E-mail ou senha inválidos.";
 
@@ -21,6 +18,7 @@ public sealed class AutenticacaoService : IAutenticacaoService
     private readonly IAutenticacaoRepository _autenticacaoRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
+    private readonly ConfiguracoesSeguranca _configuracoes;
 
     private static readonly object BloqueioHashFicticio = new();
 
@@ -30,12 +28,14 @@ public sealed class AutenticacaoService : IAutenticacaoService
         IUsuarioRepository usuarioRepository,
         IAutenticacaoRepository autenticacaoRepository,
         IPasswordHasher passwordHasher,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        ConfiguracoesSeguranca configuracoes)
     {
         _usuarioRepository = usuarioRepository;
         _autenticacaoRepository = autenticacaoRepository;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
+        _configuracoes = configuracoes;
     }
     
     
@@ -82,6 +82,7 @@ public sealed class AutenticacaoService : IAutenticacaoService
             return FalhaAutenticacao();
         }
 
+        var politicaLogin = await _configuracoes.ObterLoginAsync(cancellationToken);
         var usuario = await _usuarioRepository
             .ObterPorEmailNormalizadoAsync(
                 emailNormalizado,
@@ -123,7 +124,7 @@ public sealed class AutenticacaoService : IAutenticacaoService
         {
             if (resultadoSenha == ResultadoVerificacaoHash.SenhaDiferente)
                 await _usuarioRepository.RegistrarFalhaLoginAsync(
-                    original, LimiteTentativas, DuracaoBloqueioMinutos, cancellationToken);
+                    original, politicaLogin.MaxFalhas, politicaLogin.BloqueioMinutos, cancellationToken);
             else
                 ExecutarVerificacaoFicticia(request.Senha);
 
@@ -133,7 +134,7 @@ public sealed class AutenticacaoService : IAutenticacaoService
         var exigeTrocaSenha = credencial.ExigirTrocaSenha;
 
         var expiracaoSessao = DateTime.UtcNow
-            .AddDays(DuracaoSessaoDias);
+            .AddDays(politicaLogin.DuracaoSessaoDias);
 
         var ipRegistrado = enderecoIP;
 
@@ -260,7 +261,7 @@ public sealed class AutenticacaoService : IAutenticacaoService
             await _autenticacaoRepository.RotacionarTokenAsync(
                 hashTokenAtual,
                 novoRefreshToken.Hash,
-                DateTime.UtcNow.AddDays(DuracaoSessaoDias),
+                DateTime.UtcNow.AddDays(GruposParametrosOperacionais.SessaoDias.Maximo),
                 cancellationToken);
 
         if (resultadoRotacao.Resultado != ResultadoRotacaoToken.Sucesso ||

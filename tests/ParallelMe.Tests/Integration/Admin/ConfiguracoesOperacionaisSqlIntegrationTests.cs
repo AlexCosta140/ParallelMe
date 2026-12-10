@@ -14,6 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 using ParallelMe.Domain.Entities.Seguranca;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Application.Abstractions.Admin;
+using ParallelMe.Application.DTOs.Seguranca;
 using ParallelMe.Application.Services.Seguranca;
 using System.Text.Json;
 using static ParallelMe.Application.Services.Admin.GruposParametrosOperacionais;
@@ -135,6 +136,126 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
                 DELETE seguranca.Sessoes WHERE UsuarioId = {uid};
                 DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
                 DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task PoliticaDeAutenticacaoAplicaLimitesAoLoginESessoesNovas()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        var opcoes = new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options;
+        await using var db = new ParallelMeDbContext(opcoes);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var operador = NovoUsuario();
+        var usuario = NovoUsuario();
+        var uid = operador.UsuarioId;
+        var testado = usuario.UsuarioId;
+        var perfil = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        string[] grupos = [ComprimentoSenha, ParallelMe.Application.Services.Admin.GruposParametrosOperacionais.HistoricoSenha,
+            VerificacaoSenha, BloqueioLogin, DuracaoSessao];
+        var chaves = grupos.SelectMany(Obter).Select(r => r.Chave).ToArray();
+        var originais = await db.ParametrosSistema.AsNoTracking().Where(p => chaves.Contains(p.Chave)).ToListAsync();
+        Assert.Equal(7, originais.Count);
+        const string api = "/api/admin/sistema/configuracoes-operacionais";
+        const string motivo = "Validação de política de autenticação";
+
+        using var fabrica = new FabricaApi(conexao, opcoes);
+        using var cliente = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var semSessao = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        try
+        {
+            db.AddRange(operador, usuario);
+            await db.SaveChangesAsync();
+            var sessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            db.Add(sessao);
+            await db.SaveChangesAsync();
+            Autenticar(cliente, sessao);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.Administradores (AdministradorId, UsuarioId) VALUES ({admin}, {uid});
+                INSERT admin.PerfisAcesso (PerfilAcessoId, Codigo, Nome) VALUES ({perfil}, {perfil.ToString("N")}, N'Autenticação de teste');
+                INSERT admin.AdministradorPerfis (AdministradorId, PerfilAcessoId) VALUES ({admin}, {perfil});
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo IN
+                    ('SISTEMA.CONSULTAR_PARAMETROS', 'SISTEMA.GERIR_PARAMETROS', 'SEGURANCA.GERIR_PARAMETROS_OPERACIONAIS');
+                """);
+            var inicial = (await cliente.GetFromJsonAsync<ConfiguracaoOperacional>($"{api}/{BloqueioLogin}"))!;
+            await Conferir(cliente.PutAsJsonAsync($"{api}/{BloqueioLogin}", Alterar(inicial, motivo)), HttpStatusCode.Forbidden);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SEGURANCA.GERIR_POLITICA_AUTENTICACAO';
+                """);
+
+            Dictionary<string, int> definidos = new(StringComparer.Ordinal)
+            {
+                [SenhaMinimo.Chave] = 12, [SenhaMaximo.Chave] = 100, [SenhaHistorico.Chave] = 8,
+                [SenhaTimeout.Chave] = 5, [LoginFalhas.Chave] = 3, [LoginTempoBloqueio.Chave] = 20, [SessaoDias.Chave] = 1
+            };
+            foreach (var grupo in grupos)
+            {
+                var rota = $"{api}/{grupo}";
+                var atual = (await cliente.GetFromJsonAsync<ConfiguracaoOperacional>(rota))!;
+                if (grupo == ComprimentoSenha)
+                {
+                    var incompativeis = atual.Parametros.Select(p => new ValorOperacional(p.Chave,
+                        p.Chave == SenhaMinimo.Chave ? 100 : 20, p.VersaoRegistro)).ToArray();
+                    await Conferir(cliente.PutAsJsonAsync(rota, new AtualizarConfiguracaoOperacional(incompativeis, motivo)),
+                        HttpStatusCode.BadRequest);
+                }
+                var valores = atual.Parametros.Select(p => new ValorOperacional(p.Chave, definidos[p.Chave], p.VersaoRegistro)).ToArray();
+                var atualizada = await Salvar<ConfiguracaoOperacional>(
+                    cliente.PutAsJsonAsync(rota, new AtualizarConfiguracaoOperacional(valores, motivo)), HttpStatusCode.OK);
+                Assert.Equal(valores.Select(p => p.Valor), atualizada.Parametros.Select(p => p.Valor));
+            }
+
+            using (var escopo = fabrica.Services.CreateScope())
+            {
+                var configuracoes = escopo.ServiceProvider.GetRequiredService<ConfiguracoesSeguranca>();
+                var senha = await configuracoes.ObterSenhaAsync();
+                Assert.Equal((12, 100, 5), (senha.Minimo, senha.Maximo, senha.TimeoutSegundos));
+                Assert.Equal(8, await configuracoes.ObterHistoricoAsync());
+            }
+
+            const string login = "/api/autenticacao/login";
+            var agora = DateTime.UtcNow;
+            await Conferir(semSessao.PostAsJsonAsync(login, new AutenticarUsuarioRequest(usuario.Email, "AcessoAdministrativoTeste123!")),
+                HttpStatusCode.OK);
+            var expira = await db.Sessoes.AsNoTracking().Where(s => s.UsuarioId == testado).Select(s => s.DataExpiracao).SingleAsync();
+            Assert.InRange(expira, agora.AddDays(1).AddSeconds(-1), DateTime.UtcNow.AddDays(1));
+            for (var tentativa = 0; tentativa < 3; tentativa++)
+                await Conferir(semSessao.PostAsJsonAsync(login, new AutenticarUsuarioRequest(usuario.Email, "SenhaIncorreta123!")),
+                    HttpStatusCode.Unauthorized);
+
+            var bloqueadoAte = await db.Usuarios.AsNoTracking().Where(u => u.UsuarioId == testado)
+                .Select(u => u.BloqueadoAte).SingleAsync();
+            Assert.NotNull(bloqueadoAte);
+            Assert.InRange(bloqueadoAte.Value, agora.AddMinutes(20).AddSeconds(-1), DateTime.UtcNow.AddMinutes(20));
+            await Conferir(semSessao.PostAsJsonAsync(login, new AutenticarUsuarioRequest(usuario.Email, "AcessoAdministrativoTeste123!")),
+                HttpStatusCode.Unauthorized);
+        }
+        finally
+        {
+            foreach (var p in originais)
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE admin.ParametrosSistema SET Valor = {p.Valor}, DataAlteracao = {p.DataAlteracao},
+                        AlteradoPorUsuarioId = {p.AlteradoPorUsuarioId}
+                    WHERE Chave = {p.Chave} AND AlteradoPorUsuarioId = {uid}
+                    """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE admin.AuditoriaAdministrativa WHERE AdministradorUsuarioId = {uid};
+                DELETE admin.AdministradorPerfis WHERE AdministradorId = {admin};
+                DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
+                DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                DELETE admin.Administradores WHERE AdministradorId = {admin};
+                DELETE t FROM seguranca.TokensAtualizacao t JOIN seguranca.Sessoes s ON s.SessaoId = t.SessaoId
+                WHERE s.UsuarioId IN ({uid}, {testado});
+                DELETE seguranca.Sessoes WHERE UsuarioId IN ({uid}, {testado});
+                DELETE usuarios.Credenciais WHERE UsuarioId IN ({uid}, {testado});
+                DELETE usuarios.Usuarios WHERE UsuarioId IN ({uid}, {testado});
                 """);
         }
     }
