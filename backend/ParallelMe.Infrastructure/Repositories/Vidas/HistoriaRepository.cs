@@ -8,7 +8,7 @@ using ParallelMe.Infrastructure.Data;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
-public sealed class HistoriaRepository(ParallelMeDbContext db) : IHistoriaRepository
+public sealed partial class HistoriaRepository(ParallelMeDbContext db) : IHistoriaRepository
 {
     private const byte Compartilhada = 1;
     private const byte Privada = 2;

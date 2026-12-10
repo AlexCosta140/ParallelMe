@@ -51,6 +51,31 @@ public sealed class HistoriasSqlIntegrationTests
             Assert.Empty(encontradas);
             Assert.Null(await repo.ObterAsync(autor.UsuarioId, Guid.NewGuid(), historia, default));
 
+            var arquivo = Guid.NewGuid();
+            var conteudo = new byte[9200];
+            conteudo[^1] = 42;
+            Assert.Equal(ResultadoAnexoHistoria.CotaInsuficiente,
+                await repo.EnviarAnexoAsync(autor.UsuarioId, vida, historia, arquivo, "documento.bin", conteudo, default));
+            var agora = DateTime.UtcNow;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT armazenamento.CiclosArmazenamento
+                    (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo, CotaPlanoBytes, EspacoReservadoBytes)
+                VALUES ({autor.UsuarioId}, 'historia-anexo', {agora.AddDays(-1)}, {agora.AddDays(1)}, 10000, 800);
+                """);
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.EnviarAnexoAsync(autor.UsuarioId, vida, historia, arquivo, "../documento.bin", conteudo, default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.EnviarAnexoAsync(autor.UsuarioId, vida, historia, arquivo, "documento.bin", conteudo, default));
+            Assert.Equal(ResultadoAnexoHistoria.Conflito,
+                await repo.EnviarAnexoAsync(autor.UsuarioId, vida, historia, arquivo, "documento.bin", [1, 2], default));
+            Assert.Null(await repo.ListarAnexosAsync(leitor.UsuarioId, vida, historia, 1, default));
+            Assert.Null(await repo.BaixarAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, default));
+            Assert.Null(await repo.BaixarAnexoAsync(autor.UsuarioId, Guid.NewGuid(), historia, arquivo, default));
+            Assert.Equal(9200, await db.Database.SqlQuery<long>($"""
+                SELECT EspacoUtilizadoBytes AS [Value] FROM armazenamento.CiclosArmazenamento
+                WHERE UsuarioId = {autor.UsuarioId} AND IdentificadorCiclo = 'historia-anexo'
+                """).SingleAsync());
+
             var inicial = await repo.ObterAsync(autor.UsuarioId, vida, historia, default);
             Assert.NotNull(inicial);
             var publicada = new HistoriaRequest
@@ -68,6 +93,16 @@ public sealed class HistoriasSqlIntegrationTests
             Assert.Equal(ResultadoGravacaoHistoria.Proibida,
                 (await repo.GravarAsync(leitor.UsuarioId, vida, historia, publicada, default)).Resultado);
 
+            Assert.Equal(ResultadoAnexoHistoria.Proibido,
+                await repo.EnviarAnexoAsync(leitor.UsuarioId, vida, historia, Guid.NewGuid(), "documento.bin", [1], default));
+            Assert.Equal(ResultadoAnexoHistoria.CotaInsuficiente,
+                await repo.EnviarAnexoAsync(autor.UsuarioId, vida, historia, Guid.NewGuid(), "documento.bin", [1], default));
+            var listado = Assert.Single((await repo.ListarAnexosAsync(leitor.UsuarioId, vida, historia, 1, default))!);
+            Assert.Equal(arquivo, listado.ArquivoId);
+            Assert.Equal("documento.bin", listado.NomeOriginal);
+            var download = await repo.BaixarAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, default);
+            Assert.Equal(conteudo, download!.Conteudo);
+
             var atual = await repo.ObterAsync(leitor.UsuarioId, vida, historia, default);
             Assert.NotNull(atual);
             Assert.Equal((byte)3, atual.Classificacao);
@@ -82,6 +117,10 @@ public sealed class HistoriasSqlIntegrationTests
         {
             db.ChangeTracker.Clear();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM armazenamento.MovimentacoesEspaco WHERE UsuarioId = {autor.UsuarioId};
+                DELETE FROM armazenamento.VinculosArquivos WHERE VidaId = {vida};
+                DELETE FROM armazenamento.Arquivos WHERE UsuarioProprietarioId = {autor.UsuarioId};
+                DELETE FROM armazenamento.CiclosArmazenamento WHERE UsuarioId = {autor.UsuarioId};
                 DELETE FROM vidas.HistoriasHistorico WHERE HistoriaId IN
                     (SELECT HistoriaId FROM vidas.Historias WHERE VidaId = {vida});
                 DELETE FROM vidas.Historias WHERE VidaId = {vida};
