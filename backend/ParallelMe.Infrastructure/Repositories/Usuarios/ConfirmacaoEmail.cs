@@ -19,11 +19,13 @@ public sealed class ConfirmacaoEmail(
     private const string Tentativas = "USUARIOS.CONFIRMACAO_EMAIL.MAX_TENTATIVAS";
     private const string Reenvio = "USUARIOS.CONFIRMACAO_EMAIL.REENVIO_SEGUNDOS";
     internal const string TipoMensagem = "CONFIRMACAO_EMAIL_CADASTRO";
+    internal const string TipoAlteracao = "CONFIRMACAO_ALTERACAO_EMAIL";
     internal const string VersaoChave = "confirmacao-email-v1";
 
-    private sealed class CodigoPendente
+    internal sealed class CodigoPendente
     {
         public Guid ConfirmacaoEmailId { get; init; }
+        public string EmailDestino { get; init; } = "";
         public string CodigoHash { get; init; } = "";
         public DateTime DataExpiracao { get; init; }
         public DateTime DataUltimoEnvio { get; init; }
@@ -45,7 +47,7 @@ public sealed class ConfirmacaoEmail(
         if (codigoAnterior is not null && codigoAnterior.DataUltimoEnvio.AddSeconds(reenvio) > agora)
             return;
 
-        await EnfileirarAsync(usuario, agora, validade, chaveHash, chaveCifra, ct);
+        await EnfileirarAsync(usuario.UsuarioId, usuario.Email, 1, agora, validade, chaveHash, chaveCifra, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -56,32 +58,34 @@ public sealed class ConfirmacaoEmail(
     internal async Task EnfileirarCadastroAsync(Usuario usuario, CancellationToken ct)
     {
         var (validade, _, _) = await ObterParametros(ct);
-        await EnfileirarAsync(usuario, DateTime.UtcNow, validade,
+        await EnfileirarAsync(usuario.UsuarioId, usuario.Email, 1, DateTime.UtcNow, validade,
             LerChave("ConfirmacaoEmail:ChaveHmac"), LerChave("ConfirmacaoEmail:ChaveOutbox"), ct);
     }
 
-    private async Task EnfileirarAsync(Usuario usuario, DateTime agora, int validade,
+    internal async Task EnfileirarAsync(Guid usuario, string email, byte finalidade, DateTime agora, int validade,
         byte[] chaveHash, byte[] chaveCifra, CancellationToken ct)
     {
         var id = Guid.NewGuid();
         var codigo = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         var hash = Convert.ToBase64String(CalcularHash(chaveHash, id, codigo));
         var expira = agora.AddMinutes(validade);
-        var destino = Cifrar(chaveCifra, id, "destino", usuario.Email);
-        var assunto = Cifrar(chaveCifra, id, "assunto", "Confirme seu e-mail no ParallelMe");
+        var destino = Cifrar(chaveCifra, id, "destino", email);
+        var tipo = finalidade == 1 ? TipoMensagem : TipoAlteracao;
+        var assunto = Cifrar(chaveCifra, id, "assunto", finalidade == 1
+            ? "Confirme seu e-mail no ParallelMe" : "Confirme a alteração de e-mail no ParallelMe");
         var corpo = Cifrar(chaveCifra, id, "corpo", $"Seu código é {codigo}. Ele expira em {validade} minutos.");
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE usuarios.ConfirmacoesEmail SET Cancelada = 1
-            WHERE UsuarioId = {usuario.UsuarioId} AND Finalidade = 1 AND DataUtilizacao IS NULL AND Cancelada = 0;
+            WHERE UsuarioId = {usuario} AND Finalidade = {finalidade} AND DataUtilizacao IS NULL AND Cancelada = 0;
 
             INSERT INTO usuarios.ConfirmacoesEmail
                 (ConfirmacaoEmailId, UsuarioId, EmailDestino, CodigoHash, Finalidade, DataCriacao, DataExpiracao, DataUltimoEnvio)
-            VALUES ({id}, {usuario.UsuarioId}, {usuario.Email}, {hash}, 1, {agora}, {expira}, {agora});
+            VALUES ({id}, {usuario}, {email}, {hash}, {finalidade}, {agora}, {expira}, {agora});
 
             INSERT INTO notificacoes.EmailOutbox
                 (EmailOutboxId, UsuarioId, TipoMensagem, ChaveIdempotencia, DestinoCifrado, AssuntoCifrado, CorpoCifrado, VersaoChaveCifragem)
-            VALUES ({id}, {usuario.UsuarioId}, {TipoMensagem}, {id.ToString("N")}, {destino}, {assunto}, {corpo}, {VersaoChave});
+            VALUES ({id}, {usuario}, {tipo}, {id.ToString("N")}, {destino}, {assunto}, {corpo}, {VersaoChave});
             """, ct);
     }
 
@@ -99,12 +103,7 @@ public sealed class ConfirmacaoEmail(
         if (pendente is null || pendente.DataExpiracao <= agora || pendente.Tentativas >= limite)
             return false;
 
-        var hash = CalcularHash(chaveHash, pendente.ConfirmacaoEmailId, codigo);
-        var armazenado = new byte[32];
-        var valido = codigo.Length == 6 && codigo.All(char.IsAsciiDigit) &&
-            Convert.TryFromBase64String(pendente.CodigoHash, armazenado, out var tamanho) &&
-            tamanho == armazenado.Length && CryptographicOperations.FixedTimeEquals(armazenado, hash);
-        if (!valido)
+        if (!CodigoValido(pendente, codigo, chaveHash))
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE usuarios.ConfirmacoesEmail SET Tentativas = Tentativas + 1
@@ -143,14 +142,14 @@ public sealed class ConfirmacaoEmail(
 
     private Task<CodigoPendente?> UltimoCodigo(Usuario usuario, CancellationToken ct) =>
         db.Database.SqlQuery<CodigoPendente>($"""
-            SELECT ConfirmacaoEmailId, CodigoHash, DataExpiracao, DataUltimoEnvio, Tentativas
+            SELECT ConfirmacaoEmailId, EmailDestino, CodigoHash, DataExpiracao, DataUltimoEnvio, Tentativas
             FROM usuarios.ConfirmacoesEmail
             WHERE UsuarioId = {usuario.UsuarioId} AND EmailDestino = {usuario.Email}
               AND Finalidade = 1 AND DataUtilizacao IS NULL AND Cancelada = 0
             """).OrderByDescending(c => c.DataUltimoEnvio).ThenByDescending(c => c.ConfirmacaoEmailId)
             .FirstOrDefaultAsync(ct);
 
-    private async Task<(int Validade, int Tentativas, int Reenvio)> ObterParametros(CancellationToken ct)
+    internal async Task<(int Validade, int Tentativas, int Reenvio)> ObterParametros(CancellationToken ct)
     {
         var valores = await parametros.ObterObrigatoriosAsync([Validade, Tentativas, Reenvio], ct);
         var validade = valores.ObterInteiro(Validade);
@@ -168,6 +167,15 @@ public sealed class ConfirmacaoEmail(
             tamanho != chave.Length)
             throw new ParametroSistemaIndisponivelException("A confirmação de e-mail não está configurada.");
         return chave;
+    }
+
+    internal static bool CodigoValido(CodigoPendente pendente, string codigo, byte[] chaveHash)
+    {
+        var hash = CalcularHash(chaveHash, pendente.ConfirmacaoEmailId, codigo);
+        var armazenado = new byte[32];
+        return codigo.Length == 6 && codigo.All(char.IsAsciiDigit) &&
+            Convert.TryFromBase64String(pendente.CodigoHash, armazenado, out var tamanho) &&
+            tamanho == armazenado.Length && CryptographicOperations.FixedTimeEquals(armazenado, hash);
     }
 
     private static byte[] CalcularHash(byte[] chave, Guid id, string codigo) =>

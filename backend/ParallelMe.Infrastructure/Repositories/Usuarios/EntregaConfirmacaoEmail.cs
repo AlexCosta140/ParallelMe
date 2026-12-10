@@ -42,7 +42,7 @@ public sealed class EntregaConfirmacaoEmail(
                        OR (v.ConviteId IS NOT NULL AND (v.StatusConvite <> 1 OR vida.StatusVida <> 1)) THEN 1 ELSE 0 END) AS Cancelada,
                    COALESCE(c.DataUtilizacao, t.DataUtilizacao, v.DataResposta) AS DataUtilizacao
             FROM notificacoes.EmailOutbox e
-            LEFT JOIN usuarios.ConfirmacoesEmail c ON c.ConfirmacaoEmailId = e.EmailOutboxId AND e.TipoMensagem = {tipo}
+            LEFT JOIN usuarios.ConfirmacoesEmail c ON c.ConfirmacaoEmailId = e.EmailOutboxId AND e.TipoMensagem IN ({tipo}, {ConfirmacaoEmail.TipoAlteracao})
             LEFT JOIN seguranca.TokensRecuperacaoSenha t ON t.SolicitacaoId = e.SolicitacaoId
                 AND e.TipoMensagem = {RecuperacaoSenha.TipoMensagem}
             LEFT JOIN vidas.Convites v ON v.ConviteId = e.EmailOutboxId AND e.TipoMensagem = {ConviteVidaRepository.TipoMensagem}

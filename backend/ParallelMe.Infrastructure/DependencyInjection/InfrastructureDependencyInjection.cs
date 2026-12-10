@@ -44,6 +44,7 @@ public static class InfrastructureDependencyInjection
         
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<ConfirmacaoEmail>();
+        services.AddScoped<IAlteracaoEmail, AlteracaoEmail>();
         services.AddScoped<EntregaConfirmacaoEmail>();
         services.AddScoped<IConfirmacaoEmail>(sp => sp.GetRequiredService<ConfirmacaoEmail>());
         
