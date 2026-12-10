@@ -43,6 +43,7 @@ public static class InfrastructureDependencyInjection
             options.UseSqlServer(connectionString));
         
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        services.AddScoped<IFotoPerfil, FotosPerfil>();
         services.AddScoped<ConfirmacaoEmail>();
         services.AddScoped<IAlteracaoEmail, AlteracaoEmail>();
         services.AddScoped<EntregaConfirmacaoEmail>();
@@ -54,6 +55,7 @@ public static class InfrastructureDependencyInjection
         
         services.AddScoped<IPoliticaPrivacidadeRepository, PoliticaPrivacidadeRepository>();
         services.AddScoped<IDireitosTitular, DireitosTitular>();
+        services.AddScoped<IAtendimentoPrivacidade, AtendimentoPrivacidade>();
         
         services.AddScoped<IAutenticacaoRepository, AutenticacaoRepository>();
         services.AddScoped<IGestaoSessoes, GestaoSessoes>();
