@@ -1,0 +1,108 @@
+using Microsoft.EntityFrameworkCore;
+using ParallelMe.Application.DTOs.Suporte;
+using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Suporte;
+using ParallelMe.Infrastructure.Security;
+
+namespace ParallelMe.Tests.Integration.Suporte;
+
+public sealed class EditorialSuporteSqlIntegrationTests
+{
+    [Fact]
+    public async Task SomenteEditorPublicaEAsRevisoesPreservamVersoesAnteriores()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        await using var db = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
+            .UseSqlServer(conexao).Options);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var email = $"editorial-{Guid.NewGuid():N}@parallelme.local";
+        var senha = new PasswordHasher().GerarHash("EditorialTeste123!abc");
+        var agora = DateTime.UtcNow;
+        var usuario = Usuario.Criar("Maria", "Teste", email, email.ToUpperInvariant(),
+            new DateOnly(1990, 1, 1), "1.0", agora, "1.0", agora,
+            senha.PasswordHash, senha.AlgoritmoHash, senha.ParametrosHash);
+        usuario.ConfirmarEmail();
+        var uid = usuario.UsuarioId;
+        var perfil = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var slug = $"ajuda-{Guid.NewGuid():N}";
+        var artigo = Guid.Empty;
+
+        try
+        {
+            db.Usuarios.Add(usuario);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var editorial = new EditorialSuporte(db);
+            var publico = new SuporteUsuario(db);
+            var dados = new CriarArtigoAjudaRequest
+            {
+                Slug = slug, TipoConteudo = "FAQ", Titulo = "Pergunta frequente", Conteudo = "Resposta original",
+                OrdemExibicao = 5
+            };
+            Assert.Equal(ResultadoEditorial.Proibido, (await editorial.CriarAsync(uid, dados, default)).Resultado);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.Administradores (AdministradorId, UsuarioId) VALUES ({admin}, {uid});
+                INSERT admin.PerfisAcesso (PerfilAcessoId, Codigo, Nome) VALUES ({perfil}, {perfil.ToString("N")}, N'Teste editorial');
+                INSERT admin.AdministradorPerfis (AdministradorId, PerfilAcessoId) VALUES ({admin}, {perfil});
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SUPORTE.ATENDER';
+                """);
+            Assert.Equal(ResultadoEditorial.Proibido, (await editorial.CriarAsync(uid, dados, default)).Resultado);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SUPORTE.GERIR_CONTEUDO';
+                """);
+
+            var criada = await editorial.CriarAsync(uid, dados, default);
+            Assert.Equal(ResultadoEditorial.Sucesso, criada.Resultado);
+            artigo = criada.Id;
+            Assert.Null(await publico.ObterArtigoAsync(slug, default));
+            Assert.Contains((await editorial.ListarAsync(uid, "RASCUNHO", 1, default))!, a => a.ArtigoId == artigo);
+            Assert.Equal(ResultadoEditorial.Conflito, (await editorial.CriarAsync(uid, dados, default)).Resultado);
+
+            Assert.Equal(ResultadoEditorial.Sucesso, await editorial.EditarAsync(uid, artigo, new()
+            {
+                VersaoAtual = 1, Titulo = dados.Titulo, TipoConteudo = "FAQ", Conteudo = "Resposta revisada",
+                OrdemExibicao = 7
+            }, default));
+            Assert.Equal(ResultadoEditorial.Conflito, await editorial.AlterarPublicacaoAsync(uid, artigo,
+                new() { VersaoAtual = 1, StatusPublicacao = "PUBLICADO" }, default));
+            Assert.Equal(ResultadoEditorial.Sucesso, await editorial.AlterarPublicacaoAsync(uid, artigo,
+                new() { VersaoAtual = 2, StatusPublicacao = "PUBLICADO" }, default));
+            Assert.Equal("Resposta revisada", (await publico.ObterArtigoAsync(slug, default))?.Conteudo);
+            Assert.Equal(ResultadoEditorial.Sucesso, await editorial.AlterarPublicacaoAsync(uid, artigo,
+                new() { VersaoAtual = 3, StatusPublicacao = "ARQUIVADO" }, default));
+            Assert.Null(await publico.ObterArtigoAsync(slug, default));
+
+            var historico = await editorial.HistoricoAsync(uid, artigo, 1, default);
+            Assert.Equal(new[] { 3, 2, 1 }, historico.Revisoes.Select(v => v.NumeroVersao));
+            Assert.Equal("Resposta original", historico.Revisoes[^1].Conteudo);
+            Assert.Equal((short)5, historico.Revisoes[^1].OrdemExibicao);
+            Assert.Equal("PUBLICADO", historico.Revisoes[0].StatusPublicacao);
+            Assert.Equal(4, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM admin.AuditoriaAdministrativa
+                WHERE AdministradorUsuarioId = {uid} AND EntidadeId = {artigo.ToString("D")}
+                """).SingleAsync());
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE suporte.HistoricoArtigos WHERE ArtigoId = {artigo};
+                DELETE suporte.Artigos WHERE ArtigoId = {artigo};
+                DELETE admin.AuditoriaAdministrativa WHERE AdministradorUsuarioId = {uid};
+                DELETE admin.AdministradorPerfis WHERE AdministradorId = {admin};
+                DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
+                DELETE admin.Administradores WHERE AdministradorId = {admin};
+                DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
+                DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
+                """);
+        }
+    }
+}
