@@ -55,6 +55,7 @@ public sealed class ConversasVidaSqlIntegrationTests
                 """);
             Assert.Empty((await repo.PesquisarAsync(convidado.UsuarioId, vida, "antiga", null, null, null, 1, default))!);
             Assert.Null(await repo.MensagensAsync(convidado.UsuarioId, vida, conversa, null, 1, default));
+            Assert.Null(await repo.ResumirAsync(convidado.UsuarioId, vida, conversa, null, default));
             Assert.Equal(OperacaoConversa.NaoEncontrada,
                 await repo.AlterarFavoritoAsync(convidado.UsuarioId, vida, conversa, null, true, default));
             Assert.False(Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!).Favorita);
@@ -132,7 +133,13 @@ public sealed class ConversasVidaSqlIntegrationTests
             Assert.Null(Assert.Single((await repo.ListarAsync(autor.UsuarioId, vida, 1, default))!,
                 c => c.CompartilhamentoId is null).PastaId);
 
+            var resumoCopia = await repo.ResumirAsync(convidado.UsuarioId, vida, conversa, copia.Id, default);
+            Assert.Equal("palavra antiga", Assert.Single(resumoCopia!.Trechos).Conteudo);
+            var resumoContinuo = await repo.ResumirAsync(convidado.UsuarioId, vida, conversa, continua.Id, default);
+            Assert.Equal(new[] { "palavra antiga", "palavra posterior" }, resumoContinuo!.Trechos.Select(t => t.Conteudo));
+
             await repo.RevogarAsync(autor.UsuarioId, vida, conversa, continua.Id, default);
+            Assert.Null(await repo.ResumirAsync(convidado.UsuarioId, vida, conversa, continua.Id, default));
             Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, pasta: pastaConvidado.Id))!);
             Assert.Empty((await repo.ListarAsync(convidado.UsuarioId, vida, 1, default, somenteFavoritas: true))!);
             Assert.Equal(OperacaoConversa.NaoEncontrada,

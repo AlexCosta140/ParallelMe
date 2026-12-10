@@ -99,6 +99,16 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         return itens is null ? NotFound() : Ok(itens);
     }
 
+    [HttpGet("conversas/{conversaId:guid}/resumo")]
+    public async Task<IActionResult> Resumir(Guid vidaId, Guid conversaId, Guid? compartilhamentoId, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        var resumo = await conversas.ResumirAsync(usuario, vidaId, conversaId, compartilhamentoId, ct);
+        return resumo is null ? NotFound() : Ok(resumo);
+    }
+
     [HttpPost("conversas/{conversaId:guid}/mensagens")]
     [EnableRateLimiting("GeracaoConversa")]
     public async Task<IActionResult> Enviar(Guid vidaId, Guid conversaId, EnviarMensagemConversaRequest dados,
