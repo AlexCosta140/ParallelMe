@@ -9,15 +9,17 @@ using ParallelMe.Domain.Entities.Vidas;
 using ParallelMe.Infrastructure.Data;
 using ParallelMe.Infrastructure.Repositories.Usuarios;
 
+using RegrasConvite = ParallelMe.Application.Services.Admin.GruposParametrosOperacionais;
+
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
 public sealed class ConviteVidaRepository(ParallelMeDbContext db, IParametroSistemaService parametros,
     ConfirmacaoEmail protecao) : IConviteVidaRepository
 {
     internal const string TipoMensagem = "CONVITE_VIDA";
-    private const string Validade = "VIDAS.CONVITES.VALIDADE_DIAS";
-    private const string Limite = "VIDAS.CONVITES.LIMITE_PENDENTES";
-    private const string Intervalo = "VIDAS.CONVITES.INTERVALO_ENVIO_MINUTOS";
+    private static string Validade => RegrasConvite.ConviteValidade.Chave;
+    private static string Limite => RegrasConvite.ConviteLimite.Chave;
+    private static string Intervalo => RegrasConvite.ConviteIntervalo.Chave;
     private const int TamanhoPagina = 30;
     private SegurancaVida Seguranca => new(db);
 
@@ -47,7 +49,7 @@ public sealed class ConviteVidaRepository(ParallelMeDbContext db, IParametroSist
         var validade = config.ObterInteiro(Validade);
         var limite = config.ObterInteiro(Limite);
         var intervalo = config.ObterInteiro(Intervalo);
-        if (validade is < 1 or > 90 || limite is < 1 or > 1000 || intervalo is < 1 or > 1440)
+        if (!RegrasConvite.ConviteValidade.Aceita(validade) || !RegrasConvite.ConviteLimite.Aceita(limite) || !RegrasConvite.ConviteIntervalo.Aceita(intervalo))
             throw new ParametroSistemaIndisponivelException("Parâmetros de convite inválidos.");
         var chave = protecao.LerChave("ConfirmacaoEmail:ChaveOutbox");
 

@@ -8,12 +8,14 @@ using ParallelMe.Application.Exceptions;
 using ParallelMe.Domain.Entities.Vidas;
 using ParallelMe.Infrastructure.Data;
 
+using static ParallelMe.Application.Services.Admin.GruposParametrosOperacionais;
+
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
 public sealed class TransferenciaVidaRepository(ParallelMeDbContext db, CalculadorCapacidadeVida capacidade,
     IParametroSistemaService parametros) : ITransferenciaVidaRepository
 {
-    private const string Validade = "VIDAS.TRANSFERENCIA.VALIDADE_DIAS";
+    private static string Validade => TransferenciaValidade.Chave;
     private const int TamanhoPagina = 30;
     private SegurancaVida Seguranca => new(db);
 
@@ -44,7 +46,7 @@ public sealed class TransferenciaVidaRepository(ParallelMeDbContext db, Calculad
 
         var configuracao = await parametros.ObterObrigatoriosAsync([Validade], ct);
         var validade = configuracao.ObterInteiro(Validade);
-        if (validade is < 1 or > 90)
+        if (!TransferenciaValidade.Aceita(validade))
             throw new ParametroSistemaIndisponivelException("Validade da transferência inválida.");
 
         Seguranca.ValidarTransacao();
