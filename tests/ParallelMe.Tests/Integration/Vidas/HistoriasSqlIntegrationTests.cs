@@ -38,9 +38,32 @@ public sealed class HistoriasSqlIntegrationTests
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
+            var categorias = new CategoriasConteudo(db);
+            var tipo = TipoCategoriaConteudo.Historia;
+            var catalogo = (await categorias.ListarAsync(leitor.UsuarioId, vida, tipo, false, 1, default))!;
+            var padrao = Assert.Single(catalogo, c => c.Nome == "Estudos");
+            Assert.True(padrao.CategoriaSistema);
+            Assert.Equal(ResultadoCategoriaConteudo.NaoEncontrada,
+                (await categorias.GravarAsync(autor.UsuarioId, vida, tipo, padrao.CategoriaId, null, default)).Resultado);
+            var dadosCategoria = new CategoriaConteudoRequest { Nome = "Diário" };
+            Assert.Equal(ResultadoCategoriaConteudo.Proibida,
+                (await categorias.GravarAsync(leitor.UsuarioId, vida, tipo, null, dadosCategoria, default)).Resultado);
+            var (categoriaResultado, categoriaId) = await categorias.GravarAsync(
+                autor.UsuarioId, vida, tipo, null, dadosCategoria, default);
+            Assert.Equal(ResultadoCategoriaConteudo.Sucesso, categoriaResultado);
+            Assert.Equal(ResultadoCategoriaConteudo.NomeEmUso,
+                (await categorias.GravarAsync(autor.UsuarioId, vida, tipo, null, dadosCategoria, default)).Resultado);
+            var memoria = await categorias.GravarAsync(autor.UsuarioId, vida, TipoCategoriaConteudo.Memoria,
+                null, dadosCategoria, default);
+            Assert.Equal(ResultadoCategoriaConteudo.Sucesso, memoria.Resultado);
+            Assert.Contains((await categorias.ListarAsync(leitor.UsuarioId, vida, TipoCategoriaConteudo.Memoria, false, 1, default))!,
+                c => c.CategoriaId == memoria.Id);
+            Assert.DoesNotContain((await categorias.ListarAsync(leitor.UsuarioId, vida, tipo, false, 1, default))!,
+                c => c.CategoriaId == memoria.Id);
+
             var repo = new HistoriaRepository(db);
             var (resultado, historia) = await repo.GravarAsync(autor.UsuarioId, vida, null,
-                new() { Titulo = "Relato privado", Conteudo = "Texto privado", Classificacao = 1, Privada = true },
+                new() { Titulo = "Relato privado", Conteudo = "Texto privado", Classificacao = 1, Privada = true, CategoriaHistoriaId = categoriaId },
                 default);
             Assert.Equal(ResultadoGravacaoHistoria.Sucesso, resultado);
             Assert.Null(await repo.ObterAsync(leitor.UsuarioId, vida, historia, default));
@@ -78,11 +101,21 @@ public sealed class HistoriasSqlIntegrationTests
 
             var inicial = await repo.ObterAsync(autor.UsuarioId, vida, historia, default);
             Assert.NotNull(inicial);
+            Assert.Equal(ResultadoCategoriaConteudo.Sucesso,
+                (await categorias.GravarAsync(autor.UsuarioId, vida, tipo, categoriaId, null, default)).Resultado);
+            Assert.DoesNotContain((await categorias.ListarAsync(leitor.UsuarioId, vida, tipo, true, 1, default))!,
+                c => c.CategoriaId == categoriaId);
+            Assert.False(Assert.Single((await categorias.ListarAsync(autor.UsuarioId, vida, tipo, true, 1, default))!,
+                c => c.CategoriaId == categoriaId).Ativa);
+            Assert.Equal(ResultadoGravacaoHistoria.CategoriaInvalida, (await repo.GravarAsync(autor.UsuarioId, vida, null,
+                new() { Titulo = "Nova", Conteudo = "Texto", Classificacao = 1, CategoriaHistoriaId = categoriaId },
+                default)).Resultado);
             var publicada = new HistoriaRequest
             {
                 Titulo = "Consequência compartilhada",
                 Conteudo = "Texto compartilhado",
                 Classificacao = 3,
+                CategoriaHistoriaId = categoriaId,
                 VersaoRegistro = inicial.VersaoRegistro
             };
 
@@ -213,6 +246,8 @@ public sealed class HistoriasSqlIntegrationTests
                 DELETE FROM vidas.HistoriasHistorico WHERE HistoriaId IN
                     (SELECT HistoriaId FROM vidas.Historias WHERE VidaId = {vida});
                 DELETE FROM vidas.Historias WHERE VidaId = {vida};
+                DELETE FROM vidas.CategoriasHistoria WHERE VidaId = {vida};
+                DELETE FROM memorias.Categorias WHERE VidaId = {vida};
                 """);
             await db.ParticipantesVida.Where(p => p.VidaId == vida).ExecuteDeleteAsync();
             await db.Vidas.Where(v => v.VidaId == vida).ExecuteDeleteAsync();
