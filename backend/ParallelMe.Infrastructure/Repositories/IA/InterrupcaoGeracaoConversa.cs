@@ -72,7 +72,7 @@ public sealed partial class GeracaoConversas
             return null;
 
         using var cancelamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var chamada = openAi.GerarAsync(contexto.Modelo, contexto.MaxTokens, contexto.Historico,
+        var chamada = contexto.Provedor.GerarAsync(contexto.Modelo, contexto.MaxTokens, contexto.Historico,
             memorias, mensagem, contexto.SugerirTitulo, contexto.Estilo, cancelamento.Token);
         try
         {

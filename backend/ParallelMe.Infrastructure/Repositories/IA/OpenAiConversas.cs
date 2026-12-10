@@ -6,11 +6,12 @@ using ParallelMe.Application.Exceptions;
 
 namespace ParallelMe.Infrastructure.Repositories.IA;
 
-public sealed class OpenAiConversas(HttpClient http, IConfiguration configuracao)
+public sealed class OpenAiConversas(HttpClient http, IConfiguration configuracao) : IProvedorConversas
 {
-    internal bool Disponivel => !string.IsNullOrWhiteSpace(configuracao["OpenAI:ApiKey"]);
+    public string Codigo => "OPENAI";
+    public bool Disponivel => !string.IsNullOrWhiteSpace(configuracao["OpenAI:ApiKey"]);
 
-    internal async Task<TextoGerado> GerarAsync(string modelo, int maxTokens,
+    public async Task<TextoGerado> GerarAsync(string modelo, int maxTokens,
         IReadOnlyList<TurnoConversa> historico, string memorias, string mensagem, bool sugerirTitulo,
         EstiloConversa? estilo, CancellationToken ct)
     {
@@ -97,7 +98,7 @@ public sealed class OpenAiConversas(HttpClient http, IConfiguration configuracao
         new("Não foi possível gerar a resposta no provedor de IA.");
 }
 
-internal sealed record TurnoConversa(byte Papel, string Conteudo, long NumeroSequencial);
-internal sealed record TextoGerado(string Conteudo, int TokensEntrada, int TokensSaida, string? SugestaoMemoria, string? TituloSugerido);
+public sealed record TurnoConversa(byte Papel, string Conteudo, long NumeroSequencial);
+public sealed record TextoGerado(string Conteudo, int TokensEntrada, int TokensSaida, string? SugestaoMemoria, string? TituloSugerido);
 
-internal sealed record EstiloConversa(string InstrucoesEstilo, string? EstiloPersonalizado);
+public sealed record EstiloConversa(string InstrucoesEstilo, string? EstiloPersonalizado);
