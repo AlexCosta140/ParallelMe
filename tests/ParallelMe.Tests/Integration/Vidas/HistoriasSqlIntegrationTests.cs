@@ -103,6 +103,50 @@ public sealed class HistoriasSqlIntegrationTests
             var download = await repo.BaixarAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, default);
             Assert.Equal(conteudo, download!.Conteudo);
 
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, arquivo, 30, default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, arquivo, 30, default));
+            Assert.Empty((await repo.ListarAnexosAsync(leitor.UsuarioId, vida, historia, 1, default))!);
+            Assert.Null(await repo.BaixarAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, default));
+            Assert.Null(await repo.ListarAnexosLixeiraAsync(leitor.UsuarioId, vida, historia, 1, default));
+            Assert.Equal(ResultadoAnexoHistoria.Proibido,
+                await repo.AlterarLixeiraAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, null, default));
+            Assert.Equal(arquivo, Assert.Single(
+                (await repo.ListarAnexosLixeiraAsync(autor.UsuarioId, vida, historia, 1, default))!).ArquivoId);
+            Assert.Equal(9200, await db.Database.SqlQuery<long>($"""
+                SELECT EspacoUtilizadoBytes AS [Value] FROM armazenamento.CiclosArmazenamento
+                WHERE UsuarioId = {autor.UsuarioId}
+                """).SingleAsync());
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, arquivo, null, default));
+            Assert.Equal(conteudo, (await repo.BaixarAnexoAsync(leitor.UsuarioId, vida, historia, arquivo, default))!.Conteudo);
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, arquivo, 30, default));
+
+            var expurgo = new ExpurgoAnexosHistoria(db);
+            Assert.DoesNotContain(await expurgo.ListarVencidosAsync(default), item => item.ArquivoId == arquivo);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE armazenamento.Lixeira SET DataExclusao = {agora.AddDays(-31)}, DataLimiteRestauracao = {agora.AddDays(-1)}
+                WHERE ArquivoId = {arquivo} AND StatusItem = 'NA_LIXEIRA'
+                """);
+            Assert.Equal(ResultadoAnexoHistoria.PrazoExpirado,
+                await repo.AlterarLixeiraAnexoAsync(autor.UsuarioId, vida, historia, arquivo, null, default));
+            var vencido = Assert.Single(await expurgo.ListarVencidosAsync(default), item => item.ArquivoId == arquivo);
+            await expurgo.ExpurgarAsync(vencido, default);
+            await expurgo.ExpurgarAsync(vencido, default);
+            Assert.False(await db.Database.SqlQuery<int>($"""
+                SELECT 1 AS [Value] FROM armazenamento.ConteudosArquivos WHERE ArquivoId = {arquivo}
+                """).AnyAsync());
+            Assert.Equal(0, await db.Database.SqlQuery<long>($"""
+                SELECT EspacoUtilizadoBytes AS [Value] FROM armazenamento.CiclosArmazenamento
+                WHERE UsuarioId = {autor.UsuarioId}
+                """).SingleAsync());
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM armazenamento.MovimentacoesEspaco
+                WHERE ArquivoId = {arquivo} AND TipoMovimentacao = 'EXPURGO'
+                """).SingleAsync());
+
             var atual = await repo.ObterAsync(leitor.UsuarioId, vida, historia, default);
             Assert.NotNull(atual);
             Assert.Equal((byte)3, atual.Classificacao);
@@ -119,6 +163,7 @@ public sealed class HistoriasSqlIntegrationTests
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM armazenamento.MovimentacoesEspaco WHERE UsuarioId = {autor.UsuarioId};
                 DELETE FROM armazenamento.VinculosArquivos WHERE VidaId = {vida};
+                DELETE FROM armazenamento.Lixeira WHERE UsuarioId = {autor.UsuarioId};
                 DELETE FROM armazenamento.Arquivos WHERE UsuarioProprietarioId = {autor.UsuarioId};
                 DELETE FROM armazenamento.CiclosArmazenamento WHERE UsuarioId = {autor.UsuarioId};
                 DELETE FROM vidas.HistoriasHistorico WHERE HistoriaId IN
