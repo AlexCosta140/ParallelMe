@@ -14,7 +14,7 @@ public sealed partial class ConsultaAcessoAdministrativo
         """);
 
     public async Task<IReadOnlyList<PermissaoCatalogoAdministrativo>?> ListarCatalogoAsync(Guid usuario, string? modulo,
-        bool incluirInativas, int pagina, CancellationToken ct)
+        bool incluirInativas, int pagina, CancellationToken ct, Guid? permissaoId = null)
     {
         var permitido = Permitido(usuario, "SISTEMA.CONSULTAR_PERMISSOES");
         if (!await permitido.AnyAsync(ct))
@@ -23,14 +23,17 @@ public sealed partial class ConsultaAcessoAdministrativo
         return await db.Database.SqlQuery<PermissaoCatalogoAdministrativo>($"""
             SELECT PermissaoId, Codigo, Nome, Modulo, Descricao, Ativa FROM admin.Permissoes
             WHERE ({modulo} IS NULL OR Modulo = {modulo}) AND (Ativa = 1 OR {incluirInativas} = 1)
+                AND ({permissaoId} IS NULL OR PermissaoId = {permissaoId})
             """).Where(p => permitido.Any()).OrderBy(p => p.Modulo).ThenBy(p => p.Codigo)
             .Skip((pagina - 1) * PaginaPainel).Take(PaginaPainel).ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<AdministradorCatalogo>?> ListarAdministradoresAsync(Guid usuario, bool incluirInativos,
-        int pagina, CancellationToken ct)
+        int pagina, CancellationToken ct, Guid? administradorId = null, Guid? perfilId = null)
     {
         var permitido = Permitido(usuario, "SISTEMA.CONSULTAR_ADMINISTRADORES");
+        if (perfilId.HasValue)
+            permitido = permitido.Where(_ => Permitido(usuario, "SISTEMA.CONSULTAR_PERFIS").Any());
         if (!await permitido.AnyAsync(ct))
             return null;
 
@@ -42,7 +45,11 @@ public sealed partial class ConsultaAcessoAdministrativo
                 p.Nome AS PerfilNome, p.Ativo AS PerfilAtivo
             FROM (
                 SELECT AdministradorId, UsuarioId, Ativo, DataConcessao, DataRevogacao FROM admin.Administradores
-                WHERE (Ativo = 1 AND DataRevogacao IS NULL) OR {incluirInativos} = 1
+                WHERE ((Ativo = 1 AND DataRevogacao IS NULL) OR {incluirInativos} = 1)
+                    AND ({administradorId} IS NULL OR AdministradorId = {administradorId})
+                    AND ({perfilId} IS NULL OR EXISTS (
+                        SELECT 1 FROM admin.AdministradorPerfis ap
+                        WHERE ap.AdministradorId = Administradores.AdministradorId AND ap.PerfilAcessoId = {perfilId}))
                 ORDER BY DataConcessao DESC, AdministradorId
                 OFFSET {(pagina - 1) * PaginaPainel} ROWS FETCH NEXT {PaginaPainel} ROWS ONLY
             ) a
@@ -60,23 +67,31 @@ public sealed partial class ConsultaAcessoAdministrativo
     }
 
     public async Task<IReadOnlyList<EventoAuditoriaAdministrativa>?> ListarAuditoriaAsync(Guid usuario, string? modulo,
-        Guid? operador, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct)
+        Guid? operador, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct, long? eventoId = null)
     {
         var permitido = Permitido(usuario, "SISTEMA.CONSULTAR_AUDITORIA");
         if (!await permitido.AnyAsync(ct))
             return null;
 
+        return await EventosAuditoria(modulo, operador, de, ate, eventoId)
+            .Where(a => permitido.Any()).OrderByDescending(a => a.DataEvento).ThenByDescending(a => a.EventoId)
+            .Skip((pagina - 1) * PaginaPainel).Take(PaginaPainel).ToListAsync(ct);
+    }
+
+    private IQueryable<EventoAuditoriaAdministrativa> EventosAuditoria(string? modulo, Guid? operador,
+        DateOnly? de, DateOnly? ate, long? eventoId = null)
+    {
         var inicio = de?.ToDateTime(TimeOnly.MinValue);
         DateTime? fim = ate is DateOnly data && data < DateOnly.MaxValue
             ? data.AddDays(1).ToDateTime(TimeOnly.MinValue) : null;
-        return await db.Database.SqlQuery<EventoAuditoriaAdministrativa>($"""
+        return db.Database.SqlQuery<EventoAuditoriaAdministrativa>($"""
             SELECT AuditoriaAdministrativaId AS EventoId, AdministradorUsuarioId AS OperadorUsuarioId,
                 Acao, Modulo, Entidade, EntidadeId, DataEvento
             FROM admin.AuditoriaAdministrativa
             WHERE ({modulo} IS NULL OR Modulo = {modulo})
                 AND ({operador} IS NULL OR AdministradorUsuarioId = {operador})
+                AND ({eventoId} IS NULL OR AuditoriaAdministrativaId = {eventoId})
                 AND ({inicio} IS NULL OR DataEvento >= {inicio}) AND ({fim} IS NULL OR DataEvento < {fim})
-            """).Where(a => permitido.Any()).OrderByDescending(a => a.DataEvento).ThenByDescending(a => a.EventoId)
-            .Skip((pagina - 1) * PaginaPainel).Take(PaginaPainel).ToListAsync(ct);
+            """);
     }
 }

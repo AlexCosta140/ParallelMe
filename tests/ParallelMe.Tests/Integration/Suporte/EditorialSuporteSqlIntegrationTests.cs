@@ -131,6 +131,8 @@ public sealed class EditorialSuporteSqlIntegrationTests
             Assert.Null(await acesso.ListarCatalogoAsync(uid, null, false, 1, default));
             Assert.Null(await acesso.ListarAdministradoresAsync(uid, false, 1, default));
             Assert.Null(await acesso.ListarAuditoriaAsync(uid, null, null, null, null, 1, default));
+            Assert.False((await acesso.PermissoesDoAdministradorAsync(uid, admin, default)).Autorizado);
+            Assert.Null(await acesso.ResumirAuditoriaAsync(uid, false, null, null, null, 1, default));
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
                 SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo IN
@@ -143,6 +145,24 @@ public sealed class EditorialSuporteSqlIntegrationTests
             var meuAdministrador = Assert.Single(administradores, a => a.AdministradorId == admin);
             Assert.Equal(uid, meuAdministrador.UsuarioId);
             Assert.Equal(perfil, Assert.Single(meuAdministrador.Perfis).PerfilId);
+            var permissaoAuditoria = Assert.Single(catalogo, p => p.Codigo == "SISTEMA.CONSULTAR_AUDITORIA");
+            Assert.Equal(permissaoAuditoria, Assert.Single((await acesso.ListarCatalogoAsync(
+                uid, null, true, 1, default, permissaoAuditoria.PermissaoId))!));
+            Assert.Equal(perfil, Assert.Single((await acesso.ListarPerfisAsync(uid, true, 1, default, perfilId: perfil))!).PerfilId);
+            Assert.Contains((await acesso.ListarPerfisAsync(uid, false, 1, default,
+                permissaoId: permissaoAuditoria.PermissaoId))!, p => p.PerfilId == perfil);
+            Assert.Equal(admin, Assert.Single((await acesso.ListarAdministradoresAsync(uid, true, 1, default, admin))!).AdministradorId);
+            Assert.Contains((await acesso.ListarAdministradoresAsync(uid, false, 1, default, perfilId: perfil))!,
+                a => a.AdministradorId == admin);
+            var efetivas = await acesso.PermissoesDoAdministradorAsync(uid, admin, default);
+            Assert.True(efetivas.Autorizado);
+            Assert.Contains(efetivas.Permissoes!, p => p.Codigo == permissaoAuditoria.Codigo);
+            var ausente = await acesso.PermissoesDoAdministradorAsync(uid, Guid.NewGuid(), default);
+            Assert.True(ausente.Autorizado);
+            Assert.Null(ausente.Permissoes);
+            Assert.Contains((await acesso.ResumirCatalogoPorModuloAsync(uid, default))!,
+                c => c.Chave == "SISTEMA" && c.Total >= catalogo.Count);
+
 
             var parametros = new ParametrosAdministrativos(db);
             Assert.Null(await parametros.ListarAsync(uid, default));
@@ -205,6 +225,12 @@ public sealed class EditorialSuporteSqlIntegrationTests
             var historicoRestaurado = (await parametros.HistoricoAsync(uid, chave, 1, default)).Revisoes;
             var auditoria = (await acesso.ListarAuditoriaAsync(uid, "SISTEMA", uid, null, null, 1, default))!;
             Assert.Equal(2, auditoria.Count(e => e.Acao == "ALTERAR_PARAMETRO" && e.EntidadeId == chave));
+            Assert.Equal(auditoria[0], Assert.Single((await acesso.ListarAuditoriaAsync(
+                uid, null, null, null, null, 1, default, auditoria[0].EventoId))!));
+            Assert.Contains((await acesso.ResumirAuditoriaAsync(uid, false, null, null, null, 1, default))!,
+                c => c.Chave == "SISTEMA" && c.Total >= 2);
+            Assert.Contains((await acesso.ResumirAuditoriaAsync(uid, true, "SISTEMA", null, null, 1, default))!,
+                c => c.Chave == "ALTERAR_PARAMETRO" && c.Total >= 2);
             Assert.Empty((await acesso.ListarAuditoriaAsync(uid, "SUPORTE", uid, null, null, 1, default))!);
 
             var registroRestauracao = Assert.Single(historicoRestaurado, r => r.AuditoriaOrigemId == revisao.AuditoriaId);

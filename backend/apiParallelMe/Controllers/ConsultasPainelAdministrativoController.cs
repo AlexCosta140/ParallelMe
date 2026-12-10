@@ -9,7 +9,7 @@ namespace apiParallelMe.Controllers;
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/admin/sistema")]
-public sealed class ConsultasPainelAdministrativoController(IConsultaAcessoAdministrativo acesso) : ControllerBase
+public sealed partial class ConsultasPainelAdministrativoController(IConsultaAcessoAdministrativo acesso) : ControllerBase
 {
     [HttpGet("permissoes")]
     public Task<IActionResult> Permissoes([StringLength(60)] string? modulo, bool incluirInativas = false,
@@ -30,7 +30,7 @@ public sealed class ConsultasPainelAdministrativoController(IConsultaAcessoAdmin
 
     private async Task<IActionResult> Consultar<T>(Func<Guid, Task<IReadOnlyList<T>?>> consulta)
     {
-        if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var usuario) || usuario == Guid.Empty)
+        if (!IdentificarOperador(out var usuario))
             return Unauthorized();
 
         var itens = await consulta(usuario);
