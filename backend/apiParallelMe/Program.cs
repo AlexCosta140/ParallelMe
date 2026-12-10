@@ -26,6 +26,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 if (!string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
     builder.Configuration.GetValue<bool>("OpenAI:ProcessarReservasVencidas"))
     builder.Services.AddHostedService<GeracoesVencidasWorker>();
+if (builder.Configuration.GetValue("Armazenamento:ProcessarAlertas", true))
+    builder.Services.AddHostedService<AlertasArmazenamentoWorker>();
 if (builder.Configuration.GetValue<bool>("Assinaturas:ProcessarEncerramentos"))
     builder.Services.AddHostedService<EncerramentoAssinaturasWorker>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["ConfirmacaoEmail:Smtp:Host"]))
