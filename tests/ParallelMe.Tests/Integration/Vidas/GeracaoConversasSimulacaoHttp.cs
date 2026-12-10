@@ -1,0 +1,84 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using ParallelMe.Application.DTOs.IA;
+
+namespace ParallelMe.Tests.Integration.Vidas;
+
+public sealed partial class GeracaoConversasSqlIntegrationTests
+{
+    private static async Task ValidarSimulacaoHttpAsync(string conexao, Guid usuario, Guid vida, Guid conversa)
+    {
+        var caminho = $"/api/vidas/{vida}/conversas/{conversa}/mensagens";
+        using var fabrica = new ApiSimulada(conexao, usuario, falhar: false);
+        using var cliente = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var dados = new EnviarMensagemConversaRequest { OperacaoId = Guid.NewGuid(), Mensagem = "Pedido de teste" };
+
+        using var resposta = await cliente.PostAsJsonAsync(caminho, dados);
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var gerada = await resposta.Content.ReadFromJsonAsync<RespostaGeradaConversa>();
+        Assert.Equal("Resposta simulada localmente pelo ParallelMe.", gerada?.Conteudo);
+
+        using var repetida = await cliente.PostAsJsonAsync(caminho, dados);
+        Assert.Equal(HttpStatusCode.OK, repetida.StatusCode);
+        Assert.Equal(gerada, await repetida.Content.ReadFromJsonAsync<RespostaGeradaConversa>());
+
+        using var fabricaComFalha = new ApiSimulada(conexao, usuario, falhar: true);
+        using var clienteComFalha = fabricaComFalha.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var falha = await clienteComFalha.PostAsJsonAsync(caminho,
+            new EnviarMensagemConversaRequest { OperacaoId = Guid.NewGuid(), Mensagem = "Teste de devolução de créditos" });
+        Assert.Equal(HttpStatusCode.BadGateway, falha.StatusCode);
+    }
+
+    private sealed class ApiSimulada(string conexao, Guid usuario, bool falhar) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:ParallelMe"] = conexao,
+                ["IA:SimulacaoLocal:Habilitada"] = "true",
+                ["IA:SimulacaoLocal:AtrasoSegundos"] = "0",
+                ["IA:SimulacaoLocal:Falhar"] = falhar.ToString(),
+                ["OpenAI:ApiKey"] = "",
+                ["ConfirmacaoEmail:Smtp:Host"] = "",
+                ["Jwt:Issuer"] = "ParallelMe.Tests",
+                ["Jwt:Audience"] = "ParallelMe.Tests",
+                ["Jwt:SecretKey"] = Convert.ToBase64String(Enumerable.Range(0, 64).Select(i => (byte)i).ToArray())
+            }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(new UsuarioSimulacao(usuario));
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = "SimulacaoTeste";
+                    options.DefaultChallengeScheme = "SimulacaoTeste";
+                }).AddScheme<AuthenticationSchemeOptions, AutenticacaoSimulacao>("SimulacaoTeste", _ => { });
+            });
+        }
+    }
+
+    private sealed record UsuarioSimulacao(Guid Id);
+
+    private sealed class AutenticacaoSimulacao(IOptionsMonitor<AuthenticationSchemeOptions> opcoes,
+        ILoggerFactory logger, UrlEncoder encoder, UsuarioSimulacao usuario)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(opcoes, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var identidade = new ClaimsIdentity(
+                [new("sub", usuario.Id.ToString()), new("pwd_change_only", "false")], Scheme.Name);
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identidade), Scheme.Name)));
+        }
+    }
+}

@@ -17,7 +17,7 @@ using ParallelMe.Infrastructure.Security;
 namespace ParallelMe.Tests.Integration.Vidas;
 
 [Collection("Comercial SQL exclusivo")]
-public sealed class GeracaoConversasSqlIntegrationTests
+public sealed partial class GeracaoConversasSqlIntegrationTests
 {
     [Fact]
     public async Task RespostaUsaContextoPermitidoELiquidaReservaUmaVez()
@@ -297,6 +297,12 @@ public sealed class GeracaoConversasSqlIntegrationTests
                 WHERE c.OperacaoId = {operacaoComplexa}
                 """).SingleAsync());
             Assert.Equal(0, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 6 WHERE UsuarioId = {autor.UsuarioId};
+                """);
+            await ValidarSimulacaoHttpAsync(conexao, autor.UsuarioId, vida, conversa);
+            Assert.Equal(3, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+
 
             Assert.Equal(ResultadoPersonalidadeIa.Sucesso,
                 await personalidades.ConfigurarAsync(autor.UsuarioId, vida, conversa, null, default));

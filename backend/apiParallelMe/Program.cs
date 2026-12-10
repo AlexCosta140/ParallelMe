@@ -5,11 +5,13 @@ using apiParallelMe.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParallelMe.Application.Abstractions.Seguranca;
 using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Application.DependencyInjection;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Infrastructure.DependencyInjection;
+using ParallelMe.Infrastructure.Repositories.IA;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,7 +25,22 @@ builder.Services.AddControllers();
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
-if (!string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
+var simularIa = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada");
+if (simularIa)
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException("A simulação de IA está disponível somente no ambiente Development.");
+
+    var atraso = builder.Configuration.GetValue("IA:SimulacaoLocal:AtrasoSegundos", 3);
+    if (atraso is < 0 or > 15)
+        throw new InvalidOperationException("O atraso da simulação de IA deve estar entre 0 e 15 segundos.");
+
+    var falhar = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Falhar");
+    builder.Services.RemoveAll<IProvedorConversas>();
+    builder.Services.AddSingleton<IProvedorConversas>(new ProvedorConversasSimulado(TimeSpan.FromSeconds(atraso), falhar));
+}
+
+if (simularIa || !string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
     builder.Configuration.GetValue<bool>("OpenAI:ProcessarReservasVencidas"))
     builder.Services.AddHostedService<GeracoesVencidasWorker>();
 if (builder.Configuration.GetValue("Armazenamento:ProcessarExpurgoAnexos", true))
