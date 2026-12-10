@@ -44,6 +44,8 @@ public sealed class EditorialSuporteSqlIntegrationTests
             db.ChangeTracker.Clear();
 
             var editorial = new EditorialSuporte(db);
+            var acesso = new ConsultaAcessoAdministrativo(db);
+            Assert.Null(await acesso.ListarPermissoesAsync(uid, default));
             var ia = new ConsultaAdministrativaIa(db);
             Assert.Null(await ia.ListarAsync(uid, null, default));
             var publico = new SuporteUsuario(db);
@@ -59,6 +61,14 @@ public sealed class EditorialSuporteSqlIntegrationTests
                 INSERT admin.AdministradorPerfis (AdministradorId, PerfilAcessoId) VALUES ({admin}, {perfil});
                 INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
                 SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SUPORTE.ATENDER';
+                """);
+            Assert.Equal("SUPORTE.ATENDER", Assert.Single((await acesso.ListarPermissoesAsync(uid, default))!).Codigo);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE admin.PerfisAcesso SET Ativo = 0 WHERE PerfilAcessoId = {perfil};
+                """);
+            Assert.Empty((await acesso.ListarPermissoesAsync(uid, default))!);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE admin.PerfisAcesso SET Ativo = 1 WHERE PerfilAcessoId = {perfil};
                 """);
             Assert.Equal(ResultadoEditorial.Proibido, (await editorial.CriarAsync(uid, dados, default)).Resultado);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
