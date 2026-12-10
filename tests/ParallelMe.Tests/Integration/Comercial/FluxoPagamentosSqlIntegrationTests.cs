@@ -1,0 +1,240 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using ParallelMe.Application.DTOs.Comercial;
+using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Comercial;
+using ParallelMe.Infrastructure.Security;
+
+namespace ParallelMe.Tests.Integration.Comercial;
+
+public sealed class FluxoPagamentosSqlIntegrationTests
+{
+    private const string ChaveWebhook = "chave-exclusiva-de-teste-sql";
+    private const long PagamentoPlano = 12001;
+    private const long PagamentoPacote = 12002;
+
+    private sealed record ProvedorTeste(Guid ProvedorPagamentoId, bool Ativo, bool DisponivelParaNovasTransacoes);
+
+    [Fact]
+    public async Task CheckoutConfirmaPlanoECreditosEAplicaEstornosIdempotentes()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        await using var db = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
+            .UseSqlServer(conexao).Options);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MercadoPago:Ambiente"] = "TESTE",
+            ["MercadoPago:AccessToken"] = "credencial-ficticia",
+            ["MercadoPago:ChaveWebhook"] = ChaveWebhook,
+            ["MercadoPago:VendedorId"] = "77",
+            ["MercadoPago:UrlRetorno"] = "https://parallelme.example/retorno",
+            ["MercadoPago:UrlWebhook"] = "https://parallelme.example/api/pagamentos/mercado-pago/webhook"
+        }).Build();
+        var remoto = new MercadoPagoSimulado();
+        using var http = new HttpClient(remoto);
+        var fluxo = new FluxoPagamentos(db, new MercadoPago(http, config));
+        var catalogo = new ConsultasComerciais(db);
+        var email = $"checkout-{Guid.NewGuid():N}@parallelme.local";
+        var senha = new PasswordHasher().GerarHash("CheckoutTeste123!abc");
+        var agora = DateTime.UtcNow;
+        var conta = Usuario.Criar("Maria", "Teste", email, email.ToUpperInvariant(),
+            new DateOnly(1990, 1, 1), "1.0", agora, "1.0", agora,
+            senha.PasswordHash, senha.AlgoritmoHash, senha.ParametrosHash);
+        conta.ConfirmarEmail();
+        var usuario = conta.UsuarioId;
+        var pacote = Guid.NewGuid();
+        var operador = Guid.NewGuid();
+        var perfil = Guid.NewGuid();
+        var provedorIa = Guid.NewGuid();
+        var modeloIa = Guid.NewGuid();
+        var anterior = await db.Planos.AsNoTracking().SingleAsync(p => p.CodigoPlano == "C");
+        var provedor = await db.Database.SqlQueryRaw<ProvedorTeste>("""
+            SELECT ProvedorPagamentoId, Ativo, DisponivelParaNovasTransacoes FROM pagamentos.Provedores
+            WHERE Codigo = 'MERCADO_PAGO' AND Ambiente = 'TESTE'
+            """).SingleAsync();
+
+        try
+        {
+            db.Usuarios.Add(conta);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE pagamentos.Provedores SET Ativo = 1, DisponivelParaNovasTransacoes = 1
+                WHERE ProvedorPagamentoId = {provedor.ProvedorPagamentoId};
+                UPDATE assinaturas.Planos SET Ativo = 1, DisponivelParaVenda = 1, ValorMensal = 25.00
+                WHERE PlanoId = {anterior.PlanoId};
+                INSERT ia.PacotesCreditos (PacoteCreditoId, Nome, QuantidadeCreditos, Valor)
+                VALUES ({pacote}, N'Pacote teste', 100, 10.00);
+                """);
+
+            var dadosPlano = new CheckoutRequest { Tipo = "ASSINATURA", ProdutoId = anterior.PlanoId, Idempotencia = Guid.NewGuid() };
+            var compraPlano = await fluxo.CriarCheckoutAsync(usuario, dadosPlano, default);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, compraPlano.Resultado);
+            Assert.Equal("AGUARDANDO_PAGAMENTO", compraPlano.Checkout!.Status);
+            Assert.Equal(compraPlano.Checkout.TransacaoId, (await fluxo.CriarCheckoutAsync(usuario, dadosPlano, default)).Checkout!.TransacaoId);
+            Assert.Single(remoto.Preferencias);
+            Assert.Null(await catalogo.AssinaturaAsync(usuario, default));
+            remoto.Pagamentos[PagamentoPlano] = (compraPlano.Checkout.TransacaoId, 25m);
+            Assert.False(await fluxo.ProcessarNotificacaoAsync(PagamentoPlano, "plano", "invalida", default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(PagamentoPlano, "plano", Assinar(PagamentoPlano, "plano"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(PagamentoPlano, "plano", Assinar(PagamentoPlano, "plano"), default));
+            Assert.Equal("ATIVA", (await catalogo.AssinaturaAsync(usuario, default))?.Status);
+            Assert.Equal("PAGA", (await catalogo.PagamentoAsync(usuario, compraPlano.Checkout.TransacaoId, default))?.StatusTransacao);
+
+            var compra = await fluxo.CriarCheckoutAsync(usuario, new() { Tipo = "CREDITOS", ProdutoId = pacote, Idempotencia = Guid.NewGuid() }, default);
+            var transacao = compra.Checkout!.TransacaoId;
+            remoto.Pagamentos[PagamentoPacote] = (transacao, 10m);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(PagamentoPacote, "creditos-1", Assinar(PagamentoPacote, "creditos-1"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(PagamentoPacote, "creditos-2", Assinar(PagamentoPacote, "creditos-2"), default));
+            Assert.Equal(100, (await catalogo.SaldoCreditosAsync(usuario, default)).CreditosAdicionais);
+            Assert.Equal(ResultadoFinanceiro.Proibido,
+                (await fluxo.EstornarAsync(usuario, transacao, new() { Valor = 10, Idempotencia = Guid.NewGuid() }, default)).Resultado);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.Administradores (AdministradorId, UsuarioId) VALUES ({operador}, {usuario});
+                INSERT admin.PerfisAcesso (PerfilAcessoId, Codigo, Nome) VALUES ({perfil}, {perfil.ToString("N")}, N'Financeiro teste');
+                INSERT admin.AdministradorPerfis (AdministradorId, PerfilAcessoId) VALUES ({operador}, {perfil});
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'FINANCEIRO.ESTORNAR';
+
+                UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 20 WHERE UsuarioId = {usuario};
+                """);
+
+            var dadosEstorno = new EstornoRequest { Valor = 4m, Idempotencia = Guid.NewGuid() };
+            remoto.Pendente = true;
+            var estorno = await fluxo.EstornarAsync(usuario, transacao, dadosEstorno, default);
+            Assert.Equal("PROCESSANDO", estorno.Estorno?.Status);
+            Assert.Equal(20, (await catalogo.SaldoCreditosAsync(usuario, default)).CreditosAdicionais);
+            remoto.Pendente = false;
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(PagamentoPacote, "estorno", Assinar(PagamentoPacote, "estorno"), default));
+            Assert.Equal(estorno.Estorno?.ReembolsoId,
+                (await fluxo.EstornarAsync(usuario, transacao, dadosEstorno, default)).Estorno?.ReembolsoId);
+            Assert.Equal(-20, (await catalogo.SaldoCreditosAsync(usuario, default)).CreditosAdicionais);
+            var ciclo = (await catalogo.SaldoCreditosAsync(usuario, default)).CicloCreditoId!.Value;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT ia.Provedores (ProvedorId, Codigo, Nome) VALUES ({provedorIa}, {provedorIa.ToString("N")}, N'Teste');
+                INSERT ia.Modelos (ModeloId, ProvedorId, CodigoModelo, NomeExibicao)
+                VALUES ({modeloIa}, {provedorIa}, N'teste', N'Teste');
+                UPDATE ia.CiclosCreditos SET CreditosConcedidos = 50, CreditosRestantes = 50 WHERE CicloCreditoId = {ciclo};
+                """);
+            var funcao = await db.Database.SqlQueryRaw<Guid>("SELECT TOP (1) FuncaoId AS [Value] FROM ia.Funcoes").FirstAsync();
+            var erroSaldo = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+                EXEC ia.usp_ReservarCreditos @OperacaoId={Guid.NewGuid()}, @UsuarioId={usuario},
+                    @CicloCreditoId={ciclo}, @FuncaoId={funcao}, @ModeloId={modeloIa}, @VersaoConfiguracao=1, @CreditosReservados=1
+                """));
+            Assert.Equal(50015, erroSaldo.Number);
+
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await fluxo.EstornarAsync(usuario, transacao, new() { Valor = 7m, Idempotencia = Guid.NewGuid() }, default)).Resultado);
+            Assert.Equal("CONCLUIDO",
+                (await fluxo.EstornarAsync(usuario, transacao, new() { Valor = 6m, Idempotencia = Guid.NewGuid() }, default)).Estorno?.Status);
+            Assert.Equal(-80, (await catalogo.SaldoCreditosAsync(usuario, default)).CreditosAdicionais);
+            Assert.Equal("ESTORNADA", (await catalogo.PagamentoAsync(usuario, transacao, default))?.StatusTransacao);
+
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, compraPlano.Checkout.TransacaoId,
+                new() { Valor = 25m, Idempotencia = Guid.NewGuid() }, default)).Estorno?.Status);
+            Assert.Null(await catalogo.AssinaturaAsync(usuario, default));
+            Assert.Equal(3, remoto.Estornos.Count);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE pagamentos.Webhooks WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE pagamentos.Reembolsos WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE pagamentos.HistoricoTransacoes WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE pagamentos.Transacoes WHERE UsuarioId = {usuario};
+                DELETE assinaturas.HistoricoAssinaturas WHERE UsuarioId = {usuario};
+                DELETE assinaturas.CiclosAssinatura WHERE AssinaturaId IN (SELECT AssinaturaId FROM assinaturas.Assinaturas WHERE UsuarioId = {usuario});
+                DELETE assinaturas.Assinaturas WHERE UsuarioId = {usuario};
+                DELETE ia.MovimentacoesCreditos WHERE UsuarioId = {usuario};
+                DELETE ia.Consumo WHERE UsuarioId = {usuario};
+                DELETE ia.CiclosCreditos WHERE UsuarioId = {usuario};
+                DELETE ia.Modelos WHERE ModeloId = {modeloIa};
+                DELETE ia.Provedores WHERE ProvedorId = {provedorIa};
+                DELETE ia.SaldosCreditosAdicionais WHERE UsuarioId = {usuario};
+                DELETE ia.ComprasCreditos WHERE UsuarioId = {usuario};
+                DELETE ia.PacotesCreditos WHERE PacoteCreditoId = {pacote};
+                DELETE armazenamento.CiclosArmazenamento WHERE UsuarioId = {usuario};
+                DELETE admin.AdministradorPerfis WHERE AdministradorId = {operador};
+                DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
+                DELETE admin.Administradores WHERE AdministradorId = {operador};
+                DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                UPDATE pagamentos.Provedores SET Ativo = {provedor.Ativo},
+                    DisponivelParaNovasTransacoes = {provedor.DisponivelParaNovasTransacoes}
+                WHERE ProvedorPagamentoId = {provedor.ProvedorPagamentoId};
+                UPDATE assinaturas.Planos SET ValorMensal = {anterior.ValorMensal}, Ativo = {anterior.Ativo},
+                    DisponivelParaVenda = {anterior.DisponivelParaVenda} WHERE PlanoId = {anterior.PlanoId};
+                """);
+            await db.Credenciais.Where(c => c.UsuarioId == usuario).ExecuteDeleteAsync();
+            await db.Usuarios.Where(u => u.UsuarioId == usuario).ExecuteDeleteAsync();
+        }
+    }
+
+    private static string Assinar(long id, string requisicao)
+    {
+        var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var manifesto = FormattableString.Invariant($"id:{id};request-id:{requisicao};ts:{ts};");
+        var hash = HMACSHA256.HashData(Encoding.UTF8.GetBytes(ChaveWebhook), Encoding.UTF8.GetBytes(manifesto));
+        return FormattableString.Invariant($"ts={ts},v1={Convert.ToHexString(hash)}");
+    }
+
+    private sealed class MercadoPagoSimulado : HttpMessageHandler
+    {
+        public Dictionary<long, (Guid Transacao, decimal Valor)> Pagamentos { get; } = [];
+        public HashSet<Guid> Preferencias { get; } = [];
+        public Dictionary<string, long> Estornos { get; } = [];
+        private Dictionary<long, decimal> ValoresEstornos { get; } = [];
+        public bool Pendente { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal("api.mercadopago.com", request.RequestUri?.Host);
+            var rota = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (rota[0] == "checkout")
+            {
+                using var corpo = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                var id = Guid.Parse(corpo.RootElement.GetProperty("external_reference").GetString()!);
+                Assert.True(Preferencias.Add(id));
+                return Resposta(new { sandbox_init_point = $"https://sandbox.mercadopago.example/{id:N}" });
+            }
+
+            var pagamento = long.Parse(rota[2], CultureInfo.InvariantCulture);
+            if (request.Method == HttpMethod.Get && rota.Length == 3)
+            {
+                var item = Pagamentos[pagamento];
+                return Resposta(new
+                {
+                    id = pagamento, collector_id = 77, live_mode = false, status = "approved",
+                    external_reference = item.Transacao.ToString("D"), transaction_amount = item.Valor, currency_id = "BRL"
+                });
+            }
+
+            if (request.Method == HttpMethod.Get)
+            {
+                var id = long.Parse(rota[4], CultureInfo.InvariantCulture);
+                return Resposta(new { id, payment_id = pagamento, status = "approved", amount = ValoresEstornos[id] });
+            }
+
+            using var estorno = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var chave = Assert.Single(request.Headers.GetValues("X-Idempotency-Key"));
+            var referencia = 100L + Estornos.Count;
+            Assert.True(Estornos.TryAdd(chave, referencia));
+            var valor = estorno.RootElement.GetProperty("amount").GetDecimal();
+            ValoresEstornos.Add(referencia, valor);
+            return Resposta(new { id = referencia, payment_id = pagamento, status = Pendente ? "in_process" : "approved", amount = valor });
+        }
+
+        private static HttpResponseMessage Resposta(object dados) =>
+            new(HttpStatusCode.OK) { Content = JsonContent.Create(dados) };
+    }
+}
