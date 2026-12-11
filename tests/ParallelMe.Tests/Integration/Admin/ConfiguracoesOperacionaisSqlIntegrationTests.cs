@@ -40,6 +40,26 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
     private static readonly byte[] Chave = Enumerable.Range(0, 64).Select(i => (byte)i).ToArray();
 
     [Fact]
+    public async Task SondasDeHomologacaoDistinguemProcessoAtivoDeBancoCompativel()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        using var fabrica = new FabricaApi(conexao, new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options);
+        using var cliente = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        await Conferir(cliente.GetAsync("/health/live"), HttpStatusCode.OK);
+        await Conferir(cliente.GetAsync("/health/ready"), HttpStatusCode.OK);
+
+        var semEsquema = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(conexao) { InitialCatalog = "tempdb" }.ConnectionString;
+        using var fabricaSemEsquema = new FabricaApi(semEsquema,
+            new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(semEsquema).Options);
+        using var clienteSemEsquema = fabricaSemEsquema.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        await Conferir(clienteSemEsquema.GetAsync("/health/live"), HttpStatusCode.OK);
+        using var resposta = await clienteSemEsquema.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resposta.StatusCode);
+        Assert.Equal("Unhealthy", await resposta.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task GruposValidamVersoesRestringemSegurancaEPermitemRestauracaoAtomica()
     {
         var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
