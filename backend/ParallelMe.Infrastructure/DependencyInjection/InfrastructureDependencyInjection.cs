@@ -47,6 +47,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ConfirmacaoEmail>();
         services.AddScoped<IAlteracaoEmail, AlteracaoEmail>();
         services.AddScoped<EntregaConfirmacaoEmail>();
+        services.AddScoped<ITransporteEmailTransacional, TransporteEmailTransacional>();
         services.AddScoped<IConfirmacaoEmail>(sp => sp.GetRequiredService<ConfirmacaoEmail>());
         
         services.AddScoped<IPasswordHasher, PasswordHasher>();
@@ -99,6 +100,9 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IConviteVidaRepository, ConviteVidaRepository>();
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
+        services.AddScoped<IMonitorEmailTransacional, MonitorEmailTransacional>();
+        services.AddScoped<AlertasCotaEmail>();
+        services.AddScoped<IAlertasCotaEmail>(sp => sp.GetRequiredService<AlertasCotaEmail>());
         services.AddScoped<IConsultasComerciais, ConsultasComerciais>();
         services.AddScoped<IExtratoArmazenamento, ExtratoArmazenamento>();
         services.AddScoped<ICatalogoComercialAdministrativo, CatalogoComercialAdministrativo>();

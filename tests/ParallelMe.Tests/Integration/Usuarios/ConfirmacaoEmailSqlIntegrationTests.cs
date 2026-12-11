@@ -254,7 +254,7 @@ public sealed class ConfirmacaoEmailSqlIntegrationTests
             Assert.False(await confirmacao.ConfirmarAsync(email, codigo, default));
             Assert.Equal(StatusContaEnum.Ativa, (await repositorio.ObterPorIdAsync(usuario.UsuarioId))?.StatusConta);
 
-            var entrega = new EntregaConfirmacaoEmail(db, confirmacao, config);
+            var entrega = new EntregaConfirmacaoEmail(db, confirmacao, new TransporteEmailTransacional(config));
             Assert.True(await entrega.ProcessarAsync(default));
             Assert.Equal("CANCELADO", await db.Database.SqlQuery<string>($"""
                 SELECT StatusProcessamento AS [Value] FROM notificacoes.EmailOutbox WHERE EmailOutboxId = {id}

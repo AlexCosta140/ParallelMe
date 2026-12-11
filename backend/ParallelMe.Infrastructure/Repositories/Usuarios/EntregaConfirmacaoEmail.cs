@@ -1,21 +1,21 @@
-using System.Net;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using ParallelMe.Infrastructure.Data;
 using ParallelMe.Infrastructure.Repositories.Seguranca;
+using ParallelMe.Infrastructure.Repositories.Notificacoes;
 using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.Usuarios;
 
 public sealed class EntregaConfirmacaoEmail(
-    ParallelMeDbContext db, ConfirmacaoEmail confirmacao, IConfiguration configuracao)
+    ParallelMeDbContext db, ConfirmacaoEmail confirmacao, ITransporteEmailTransacional transporte)
 {
     private sealed class Mensagem
     {
         public Guid EmailOutboxId { get; init; }
+        public string TipoMensagem { get; init; } = "";
         public byte[] DestinoCifrado { get; init; } = [];
         public byte[] AssuntoCifrado { get; init; } = [];
         public byte[] CorpoCifrado { get; init; } = [];
@@ -28,18 +28,18 @@ public sealed class EntregaConfirmacaoEmail(
     public async Task<bool> ProcessarAsync(CancellationToken ct)
     {
         var chave = confirmacao.LerChave("ConfirmacaoEmail:ChaveOutbox");
-        var host = configuracao["ConfirmacaoEmail:Smtp:Host"]!;
-        var remetente = new MailAddress(configuracao["ConfirmacaoEmail:Smtp:Remetente"]!);
-        var porta = int.TryParse(configuracao["ConfirmacaoEmail:Smtp:Porta"], out var configurada) ? configurada : 587;
         var tentativaId = Guid.NewGuid().ToString("N");
         var agora = DateTime.UtcNow;
         var tipo = ConfirmacaoEmail.TipoMensagem;
         var versao = ConfirmacaoEmail.VersaoChave;
         var disponiveis = db.Database.SqlQuery<Mensagem>($"""
-            SELECT e.EmailOutboxId, e.DestinoCifrado, e.AssuntoCifrado, e.CorpoCifrado,
-                   e.QuantidadeTentativas, COALESCE(c.DataExpiracao, t.DataExpiracao, v.DataExpiracao) AS DataExpiracao,
+            SELECT e.EmailOutboxId, e.TipoMensagem, e.DestinoCifrado, e.AssuntoCifrado, e.CorpoCifrado,
+                   e.QuantidadeTentativas, COALESCE(c.DataExpiracao, t.DataExpiracao, v.DataExpiracao,
+                       a.DataExpiracao, e.DataAgendada) AS DataExpiracao,
                    CONVERT(bit, CASE WHEN c.Cancelada = 1 OR t.DataRevogacao IS NOT NULL
-                       OR (v.ConviteId IS NOT NULL AND (v.StatusConvite <> 1 OR vida.StatusVida <> 1)) THEN 1 ELSE 0 END) AS Cancelada,
+                       OR (v.ConviteId IS NOT NULL AND (v.StatusConvite <> 1 OR vida.StatusVida <> 1))
+                       OR (e.TipoMensagem = {AlertasCotaEmail.TipoMensagem} AND a.NotificacaoId IS NULL)
+                       THEN 1 ELSE 0 END) AS Cancelada,
                    COALESCE(c.DataUtilizacao, t.DataUtilizacao, v.DataResposta) AS DataUtilizacao
             FROM notificacoes.EmailOutbox e
             LEFT JOIN usuarios.ConfirmacoesEmail c ON c.ConfirmacaoEmailId = e.EmailOutboxId AND e.TipoMensagem IN ({tipo}, {ConfirmacaoEmail.TipoAlteracao})
@@ -47,7 +47,10 @@ public sealed class EntregaConfirmacaoEmail(
                 AND e.TipoMensagem = {RecuperacaoSenha.TipoMensagem}
             LEFT JOIN vidas.Convites v ON v.ConviteId = e.EmailOutboxId AND e.TipoMensagem = {ConviteVidaRepository.TipoMensagem}
             LEFT JOIN vidas.Vidas vida ON vida.VidaId = v.VidaId
-            WHERE (c.ConfirmacaoEmailId IS NOT NULL OR t.TokenRecuperacaoSenhaId IS NOT NULL OR v.ConviteId IS NOT NULL)
+            LEFT JOIN notificacoes.DestinosAlertasCotaEmail a ON a.NotificacaoId = e.EmailOutboxId
+                AND a.UsuarioId = e.UsuarioId AND e.TipoMensagem = {AlertasCotaEmail.TipoMensagem}
+            WHERE (c.ConfirmacaoEmailId IS NOT NULL OR t.TokenRecuperacaoSenhaId IS NOT NULL OR v.ConviteId IS NOT NULL
+                    OR e.TipoMensagem = {AlertasCotaEmail.TipoMensagem})
               AND e.VersaoChaveCifragem = {versao}
               AND ((e.StatusProcessamento = 'PENDENTE' AND COALESCE(e.DataProximaTentativa, e.DataAgendada) <= {agora})
                 OR (e.StatusProcessamento = 'PROCESSANDO' AND e.DataLimiteProcessamento <= {agora}))
@@ -94,23 +97,18 @@ public sealed class EntregaConfirmacaoEmail(
             return true;
 
         var enviado = false;
+        var destinoInvalidado = false;
         try
         {
-            using var smtp = new SmtpClient(host, porta) { EnableSsl = true };
-            var usuario = configuracao["ConfirmacaoEmail:Smtp:Usuario"];
-            if (!string.IsNullOrEmpty(usuario))
-                smtp.Credentials = new NetworkCredential(usuario, configuracao["ConfirmacaoEmail:Smtp:Senha"]);
-
-            using var email = new MailMessage(remetente, new MailAddress(Decifrar(chave, id, "destino", mensagem.DestinoCifrado)))
+            var destino = Decifrar(chave, id, "destino", mensagem.DestinoCifrado);
+            destinoInvalidado = mensagem.TipoMensagem == AlertasCotaEmail.TipoMensagem &&
+                !await AlertasCotaEmail.DestinoAtualAsync(db, id, destino, ct);
+            if (!destinoInvalidado)
             {
-                Subject = Decifrar(chave, id, "assunto", mensagem.AssuntoCifrado),
-                Body = Decifrar(chave, id, "corpo", mensagem.CorpoCifrado)
-            };
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
-            await smtp.SendMailAsync(email, timeout.Token);
-            enviado = true;
+                await transporte.EnviarAsync(destino, Decifrar(chave, id, "assunto", mensagem.AssuntoCifrado),
+                    Decifrar(chave, id, "corpo", mensagem.CorpoCifrado), ct);
+                enviado = true;
+            }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested &&
             ex is SmtpException or FormatException or CryptographicException or OperationCanceledException)
@@ -120,8 +118,8 @@ public sealed class EntregaConfirmacaoEmail(
 
         var fim = DateTime.UtcNow;
         var proxima = fim.AddSeconds(20 * numero);
-        var repetir = !enviado && numero < 3 && proxima < mensagem.DataExpiracao;
-        status = enviado ? "ENVIADO" : repetir ? "PENDENTE" : "FALHOU";
+        var repetir = !enviado && !destinoInvalidado && numero < 3 && proxima < mensagem.DataExpiracao;
+        status = destinoInvalidado ? "CANCELADO" : enviado ? "ENVIADO" : repetir ? "PENDENTE" : "FALHOU";
         var resultado = enviado ? "SUCESSO" : "FALHA";
         await using var conclusao = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"""

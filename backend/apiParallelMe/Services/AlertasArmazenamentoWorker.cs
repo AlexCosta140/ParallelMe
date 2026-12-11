@@ -1,8 +1,9 @@
 using ParallelMe.Infrastructure.Repositories.Comercial;
+using ParallelMe.Infrastructure.Repositories.Notificacoes;
 
 namespace apiParallelMe.Services;
 
-public sealed class AlertasArmazenamentoWorker(IServiceScopeFactory scopes,
+public sealed class AlertasArmazenamentoWorker(IServiceScopeFactory scopes, IConfiguration configuracao,
     ILogger<AlertasArmazenamentoWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -15,6 +16,8 @@ public sealed class AlertasArmazenamentoWorker(IServiceScopeFactory scopes,
                 await using var scope = scopes.CreateAsyncScope();
                 var alertas = scope.ServiceProvider.GetRequiredService<AlertasArmazenamento>();
                 await alertas.ProcessarAsync(stoppingToken);
+                if (!string.IsNullOrWhiteSpace(configuracao["ConfirmacaoEmail:Smtp:Host"]))
+                    await scope.ServiceProvider.GetRequiredService<AlertasCotaEmail>().EnfileirarAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
