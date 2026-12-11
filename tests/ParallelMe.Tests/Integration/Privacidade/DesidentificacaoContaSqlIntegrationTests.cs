@@ -1,3 +1,6 @@
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
+using ParallelMe.Infrastructure.Repositories.Privacidade;
+using ParallelMe.Infrastructure.Repositories.Usuarios;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
@@ -89,6 +92,17 @@ public sealed class DesidentificacaoContaSqlIntegrationTests
                     0x0A, 0x0A, 0x0A, 'teste', 'ENVIADO');
                 """);
 
+            var objetos = new ObjetosTeste();
+            var migracao = new MigracaoObjetosPrivados(db, objetos);
+            await migracao.ProcessarAsync(default);
+            var chaveFoto = await db.Database.SqlQuery<Guid>($"""
+                SELECT ChaveNuvem AS [Value] FROM usuarios.FotosPerfil WHERE UsuarioId = {alvo} AND Conteudo IS NULL
+                """).SingleAsync();
+            Assert.Equal(new byte[] { 10 }, objetos.Dados[chaveFoto]);
+            var fotos = new FotosPerfil(db, objetos);
+            Assert.Equal(new byte[] { 10 }, (await fotos.ObterAsync(alvo, alvo, default))!.Conteudo);
+            Assert.Null(await fotos.ObterAsync(terceiro, alvo, default));
+
             await Conferir(equipe.GetAsync($"{rota}/contas"), HttpStatusCode.Unauthorized);
             Autenticar(equipe, sessaoPrepara);
             Autenticar(revisao, sessaoRevisa);
@@ -124,6 +138,21 @@ public sealed class DesidentificacaoContaSqlIntegrationTests
                 HttpStatusCode.OK);
             Assert.Equal("APLICADO", concluido.Status);
             Assert.Equal(revisa, concluido.AprovadoPor);
+            await migracao.ProcessarAsync(default);
+            Assert.DoesNotContain(chaveFoto, objetos.Dados.Keys);
+
+            var retencao = detalhe + "/retencao";
+            var backups = retencao + "/BACKUPS";
+            await Conferir(visitante.GetAsync(retencao), HttpStatusCode.Forbidden);
+            Assert.All((await equipe.GetFromJsonAsync<RevisoesRetencaoConta.Situacao[]>(retencao))!,
+                item => Assert.Equal("PENDENTE", item.Estado));
+            var guardar = new RevisoesRetencaoConta.Alteracao(0, "RETIDO", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)), "TESTE-123");
+            await Conferir(equipe.PutAsJsonAsync(backups, guardar), HttpStatusCode.Forbidden);
+            var revisaoBackup = await Salvar<RevisoesRetencaoConta.Revisao>(revisao.PutAsJsonAsync(backups, guardar), HttpStatusCode.OK);
+            Assert.Equal(guardar.RevisarEm, revisaoBackup.RevisarEm);
+            await Conferir(revisao.PutAsJsonAsync(backups, guardar), HttpStatusCode.Conflict);
+            Assert.Single((await equipe.GetFromJsonAsync<RevisoesRetencaoConta.Revisao[]>(retencao + "/historico"))!);
+
             await Conferir(revisao.PostAsJsonAsync($"{detalhe}/aplicacao", aplicar), HttpStatusCode.Conflict);
             Assert.Equal(new[] { "PENDENTE", "APROVADO", "APLICADO" },
                 (await equipe.GetFromJsonAsync<EventoDesidentificacao[]>($"{detalhe}/historico"))!.Select(e => e.Acao));
@@ -148,6 +177,8 @@ public sealed class DesidentificacaoContaSqlIntegrationTests
         finally
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE r FROM privacidade.RevisoesRetencaoConta r JOIN privacidade.DesidentificacoesConta p
+                    ON p.PedidoId = r.PedidoId WHERE p.UsuarioId = {alvo};
                 DELETE e FROM privacidade.EventosDesidentificacaoConta e JOIN privacidade.DesidentificacoesConta p
                     ON p.PedidoId = e.PedidoId WHERE p.UsuarioId = {alvo};
                 DELETE privacidade.DesidentificacoesConta WHERE UsuarioId = {alvo};
@@ -162,6 +193,22 @@ public sealed class DesidentificacaoContaSqlIntegrationTests
                 DELETE usuarios.Credenciais WHERE UsuarioId IN ({alvo}, {prepara}, {revisa}, {terceiro});
                 DELETE usuarios.Usuarios WHERE UsuarioId IN ({alvo}, {prepara}, {revisa}, {terceiro});
                 """);
+        }
+    }
+
+    private sealed class ObjetosTeste : IObjetosPrivados
+    {
+        public Dictionary<Guid, byte[]> Dados { get; } = [];
+        public Task GravarAsync(Guid chave, byte[] bytes, CancellationToken ct)
+        {
+            Dados[chave] = bytes;
+            return Task.CompletedTask;
+        }
+        public Task<byte[]> LerAsync(Guid chave, CancellationToken ct) => Task.FromResult(Dados[chave]);
+        public Task ExcluirAsync(Guid chave, CancellationToken ct)
+        {
+            Dados.Remove(chave);
+            return Task.CompletedTask;
         }
     }
 

@@ -46,7 +46,7 @@ public sealed class ExtratoArmazenamento(ParallelMeDbContext db) : IExtratoArmaz
             FROM armazenamento.Arquivos a
             LEFT JOIN armazenamento.ConteudosArquivos c ON a.ArquivoId = c.ArquivoId
                 AND a.ContentType = 'application/octet-stream'
-            CROSS APPLY armazenamento.ClassificarMidia(SUBSTRING(c.Conteudo, 1, 16)) midia
+            CROSS APPLY armazenamento.ClassificarMidia(COALESCE(SUBSTRING(c.Conteudo, 1, 16), c.PrefixoMidia)) midia
             CROSS APPLY (VALUES (CASE WHEN c.ArquivoId IS NOT NULL THEN midia.TipoMime ELSE a.ContentType END)) mime(Tipo)
             CROSS APPLY (VALUES (CASE
                 WHEN mime.Tipo LIKE 'image/%' THEN 'imagem'

@@ -1,4 +1,7 @@
 using ParallelMe.Infrastructure.Repositories.IA;
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
+using Azure.Core;
+using Azure.Identity;
 using ParallelMe.Application.Abstractions.Comercial;
 using ParallelMe.Infrastructure.Repositories.Comercial;
 using ParallelMe.Application.Abstractions.IA;
@@ -83,6 +86,9 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ICategoriasPadraoVida, CategoriasPadraoVida>();
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
+        services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+        services.AddScoped<IObjetosPrivados, AzureBlobPrivado>();
+        services.AddScoped<MigracaoObjetosPrivados>();
         services.AddScoped<IMidiaHistoria, HistoriaRepository>();
         services.AddScoped<ICategoriasConteudo, CategoriasConteudo>();
         services.AddScoped<ExpurgoAnexosHistoria>();
@@ -102,6 +108,9 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IParticipanteVidaRepository, ParticipanteVidaRepository>();
         services.AddScoped<IConviteVidaRepository, ConviteVidaRepository>();
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
+        services.AddScoped<DispositivosPush>();
+        services.AddScoped<ComplexidadeSenha>();
+        services.AddScoped<RevisoesRetencaoConta>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         services.AddScoped<IMonitorEmailTransacional, MonitorEmailTransacional>();
         services.AddScoped<AlertasCotaEmail>();

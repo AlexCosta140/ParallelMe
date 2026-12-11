@@ -49,6 +49,15 @@ if (builder.Configuration.GetValue<bool>("Assinaturas:ProcessarEncerramentos"))
 if (!string.IsNullOrWhiteSpace(builder.Configuration["ConfirmacaoEmail:Smtp:Host"]))
     builder.Services.AddHostedService<ConfirmacaoEmailWorker>();
 
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Armazenamento:Nuvem:ContainerUrl"]))
+    builder.Services.AddHostedService<ObjetosPrivadosWorker>();
+builder.Services.AddHttpClient("PushFcm");
+builder.Services.AddSingleton<ParallelMe.Infrastructure.Repositories.Notificacoes.ITransportePush>(sp =>
+    new ParallelMe.Infrastructure.Repositories.Notificacoes.TransportePushFcm(
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient("PushFcm"), builder.Configuration));
+if (builder.Configuration.GetValue<bool>("Push:Habilitado"))
+    builder.Services.AddHostedService<EntregaPushWorker>();
+
 builder.Services.AddOpenApi();
 
 builder.Services.AddScoped<ITokenService, TokenService>();

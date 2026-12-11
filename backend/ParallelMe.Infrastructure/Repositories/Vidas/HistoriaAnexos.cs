@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.DTOs.Vidas;
 using ParallelMe.Application.Abstractions.Vidas;
 using ParallelMe.Domain.Entities.Vidas;
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
@@ -32,9 +33,10 @@ public sealed partial class HistoriaRepository
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
 
-    public Task<ConteudoAnexoHistoria?> BaixarAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo, CancellationToken ct)
-        => db.Database.SqlQuery<ConteudoAnexoHistoria>($"""
-            SELECT a.NomeOriginal, c.Conteudo
+    public async Task<ConteudoAnexoHistoria?> BaixarAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo, CancellationToken ct)
+    {
+        var item = await db.Database.SqlQuery<ConteudoHistoriaHibrido>($"""
+            SELECT a.NomeOriginal, c.Conteudo, c.ChaveNuvem, c.HashNuvem
             FROM armazenamento.Arquivos a JOIN armazenamento.ConteudosArquivos c ON c.ArquivoId = a.ArquivoId
             WHERE a.ArquivoId = {arquivo} AND a.StatusArquivo = 'ATIVO'
                 AND a.StatusVerificacao IN ('APROVADO','INDEFINIDO')
@@ -42,6 +44,12 @@ public sealed partial class HistoriaRepository
                     WHERE v.ArquivoId = a.ArquivoId AND v.VidaId = {vida} AND v.RegistroId = {historia}
                         AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL)
             """).Where(a => Visiveis(usuario, vida).Any(h => h.HistoriaId == historia)).SingleOrDefaultAsync(ct);
+
+        return item is null ? null : new(item.NomeOriginal,
+            await ConteudoHibrido.LerAsync(item.Conteudo, item.ChaveNuvem, item.HashNuvem, objetos, ct));
+    }
+
+    private sealed record ConteudoHistoriaHibrido(string NomeOriginal, byte[]? Conteudo, Guid? ChaveNuvem, byte[]? HashNuvem);
 
     public async Task<ResultadoAnexoHistoria> EnviarAnexoAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
         string nome, byte[] conteudo, CancellationToken ct)

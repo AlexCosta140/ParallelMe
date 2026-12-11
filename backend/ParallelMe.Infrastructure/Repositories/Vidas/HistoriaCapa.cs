@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.DTOs.Vidas;
 using ParallelMe.Domain.Entities.Vidas;
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
@@ -10,8 +11,8 @@ public sealed partial class HistoriaRepository
 
     public async Task<CapaHistoria?> ObterCapaAsync(Guid usuario, Guid vida, Guid historia, CancellationToken ct)
     {
-        var bytes = await db.Database.SqlQuery<byte[]>($"""
-            SELECT c.Conteudo AS [Value]
+        var item = await db.Database.SqlQuery<ConteudoHistoriaHibrido>($"""
+            SELECT a.NomeOriginal, c.Conteudo, c.ChaveNuvem, c.HashNuvem
             FROM armazenamento.VinculosArquivos v
             JOIN armazenamento.Arquivos a ON a.ArquivoId = v.ArquivoId
             JOIN armazenamento.ConteudosArquivos c ON c.ArquivoId = a.ArquivoId
@@ -20,7 +21,10 @@ public sealed partial class HistoriaRepository
                 AND a.StatusArquivo = 'ATIVO' AND a.StatusVerificacao IN ('APROVADO','INDEFINIDO')
             """).Where(c => Visiveis(usuario, vida).Any(h => h.HistoriaId == historia)).SingleOrDefaultAsync(ct);
 
-        return bytes is not null && TipoImagem(bytes) is string tipo ? new(bytes, tipo) : null;
+        if (item is null)
+            return null;
+        var bytes = await ConteudoHibrido.LerAsync(item.Conteudo, item.ChaveNuvem, item.HashNuvem, objetos, ct);
+        return TipoImagem(bytes) is string tipo ? new(bytes, tipo) : null;
     }
 
     public async Task<ResultadoAnexoHistoria> DefinirCapaAsync(Guid usuario, Guid vida, Guid historia, Guid? arquivo,
@@ -36,7 +40,7 @@ public sealed partial class HistoriaRepository
         if (arquivo.HasValue)
         {
             var candidato = await db.Database.SqlQuery<VinculoCapa>($"""
-                SELECT v.VinculoArquivoId, SUBSTRING(c.Conteudo, 1, 16) AS Assinatura
+                SELECT v.VinculoArquivoId, COALESCE(SUBSTRING(c.Conteudo, 1, 16), c.PrefixoMidia) AS Assinatura
                 FROM armazenamento.VinculosArquivos v
                 JOIN armazenamento.Arquivos a ON a.ArquivoId = v.ArquivoId
                 JOIN armazenamento.ConteudosArquivos c ON c.ArquivoId = a.ArquivoId

@@ -5,10 +5,11 @@ using ParallelMe.Application.Abstractions.Vidas;
 using ParallelMe.Application.DTOs.Vidas;
 using ParallelMe.Domain.Entities.Vidas;
 using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
-public sealed partial class HistoriaRepository(ParallelMeDbContext db) : IHistoriaRepository, IMidiaHistoria
+public sealed partial class HistoriaRepository(ParallelMeDbContext db, IObjetosPrivados? objetos = null) : IHistoriaRepository, IMidiaHistoria
 {
     private const byte Compartilhada = 1;
     private const byte Privada = 2;

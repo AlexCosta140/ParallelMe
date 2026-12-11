@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.Admin;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
@@ -158,8 +159,8 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
         string[] grupos = [ComprimentoSenha, ParallelMe.Application.Services.Admin.GruposParametrosOperacionais.HistoricoSenha,
             VerificacaoSenha, BloqueioLogin, DuracaoSessao];
         var chaves = grupos.SelectMany(Obter).Select(r => r.Chave).ToArray();
-        var originais = await db.ParametrosSistema.AsNoTracking().Where(p => chaves.Contains(p.Chave)).ToListAsync();
-        Assert.Equal(7, originais.Count);
+        var originais = await db.ParametrosSistema.AsNoTracking().Where(p => chaves.Contains(p.Chave) || p.Chave == "SEGURANCA.SENHAS.MODO_VERIFICACAO").ToListAsync();
+        Assert.Equal(8, originais.Count);
         const string api = "/api/admin/sistema/configuracoes-operacionais";
         const string motivo = "Validação de política de autenticação";
 
@@ -236,6 +237,21 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
             Assert.InRange(bloqueadoAte.Value, agora.AddMinutes(20).AddSeconds(-1), DateTime.UtcNow.AddMinutes(20));
             await Conferir(semSessao.PostAsJsonAsync(login, new AutenticarUsuarioRequest(usuario.Email, "AcessoAdministrativoTeste123!")),
                 HttpStatusCode.Unauthorized);
+            var complexidade = api + "/complexidade-senha";
+            var regrasSenha = (await cliente.GetFromJsonAsync<ComplexidadeSenha.Parametro[]>(complexidade))!;
+            Assert.Equal(7, regrasSenha.Length);
+            var modoAtual = regrasSenha.Single(p => p.Chave.EndsWith("MODO_VERIFICACAO")).Valor;
+            var modoNovo = modoAtual == "RIGOROSO" ? "TOLERANTE" : "RIGOROSO";
+            var dadosSenha = new
+            {
+                modo = modoNovo,
+                versoes = regrasSenha.ToDictionary(p => p.Chave, p => p.VersaoRegistro),
+                motivo
+            };
+            await Conferir(cliente.PutAsJsonAsync(complexidade, dadosSenha), HttpStatusCode.OK);
+            await Conferir(cliente.PutAsJsonAsync(complexidade, dadosSenha), HttpStatusCode.Conflict);
+            Assert.Contains((await cliente.GetFromJsonAsync<ComplexidadeSenha.Revisao[]>(complexidade + "/historico"))!,
+                r => r.OperadorId == uid && r.DadosNovos!.Contains(modoNovo));
         }
         finally
         {

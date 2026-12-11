@@ -17,7 +17,7 @@ public sealed partial class HistoriaRepository
                     AND v.TipoRegistro = 'HISTORIA' AND v.Finalidade IN ('ANEXO','CAPA') AND v.DataDesvinculo IS NULL
                 ORDER BY CASE WHEN v.Finalidade = 'CAPA' THEN 0 ELSE 1 END, v.VinculoArquivoId
             ) v
-            CROSS APPLY armazenamento.ClassificarMidia(SUBSTRING(c.Conteudo, 1, 16)) m
+            CROSS APPLY armazenamento.ClassificarMidia(COALESCE(SUBSTRING(c.Conteudo, 1, 16), c.PrefixoMidia)) m
             WHERE a.StatusArquivo = 'ATIVO'
                 AND a.StatusVerificacao IN ('APROVADO','INDEFINIDO')
             """).Where(_ => Visiveis(usuario, vida).Any(h => h.HistoriaId == historia));
@@ -44,18 +44,14 @@ public sealed partial class HistoriaRepository
     public Task<MidiaHistoria?> ObterMidiaAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo, CancellationToken ct)
         => MidiasVisiveis(usuario, vida, historia).SingleOrDefaultAsync(m => m.ArquivoId == arquivo, ct);
 
-    public Task<VisualizacaoMidiaHistoria?> VisualizarMidiaAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
+    public async Task<VisualizacaoMidiaHistoria?> VisualizarMidiaAsync(Guid usuario, Guid vida, Guid historia, Guid arquivo,
         CancellationToken ct)
     {
-        var permitidos = FormatosMidiaHistoria.Reconhecidos.Where(f => f.Visualizavel).Select(f => f.TipoMime).ToArray();
-        var visivel = MidiasVisiveis(usuario, vida, historia).Where(m => m.ArquivoId == arquivo);
-        return (from m in visivel
-                join c in db.Database.SqlQueryRaw<VisualizacaoBinaria>("""
-                    SELECT ArquivoId, Conteudo FROM armazenamento.ConteudosArquivos
-                    """) on m.ArquivoId equals c.ArquivoId
-                select new VisualizacaoMidiaHistoria(m.TipoMime, permitidos.Contains(m.TipoMime) ? c.Conteudo : null))
-            .SingleOrDefaultAsync(ct);
-    }
+        var midia = await ObterMidiaAsync(usuario, vida, historia, arquivo, ct);
+        if (midia is null || !midia.Visualizavel)
+            return midia is null ? null : new(midia.TipoMime, null);
 
-    private sealed record VisualizacaoBinaria(Guid ArquivoId, byte[] Conteudo);
+        var anexo = await BaixarAnexoAsync(usuario, vida, historia, arquivo, ct);
+        return anexo is null ? null : new(midia.TipoMime, anexo.Conteudo);
+    }
 }
