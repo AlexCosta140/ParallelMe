@@ -61,6 +61,7 @@ public sealed class FluxoPagamentosSqlIntegrationTests
         conta.ConfirmarEmail();
         var usuario = conta.UsuarioId;
         var pacote = Guid.NewGuid();
+        var codigoPacoteEspaco = Guid.NewGuid().ToString("N");
         var operador = Guid.NewGuid();
         var perfil = Guid.NewGuid();
         var provedorIa = Guid.NewGuid();
@@ -181,6 +182,13 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 WHERE AssinaturaId = {assinaturaId};
                 UPDATE assinaturas.CiclosAssinatura SET DataInicio = {fim.AddMonths(-1)}, DataFim = {fim}
                 WHERE AssinaturaId = {assinaturaId};
+                UPDATE c SET InicioCiclo = {fim.AddMonths(-1)}, FimCiclo = {fim}
+                FROM armazenamento.CiclosArmazenamento c JOIN assinaturas.CiclosAssinatura f
+                    ON f.IdentificadorCiclo = TRY_CONVERT(uniqueidentifier, c.IdentificadorCiclo)
+                WHERE f.AssinaturaId = {assinaturaId};
+                UPDATE c SET DataInicio = {fim.AddMonths(-1)}, DataFim = {fim}
+                FROM ia.CiclosCreditos c JOIN assinaturas.CiclosAssinatura f ON f.IdentificadorCiclo = c.IdentificadorCiclo
+                WHERE f.AssinaturaId = {assinaturaId};
                 """);
             var worker = new CancelamentoAssinatura(db, relogio);
             var pendente = Assert.Single(await worker.ListarVencidasAsync(default), a => a.AssinaturaId == assinaturaId);
@@ -268,6 +276,14 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 UPDATE assinaturas.Assinaturas SET DataInicioVigencia = {fimPago.AddMonths(-1)}, DataFimPeriodoAtual = {fimPago}
                 WHERE AssinaturaId = {assinaturaId};
                 UPDATE assinaturas.AlteracoesAgendadas SET AplicarEm = {fimPago} WHERE AlteracaoAgendadaId = {novaMudanca};
+                DECLARE @ciclo uniqueidentifier = (SELECT TOP (1) IdentificadorCiclo FROM assinaturas.CiclosAssinatura
+                    WHERE AssinaturaId = {assinaturaId} ORDER BY NumeroCiclo DESC);
+                UPDATE assinaturas.CiclosAssinatura SET DataInicio = {fimPago.AddMonths(-1)}, DataFim = {fimPago}
+                WHERE IdentificadorCiclo = @ciclo;
+                UPDATE ia.CiclosCreditos SET DataInicio = {fimPago.AddMonths(-1)}, DataFim = {fimPago}
+                WHERE IdentificadorCiclo = @ciclo;
+                UPDATE armazenamento.CiclosArmazenamento SET InicioCiclo = {fimPago.AddMonths(-1)}, FimCiclo = {fimPago}
+                WHERE TRY_CONVERT(uniqueidentifier, IdentificadorCiclo) = @ciclo;
                 """);
             var idempotenciaMudanca = Guid.NewGuid();
             var checkoutMudanca = await fluxo.PagarDowngradeAsync(usuario, assinaturaId, novaMudanca, idempotenciaMudanca, default);
@@ -286,6 +302,61 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.Equal(2, await db.Vidas.AsNoTracking().CountAsync(v => vidas.Contains(v.VidaId) && v.StatusVida == StatusVidaEnum.Ativa));
             Assert.Equal(StatusVidaEnum.Inativa, await db.Vidas.AsNoTracking().Where(v => v.VidaId == vidas[2])
                 .Select(v => v.StatusVida).SingleAsync());
+
+
+            var espaco = new ComprasEspacoWeb(db);
+            Assert.False(await espaco.PodeConsultarAsync(usuario, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT armazenamento.PacotesEspaco (Codigo, Nome, EspacoBytes, ValorMensal)
+                VALUES ({codigoPacoteEspaco}, N'Espaço mensal de teste', 2048, 9.90);
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'COMERCIAL.CONSULTAR_COMPRAS_ESPACO';
+                """);
+            Assert.True(await espaco.PodeConsultarAsync(usuario, default));
+            var pacoteEspaco = await db.Database.SqlQuery<int>($"""
+                SELECT PacoteEspacoId AS [Value] FROM armazenamento.PacotesEspaco WHERE Codigo = {codigoPacoteEspaco}
+                """).SingleAsync();
+            Assert.Null(await espaco.CotarAsync(Guid.NewGuid(), pacoteEspaco, default));
+            var cotacao = (await espaco.CotarAsync(usuario, pacoteEspaco, default))!;
+            Assert.InRange(cotacao.Valor, 0.01m, 9.90m);
+            Assert.Equal(2048, cotacao.EspacoBytes);
+            var valorEspaco = cotacao.Valor;
+            var idCompra = Guid.NewGuid();
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await fluxo.ComprarEspacoAsync(usuario, pacoteEspaco, valorEspaco + 1, idCompra, default)).Resultado);
+            var checkoutEspaco = await fluxo.ComprarEspacoAsync(usuario, pacoteEspaco, valorEspaco, idCompra, default);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, checkoutEspaco.Resultado);
+            var transacaoEspaco = checkoutEspaco.Checkout!.TransacaoId;
+            Assert.Equal(transacaoEspaco,
+                (await fluxo.ComprarEspacoAsync(usuario, pacoteEspaco, valorEspaco, idCompra, default)).Checkout!.TransacaoId);
+            Assert.Equal("PENDENTE", (await espaco.ObterAsync(usuario, transacaoEspaco, default))!.Estado);
+            Assert.Null(await espaco.ObterAsync(Guid.NewGuid(), transacaoEspaco, default));
+            var cotaAnterior = (await catalogo.ArmazenamentoAsync(usuario, default))!.CotaAdicionalBytes;
+            remoto.Pagamentos[12006] = (transacaoEspaco, valorEspaco);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12006, "espaco", Assinar(12006, "espaco"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12006, "espaco", Assinar(12006, "espaco"), default));
+            Assert.Equal(cotaAnterior + 2048, (await catalogo.ArmazenamentoAsync(usuario, default))!.CotaAdicionalBytes);
+            Assert.Contains(await espaco.ListarAsync(usuario, "ATIVA", 1, default), c => c.TransacaoId == transacaoEspaco);
+            Assert.True((await espaco.ResumoAsync(default)).Vigentes > 0);
+            Assert.Contains((await espaco.EventosAsync(usuario, transacaoEspaco, 1, default))!, e => e.Evento == "CONFIRMACAO");
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, transacaoEspaco,
+                new() { Valor = valorEspaco, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.Equal(cotaAnterior, (await catalogo.ArmazenamentoAsync(usuario, default))!.CotaAdicionalBytes);
+            Assert.Equal("ESTORNADA", (await espaco.ObterAsync(usuario, transacaoEspaco, default))!.Estado);
+
+            var tardia = (await fluxo.ComprarEspacoAsync(usuario, pacoteEspaco, valorEspaco, Guid.NewGuid(), default)).Checkout!.TransacaoId;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE f SET StatusCiclo = 'ENCERRADO' FROM armazenamento.CiclosArmazenamento f
+                JOIN armazenamento.ComprasEspacoWeb c ON c.CicloArmazenamentoId = f.CicloArmazenamentoId
+                WHERE c.TransacaoId = {tardia};
+                """);
+            remoto.Pagamentos[12007] = (tardia, valorEspaco);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12007, "espaco-tardio", Assinar(12007, "espaco-tardio"), default));
+            Assert.Equal("SEM_COTA", (await espaco.ObterAsync(null, tardia, default))!.Estado);
+            Assert.Contains(await espaco.ListarAsync(null, "SEM_COTA", 1, default), c => c.TransacaoId == tardia);
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, tardia,
+                new() { Valor = valorEspaco, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.Equal("ESTORNADA", (await espaco.ObterAsync(usuario, tardia, default))!.Estado);
         }
         finally
         {
@@ -297,6 +368,9 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 DELETE pagamentos.Webhooks WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE pagamentos.Reembolsos WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE pagamentos.HistoricoTransacoes WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE armazenamento.ComprasEspacoWeb WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE armazenamento.MovimentacoesEspaco WHERE UsuarioId = {usuario};
+                DELETE armazenamento.PacotesEspaco WHERE Codigo = {codigoPacoteEspaco};
                 DELETE pagamentos.Transacoes WHERE UsuarioId = {usuario};
                 DELETE assinaturas.HistoricoAssinaturas WHERE UsuarioId = {usuario};
                 DELETE assinaturas.CiclosAssinatura WHERE AssinaturaId IN (SELECT AssinaturaId FROM assinaturas.Assinaturas WHERE UsuarioId = {usuario});
