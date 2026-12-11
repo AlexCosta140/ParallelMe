@@ -95,7 +95,7 @@ public sealed class DispositivosPush(ParallelMeDbContext db,
         {
             var entregas = await db.Database.SqlQueryRaw<Entrega>("""
                 ;WITH proxima AS (
-                    SELECT TOP (1) * FROM notificacoes.FilaPush WITH (UPDLOCK,READPAST,READCOMMITTEDLOCK)
+                    SELECT TOP (1) * FROM notificacoes.FilaPush WITH (UPDLOCK,ROWLOCK)
                     WHERE Estado IN ('PENDENTE','PROCESSANDO') AND TentarEm <= SYSUTCDATETIME()
                         AND ExpiraEm > SYSUTCDATETIME()
                     ORDER BY TentarEm, NotificacaoId, DispositivoPushId
