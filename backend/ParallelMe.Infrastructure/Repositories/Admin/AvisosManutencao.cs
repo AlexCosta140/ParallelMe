@@ -108,7 +108,7 @@ public sealed class AvisosManutencao(ParallelMeDbContext db)
                 await NotificarAsync(anterior, ct);
             else
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE notificacoes.Notificacoes SET Arquivada = 1, DataExpiracao = SYSUTCDATETIME()
+                    UPDATE notificacoes.Notificacoes SET Arquivada = 1, DataExpiracao = DATEADD(second, -1, SYSUTCDATETIME())
                     WHERE EntidadeTipo = {Entidade} AND EntidadeId = {avisoId}
                         AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME())
                     """, ct);
