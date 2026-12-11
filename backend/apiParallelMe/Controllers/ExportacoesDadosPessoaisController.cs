@@ -14,7 +14,7 @@ namespace apiParallelMe.Controllers;
 public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais exportacoes) : ControllerBase
 {
     [HttpPost]
-    [EnableRateLimiting("AutorizarExportacaoDados")]
+    [EnableRateLimiting("ReautenticacaoSensivel")]
     public async Task<IActionResult> Autorizar(CriarExportacaoDados dados, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))

@@ -329,7 +329,7 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
-    options.AddPolicy("AutorizarExportacaoDados", context =>
+    options.AddPolicy("ReautenticacaoSensivel", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
             _ => new FixedWindowRateLimiterOptions
