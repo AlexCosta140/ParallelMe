@@ -15,7 +15,14 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         decimal Valor, string Moeda, string? Descricao, string? UrlCheckout, DateTime? DataExpiracao,
         string? ReferenciaExterna);
     private sealed record CicloAnterior(Guid AssinaturaId, Guid PlanoId, string? StatusAssinatura,
-        DateTime? DataFimPeriodoAtual, byte? DiaCobrancaOriginal, bool CancelamentoAgendado, int Numero);
+        DateTime? DataFimPeriodoAtual, byte? DiaCobrancaOriginal, bool CancelamentoAgendado, int Numero,
+        string? ProvedorPagamento, bool RenovacaoAutomatica, DateTime? DataFimToleranciaPagamento)
+    {
+        public bool PodeRegularizar => StatusAssinatura == "ATIVA" ||
+            (ProvedorPagamento == "MERCADO_PAGO" && !RenovacaoAutomatica && !CancelamentoAgendado &&
+                DataFimToleranciaPagamento.HasValue && StatusAssinatura is ("EM_ATRASO" or "SUSPENSA"));
+        public bool RenovacaoWeb => !RenovacaoAutomatica && ProvedorPagamento is ("MERCADO_PAGO" or "PROMOCIONAL");
+    }
 
     private IQueryable<Pedido> Pedidos() => db.Database.SqlQueryRaw<Pedido>("""
         SELECT TransacaoId, UsuarioId, ProvedorPagamentoId, TipoOrigem, ReferenciaInternaId,
@@ -29,10 +36,23 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             AND Ambiente = {ambiente} AND Ativo = 1 AND ({vendas} = 0 OR DisponivelParaNovasTransacoes = 1)
         """);
 
-    public async Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> CriarCheckoutAsync(
-        Guid usuario, CheckoutRequest dados, CancellationToken ct)
+    public Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> CriarCheckoutAsync(
+        Guid usuario, CheckoutRequest dados, CancellationToken ct) => CriarCheckoutAsync(usuario, dados, null, ct);
+
+    public async Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> RenovarAsync(Guid usuario,
+        Guid assinatura, Guid idempotencia, CancellationToken ct)
     {
-        var (resultado, pedido) = await PrepararCheckoutAsync(usuario, dados, ct);
+        var plano = await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinatura && a.UsuarioId == usuario)
+            .Select(a => (Guid?)a.PlanoId).SingleOrDefaultAsync(ct);
+        return plano.HasValue
+            ? await CriarCheckoutAsync(usuario, new() { Tipo = "ASSINATURA", ProdutoId = plano.Value, Idempotencia = idempotencia }, assinatura, ct)
+            : (ResultadoFinanceiro.NaoEncontrado, null);
+    }
+
+    private async Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> CriarCheckoutAsync(
+        Guid usuario, CheckoutRequest dados, Guid? renovacao, CancellationToken ct)
+    {
+        var (resultado, pedido) = await PrepararCheckoutAsync(usuario, dados, renovacao, ct);
         if (pedido is null)
             return (resultado, null);
 
@@ -58,7 +78,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
     }
 
     private async Task<(ResultadoFinanceiro Resultado, Pedido? Pedido)> PrepararCheckoutAsync(
-        Guid usuario, CheckoutRequest dados, CancellationToken ct)
+        Guid usuario, CheckoutRequest dados, Guid? renovacao, CancellationToken ct)
     {
         var chave = $"{usuario:N}:{dados.Idempotencia:N}";
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -70,7 +90,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         if (anterior != Guid.Empty)
         {
             var existente = await Pedidos().SingleAsync(p => p.TransacaoId == anterior && p.UsuarioId == usuario, ct);
-            return existente.TipoOrigem == dados.Tipo && existente.ReferenciaInternaId == dados.ProdutoId
+            return existente.TipoOrigem == dados.Tipo && existente.ReferenciaInternaId == dados.ProdutoId &&
+                (renovacao is null || existente.AssinaturaId == renovacao)
                 ? (ResultadoFinanceiro.Sucesso, existente) : (ResultadoFinanceiro.Conflito, null);
         }
 
@@ -85,8 +106,10 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
                 """).SingleOrDefaultAsync(ct);
             var atual = await AssinaturaAtual(usuario, ct);
             assinaturaId = atual?.AssinaturaId;
+            if (renovacao.HasValue && (atual is null || atual.AssinaturaId != renovacao || !atual.RenovacaoWeb))
+                return (ResultadoFinanceiro.Conflito, null);
             if (atual is not null && (atual.PlanoId != dados.ProdutoId || atual.CancelamentoAgendado ||
-                atual.StatusAssinatura != "ATIVA"))
+                !atual.PodeRegularizar))
                 return (ResultadoFinanceiro.Conflito, null);
             if (atual is not null && await db.Database.SqlQuery<int>($"""
                 SELECT 1 AS [Value] FROM pagamentos.Reembolsos r
@@ -209,7 +232,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             SELECT a.AssinaturaId, a.PlanoId, a.StatusAssinatura, a.DataFimPeriodoAtual,
                 a.DiaCobrancaOriginal, a.CancelamentoAgendado,
                 COALESCE((SELECT MAX(c.NumeroCiclo) FROM assinaturas.CiclosAssinatura c
-                          WHERE c.AssinaturaId = a.AssinaturaId), 0) AS Numero
+                          WHERE c.AssinaturaId = a.AssinaturaId), 0) AS Numero,
+                a.ProvedorPagamento, a.RenovacaoAutomatica, a.DataFimToleranciaPagamento
             FROM assinaturas.Assinaturas a
             WHERE a.UsuarioId = {usuario} AND a.StatusAssinatura IN ('PENDENTE','ATIVA','EM_ATRASO','SUSPENSA')
             """).SingleOrDefaultAsync(ct);
@@ -258,7 +282,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
     private async Task AplicarAssinaturaAsync(Pedido pedido, Guid plano, string? referencia, DateTime agora, CancellationToken ct)
     {
         var atual = await AssinaturaAtual(pedido.UsuarioId, ct);
-        if (atual is not null && (atual.PlanoId != plano || atual.StatusAssinatura != "ATIVA"))
+        if (atual is not null && (atual.PlanoId != plano || !atual.PodeRegularizar))
             throw new ParametroSistemaIndisponivelException("A ativação da assinatura exige conciliação.");
 
         var manterCancelamento = atual?.CancelamentoAgendado == true ||
@@ -269,13 +293,18 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         var assinatura = atual?.AssinaturaId ?? Guid.NewGuid();
         var ciclo = Guid.NewGuid();
         var inicio = atual?.DataFimPeriodoAtual is DateTime fimAnterior && fimAnterior > agora ? fimAnterior : agora;
-        var dia = inicio == agora ? (byte)agora.Day : atual?.DiaCobrancaOriginal ?? (byte)inicio.Day;
+        var dia = atual?.DiaCobrancaOriginal ?? (byte)inicio.Day;
         var fim = VencimentoMensal(inicio, dia);
         DateTime? cancelamentoEfetivo = manterCancelamento ? fim : null;
         var numero = (atual?.Numero ?? 0) + 1;
         var uid = pedido.UsuarioId;
         var nomeProvedor = referencia is null ? "PROMOCIONAL" : "MERCADO_PAGO";
-        var evento = atual is null ? "CONTRATACAO" : "RENOVACAO";
+        var evento = atual switch
+        {
+            null => "CONTRATACAO",
+            { StatusAssinatura: "EM_ATRASO" or "SUSPENSA" } => "REGULARIZACAO_RENOVACAO",
+            _ => "RENOVACAO"
+        };
         var inicioVigencia = atual?.DataFimPeriodoAtual > agora ? (DateTime?)null : inicio;
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -288,7 +317,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             ELSE
                 UPDATE assinaturas.Assinaturas SET DataFimPeriodoAtual = {fim}, DiaCobrancaOriginal = {dia},
                     DataInicioVigencia = COALESCE({inicioVigencia}, DataInicioVigencia), DataAlteracao = {agora},
-                    DataCancelamentoEfetivo = {cancelamentoEfetivo}
+                    DataCancelamentoEfetivo = {cancelamentoEfetivo}, DataFimToleranciaPagamento = NULL,
+                    StatusAssinatura = 'ATIVA', ProvedorPagamento = {nomeProvedor}
                 WHERE AssinaturaId = {assinatura};
 
             INSERT assinaturas.CiclosAssinatura (CicloAssinaturaId, AssinaturaId, IdentificadorCiclo, PlanoId,

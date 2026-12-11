@@ -229,8 +229,9 @@ public sealed partial class FluxoPagamentos
 
         var atualizadas = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE assinaturas.Assinaturas SET StatusAssinatura = 'CANCELADA', RenovacaoAutomatica = 0,
-                DataCancelamentoEfetivo = {agora}, DataAlteracao = {agora}
-            WHERE AssinaturaId = {assinatura} AND StatusAssinatura = 'ATIVA';
+                DataCancelamentoEfetivo = {agora}, DataFimToleranciaPagamento = NULL, DataAlteracao = {agora}
+            WHERE AssinaturaId = {assinatura} AND (StatusAssinatura = 'ATIVA' OR
+                (StatusAssinatura IN ('EM_ATRASO','SUSPENSA') AND DataFimToleranciaPagamento IS NOT NULL));
             """, ct);
         if (atualizadas == 1)
             await VidasSemAssinatura.InativarAsync(db, pedido.UsuarioId, agora, ct);

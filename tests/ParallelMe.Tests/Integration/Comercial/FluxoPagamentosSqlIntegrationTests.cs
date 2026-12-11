@@ -22,6 +22,12 @@ public sealed class FluxoPagamentosSqlIntegrationTests
     private const long PagamentoPlano = 12001;
     private const long PagamentoPacote = 12002;
 
+    private sealed class RelogioRenovacao(DateTimeOffset agora) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => agora;
+        public void AvancarDias(int dias) => agora = agora.AddDays(dias);
+    }
+
     private sealed record ProvedorTeste(Guid ProvedorPagamentoId, bool Ativo, bool DisponivelParaNovasTransacoes);
 
     [Fact]
@@ -145,11 +151,76 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 new() { Valor = 25m, Idempotencia = Guid.NewGuid() }, default)).Estorno?.Status);
             Assert.Null(await catalogo.AssinaturaAsync(usuario, default));
             Assert.Equal(3, remoto.Estornos.Count);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes
+                WHERE Codigo IN ('COMERCIAL.CONSULTAR_RENOVACOES','COMERCIAL.GERIR_TOLERANCIA');
+                """);
+            var relogio = new RelogioRenovacao(DateTimeOffset.UtcNow);
+            var renovacoes = new RenovacoesAssinatura(db, relogio);
+            var politica = (await renovacoes.PoliticaAsync(usuario, default)).Dados!;
+            Assert.Equal(0, politica.ToleranciaDias);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, (await renovacoes.AtualizarPoliticaAsync(usuario, 3,
+                politica.VersaoRegistro, "Validação de tolerância Web", default)).Resultado);
+            Assert.Equal(ResultadoFinanceiro.Conflito, (await renovacoes.AtualizarPoliticaAsync(usuario, 1,
+                politica.VersaoRegistro, "Versão anterior de teste", default)).Resultado);
+
+            var novaCompra = await fluxo.CriarCheckoutAsync(usuario,
+                new() { Tipo = "ASSINATURA", ProdutoId = anterior.PlanoId, Idempotencia = Guid.NewGuid() }, default);
+            remoto.Pagamentos[12003] = (novaCompra.Checkout!.TransacaoId, 25m);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12003, "nova", Assinar(12003, "nova"), default));
+            var assinatura = await db.Assinaturas.AsNoTracking().SingleAsync(a => a.UsuarioId == usuario && a.StatusAssinatura == "ATIVA");
+            var assinaturaId = assinatura.AssinaturaId;
+            var fim = relogio.GetUtcNow().UtcDateTime.AddMinutes(-1);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.Assinaturas SET DataInicioVigencia = {fim.AddMonths(-1)}, DataFimPeriodoAtual = {fim}
+                WHERE AssinaturaId = {assinaturaId};
+                UPDATE assinaturas.CiclosAssinatura SET DataInicio = {fim.AddMonths(-1)}, DataFim = {fim}
+                WHERE AssinaturaId = {assinaturaId};
+                """);
+            var worker = new CancelamentoAssinatura(db, relogio);
+            var pendente = Assert.Single(await worker.ListarVencidasAsync(default), a => a.AssinaturaId == assinaturaId);
+            Assert.True(await worker.EncerrarAsync(pendente, default));
+            Assert.False(await worker.EncerrarAsync(pendente, default));
+            var atraso = (await renovacoes.SituacaoAsync(usuario, assinaturaId, default))!;
+            Assert.Equal("EM_ATRASO", atraso.Status);
+            Assert.Equal(fim.AddDays(3), atraso.FimTolerancia.GetValueOrDefault(), TimeSpan.FromMilliseconds(1));
+            Assert.True(atraso.CheckoutDisponivel);
+            Assert.Contains((await renovacoes.CasosAsync(usuario, "EM_ATRASO", 1, default)).Dados!, c => c.AssinaturaId == assinaturaId);
+            Assert.True((await renovacoes.TotaisAsync(usuario, default)).Dados!.EmAtraso >= 1);
+            Assert.Null(await renovacoes.SituacaoAsync(Guid.NewGuid(), assinaturaId, default));
+            var cicloAnterior = Assert.Single((await renovacoes.CiclosAsync(usuario, assinaturaId, 1, default))!);
+            Assert.Equal("ENCERRADO", (await renovacoes.CicloAsync(usuario, assinaturaId, cicloAnterior.Id, default))!.Status);
+
+            var chaveRenovacao = Guid.NewGuid();
+            var renovacao = await fluxo.RenovarAsync(usuario, assinaturaId, chaveRenovacao, default);
+            Assert.Equal("AGUARDANDO_PAGAMENTO", renovacao.Checkout!.Status);
+            Assert.False((await renovacoes.SituacaoAsync(usuario, assinaturaId, default))!.CheckoutDisponivel);
+            Assert.Equal(renovacao.Checkout.TransacaoId, (await fluxo.RenovarAsync(usuario, assinaturaId, chaveRenovacao, default)).Checkout!.TransacaoId);
+
+            relogio.AvancarDias(4);
+            Assert.Contains(await worker.ListarVencidasAsync(default), a => a.AssinaturaId == assinaturaId);
+            Assert.True(await worker.EncerrarAsync(pendente, default));
+            Assert.Equal("SUSPENSA", (await renovacoes.CasoAsync(usuario, assinaturaId, default)).Dados!.Status);
+            remoto.Pagamentos[12004] = (renovacao.Checkout.TransacaoId, 25m);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12004, "renova", Assinar(12004, "renova"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12004, "renova", Assinar(12004, "renova"), default));
+            var regularizada = (await renovacoes.SituacaoAsync(usuario, assinaturaId, default))!;
+            Assert.Equal("ATIVA", regularizada.Status);
+            Assert.Null(regularizada.FimTolerancia);
+            Assert.Equal(2, (await renovacoes.CiclosAsync(usuario, assinaturaId, 1, default))!.Count);
+            Assert.Contains((await renovacoes.EventosAsync(usuario, assinaturaId, 1, default))!,
+                e => e.Evento == "REGULARIZACAO_RENOVACAO" && e.StatusAnterior == "SUSPENSA");
+
         }
         finally
         {
             db.ChangeTracker.Clear();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.PoliticaRenovacaoWeb SET ToleranciaDias = 0 WHERE PoliticaId = 1;
+                DELETE admin.AuditoriaAdministrativa WHERE AdministradorUsuarioId = {usuario};
+                DELETE notificacoes.Notificacoes WHERE UsuarioId = {usuario};
                 DELETE pagamentos.Webhooks WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE pagamentos.Reembolsos WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE pagamentos.HistoricoTransacoes WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
