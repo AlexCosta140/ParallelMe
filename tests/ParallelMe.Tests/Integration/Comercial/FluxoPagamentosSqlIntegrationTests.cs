@@ -355,8 +355,46 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.True(await fluxo.ProcessarNotificacaoAsync(12007, "espaco-tardio", Assinar(12007, "espaco-tardio"), default));
             Assert.Equal("SEM_COTA", (await espaco.ObterAsync(null, tardia, default))!.Estado);
             Assert.Contains(await espaco.ListarAsync(null, "SEM_COTA", 1, default), c => c.TransacaoId == tardia);
-            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, tardia,
-                new() { Valor = valorEspaco, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            var conciliacao = new ConciliacaoAdicionais(db);
+            Assert.Null(await conciliacao.ObterAsync(transacaoEspaco, default));
+            Assert.False(await conciliacao.PodeConsultarAsync(usuario, default));
+            var caso = (await conciliacao.ObterAsync(tardia, default))!;
+            Assert.Equal("PENDENTE", caso.Estado);
+            Assert.Equal(ResultadoFinanceiro.Proibido, (await conciliacao.AtribuirAsync(usuario, tardia, true, caso.VersaoRegistro, default)).Item1);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes
+                WHERE Codigo IN ('FINANCEIRO.CONSULTAR_CONCILIACAO_ADICIONAIS','FINANCEIRO.GERIR_CONCILIACAO_ADICIONAIS');
+                """);
+            Assert.True(await conciliacao.PodeConsultarAsync(usuario, default));
+            Assert.Contains(await conciliacao.FilaAsync("PENDENTE", false, 1, default), c => c.TransacaoId == tardia);
+            Assert.True((await conciliacao.ResumoAsync(default)).Pendentes > 0);
+            Assert.Null(await conciliacao.DoTitularAsync(Guid.NewGuid(), tardia, default));
+            Assert.Equal("PENDENTE", (await conciliacao.DoTitularAsync(usuario, tardia, default))!.Estado);
+            var chaveEstorno = Guid.NewGuid();
+            Assert.Equal(ResultadoFinanceiro.Conflito, (await fluxo.EstornarAdicionalEmConciliacaoAsync(usuario, tardia,
+                chaveEstorno, "Espaço indisponível", default)).Resultado);
+            var atribuicao = await conciliacao.AtribuirAsync(usuario, tardia, true, caso.VersaoRegistro, default);
+            Assert.Equal("EM_ANALISE", atribuicao.Item2!.Estado);
+            Assert.Equal(ResultadoFinanceiro.Conflito, (await conciliacao.AtribuirAsync(usuario, tardia, false, caso.VersaoRegistro, default)).Item1);
+            var chaveAnotacao = Guid.NewGuid();
+            for (var tentativa = 0; tentativa < 2; tentativa++)
+                Assert.Equal(ResultadoFinanceiro.Sucesso, await conciliacao.AnotarAsync(usuario, tardia, chaveAnotacao, "Ciclo encerrado", default));
+            Assert.Equal(ResultadoFinanceiro.Conflito, await conciliacao.AnotarAsync(usuario, tardia, chaveAnotacao, "Outra anotação", default));
+            Assert.Single((await conciliacao.HistoricoAsync(tardia, 1, default))!, e => e.Tipo == "ANOTACAO");
+            var liberacao = await conciliacao.AtribuirAsync(usuario, tardia, false, atribuicao.Item2.VersaoRegistro, default);
+            Assert.Equal("PENDENTE", liberacao.Item2!.Estado);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, (await conciliacao.AtribuirAsync(usuario, tardia, true, liberacao.Item2.VersaoRegistro, default)).Item1);
+
+            remoto.Pendente = true;
+            Assert.Equal("PROCESSANDO", (await fluxo.EstornarAdicionalEmConciliacaoAsync(usuario, tardia,
+                chaveEstorno, "Espaço indisponível", default)).Estorno!.Status);
+            Assert.Equal("EM_ESTORNO", (await conciliacao.DoTitularAsync(usuario, tardia, default))!.Estado);
+            remoto.Pendente = false;
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAdicionalEmConciliacaoAsync(usuario, tardia,
+                chaveEstorno, "Espaço indisponível", default)).Estorno!.Status);
+            Assert.Equal("CONCLUIDO", Assert.Single((await conciliacao.EstornosAsync(tardia, 1, default))!).Estado);
+            Assert.Equal("RESOLVIDA", (await conciliacao.DoTitularAsync(usuario, tardia, default))!.Estado);
             Assert.Equal("ESTORNADA", (await espaco.ObterAsync(usuario, tardia, default))!.Estado);
 
 
@@ -419,8 +457,10 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.True(await fluxo.ProcessarNotificacaoAsync(12010, "vaga-tardia", Assinar(12010, "vaga-tardia"), default));
             Assert.Contains(await vagas.ListarAsync(null, "SEM_VAGAS", 1, default), v => v.TransacaoId == semVaga);
             Assert.Equal(2, (await capacidade.CalcularAsync(usuario)).LimiteTotal);
+            Assert.Equal("PENDENTE", (await conciliacao.ObterAsync(semVaga, default))!.Estado);
             Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, semVaga,
                 new() { Valor = valorVaga, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.Equal("RESOLVIDA", (await conciliacao.ObterAsync(semVaga, default))!.Estado);
         }
         finally
         {
@@ -431,6 +471,8 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 DELETE notificacoes.Notificacoes WHERE UsuarioId = {usuario};
                 DELETE pagamentos.Webhooks WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE pagamentos.Reembolsos WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE pagamentos.EventosConciliacaoAdicional WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE pagamentos.ConciliacoesAdicionais WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE pagamentos.HistoricoTransacoes WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE armazenamento.ComprasEspacoWeb WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE armazenamento.MovimentacoesEspaco WHERE UsuarioId = {usuario};

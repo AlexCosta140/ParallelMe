@@ -336,10 +336,12 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         else if (pedido.TipoOrigem == "VIDA_ADICIONAL")
         {
             await ComprasVagasWeb.ConcederAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
+            await ConciliacaoAdicionais.RegistrarSeSemBeneficioAsync(db, pedido.TransacaoId, ct);
         }
         else if (pedido.TipoOrigem == "ARMAZENAMENTO")
         {
             await ComprasEspacoWeb.ConcederAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
+            await ConciliacaoAdicionais.RegistrarSeSemBeneficioAsync(db, pedido.TransacaoId, ct);
         }
         else if (pedido.TipoOrigem == "ASSINATURA" && pedido.ReferenciaInternaId is Guid plano)
         {
