@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.Vidas;
 using ParallelMe.Domain.Entities.Vidas;
 using System.Globalization;
 using System.Net;
@@ -357,6 +358,69 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, tardia,
                 new() { Valor = valorEspaco, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
             Assert.Equal("ESTORNADA", (await espaco.ObterAsync(usuario, tardia, default))!.Estado);
+
+
+            var vagas = new ComprasVagasWeb(db, TimeProvider.System);
+            Assert.False(await vagas.PodeConsultarAsync(usuario, default));
+            Assert.Null(await vagas.CotarAsync(usuario, 1, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes
+                WHERE Codigo IN ('COMERCIAL.CONSULTAR_VAGAS_WEB','COMERCIAL.GERIR_PRECO_VAGAS_WEB');
+                """);
+            var preco = await vagas.AlterarPrecoAsync(usuario, planoMenor.PlanoId, 10m, true, null, "Preço fictício para teste", default);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, preco.Item1);
+            Assert.Equal(10m, (await vagas.PrecoAsync(planoMenor.PlanoId, default))!.ValorMensal);
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await vagas.AlterarPrecoAsync(usuario, planoMenor.PlanoId, 12m, true, null, "Versão antiga de teste", default)).Item1);
+
+            var valorVaga = (await vagas.CotarAsync(usuario, 1, default))!.Valor;
+            var capacidade = new CalculadorCapacidadeVida(db);
+            Assert.Equal(2, (await capacidade.CalcularAsync(usuario)).LimiteTotal);
+            var chaveVaga = Guid.NewGuid();
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await fluxo.ComprarVagasAsync(usuario, 1, valorVaga + 1m, chaveVaga, default)).Resultado);
+            var vaga = (await fluxo.ComprarVagasAsync(usuario, 1, valorVaga, chaveVaga, default)).Checkout!.TransacaoId;
+            Assert.Equal(vaga, (await fluxo.ComprarVagasAsync(usuario, 1, valorVaga, chaveVaga, default)).Checkout!.TransacaoId);
+            Assert.Equal("PENDENTE", (await vagas.ObterAsync(usuario, vaga, default))!.Estado);
+            remoto.Pagamentos[12008] = (vaga, valorVaga);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12008, "vaga", Assinar(12008, "vaga"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12008, "vaga", Assinar(12008, "vaga"), default));
+            Assert.Equal(3, (await capacidade.CalcularAsync(usuario)).LimiteTotal);
+            Assert.Contains(await vagas.ListarAsync(usuario, "ATIVA", 1, default), v => v.TransacaoId == vaga);
+            Assert.Contains((await vagas.EventosAsync(usuario, vaga, 1, default))!, e => e.Evento == "CONFIRMACAO");
+            Assert.Null(await vagas.ObterAsync(Guid.NewGuid(), vaga, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE vidas.Vidas SET StatusVida = 1, DataInativacao = NULL WHERE VidaId = {vidas[2]};
+                """);
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, vaga,
+                new() { Valor = valorVaga, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.Equal(2, (await capacidade.CalcularAsync(usuario)).LimiteTotal);
+            Assert.Equal(StatusVidaEnum.Inativa, await db.Vidas.AsNoTracking().Where(v => v.VidaId == vidas[2]).Select(v => v.StatusVida).SingleAsync());
+
+            var expira = (await fluxo.ComprarVagasAsync(usuario, 1, valorVaga, Guid.NewGuid(), default)).Checkout!.TransacaoId;
+            remoto.Pagamentos[12009] = (expira, valorVaga);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12009, "vaga-expira", Assinar(12009, "vaga-expira"), default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE vidas.Vidas SET StatusVida = 1, DataInativacao = NULL WHERE VidaId = {vidas[2]};
+                UPDATE assinaturas.ComprasVagasWeb SET ValidaAte = DATEADD(day, -1, SYSUTCDATETIME()) WHERE TransacaoId = {expira};
+                """);
+            Assert.Contains(usuario, await vagas.ContasComExpiracaoAsync(default));
+            await vagas.ExpirarAsync(usuario, default);
+            await vagas.ExpirarAsync(usuario, default);
+            Assert.Equal("EXPIRADA", (await vagas.ObterAsync(usuario, expira, default))!.Estado);
+            Assert.Equal(StatusVidaEnum.Inativa, await db.Vidas.AsNoTracking().Where(v => v.VidaId == vidas[2]).Select(v => v.StatusVida).SingleAsync());
+
+            var semVaga = (await fluxo.ComprarVagasAsync(usuario, 1, valorVaga, Guid.NewGuid(), default)).Checkout!.TransacaoId;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.ComprasVagasWeb SET ValidaAte = DATEADD(day, -1, SYSUTCDATETIME()) WHERE TransacaoId = {semVaga};
+                """);
+            remoto.Pagamentos[12010] = (semVaga, valorVaga);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12010, "vaga-tardia", Assinar(12010, "vaga-tardia"), default));
+            Assert.Contains(await vagas.ListarAsync(null, "SEM_VAGAS", 1, default), v => v.TransacaoId == semVaga);
+            Assert.Equal(2, (await capacidade.CalcularAsync(usuario)).LimiteTotal);
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, semVaga,
+                new() { Valor = valorVaga, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
         }
         finally
         {
@@ -371,6 +435,8 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 DELETE armazenamento.ComprasEspacoWeb WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE armazenamento.MovimentacoesEspaco WHERE UsuarioId = {usuario};
                 DELETE armazenamento.PacotesEspaco WHERE Codigo = {codigoPacoteEspaco};
+                DELETE assinaturas.ComprasVagasWeb WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
+                DELETE assinaturas.PrecosVagasWeb WHERE PlanoId = {planoMenor.PlanoId};
                 DELETE pagamentos.Transacoes WHERE UsuarioId = {usuario};
                 DELETE assinaturas.HistoricoAssinaturas WHERE UsuarioId = {usuario};
                 DELETE assinaturas.CiclosAssinatura WHERE AssinaturaId IN (SELECT AssinaturaId FROM assinaturas.Assinaturas WHERE UsuarioId = {usuario});
