@@ -160,13 +160,14 @@ public sealed class AutenticacaoService : IAutenticacaoService
             hashToken: refreshToken.Hash,
             dataExpiracao: sessao.DataExpiracao);
 
-        var loginConfirmado = await _autenticacaoRepository.ConfirmarLoginAsync(
-            original,
-            sessao,
-            entidadeRefreshToken,
-            cancellationToken);
-
-        if (!loginConfirmado)
+        var login = await _autenticacaoRepository.ConfirmarLoginComFatorAsync(
+            original, sessao, entidadeRefreshToken, request.SegundoFator, cancellationToken);
+        if (login == ResultadoConfirmacaoLogin.FatorObrigatorio)
+            return FalhaAutenticacao() with { Codigo = "SEGUNDO_FATOR_OBRIGATORIO", Mensagem = "Informe o segundo fator." };
+        if (login == ResultadoConfirmacaoLogin.FatorInvalido)
+            await _usuarioRepository.RegistrarFalhaLoginAsync(
+                original, politicaLogin.MaxFalhas, politicaLogin.BloqueioMinutos, cancellationToken);
+        if (login != ResultadoConfirmacaoLogin.Sucesso)
             return FalhaAutenticacao();
 
         var accessToken = _tokenService.GerarTokenAcesso(

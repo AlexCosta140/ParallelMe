@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.Abstractions.Seguranca;
@@ -11,14 +12,25 @@ public class AutenticacaoRepository : IAutenticacaoRepository
 {
     private readonly ParallelMeDbContext _context;
 
-    public AutenticacaoRepository(ParallelMeDbContext context)
+    private readonly IConfiguration? _configuracao;
+    private readonly TimeProvider _relogio;
+
+    public AutenticacaoRepository(ParallelMeDbContext context, IConfiguration? configuracao = null, TimeProvider? relogio = null)
     {
         _context = context;
+        _configuracao = configuracao;
+        _relogio = relogio ?? TimeProvider.System;
     }
 
     public async Task<bool> ConfirmarLoginAsync(
         CredencialAutenticacao original, Sessao sessao,
         TokenAtualizacao tokenAtualizacao, CancellationToken cancellationToken = default)
+        => await ConfirmarLoginComFatorAsync(original, sessao, tokenAtualizacao, null, cancellationToken)
+            == ResultadoConfirmacaoLogin.Sucesso;
+
+    public async Task<ResultadoConfirmacaoLogin> ConfirmarLoginComFatorAsync(
+        CredencialAutenticacao original, Sessao sessao, TokenAtualizacao tokenAtualizacao,
+        string? segundoFator, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(original);
@@ -36,7 +48,7 @@ public class AutenticacaoRepository : IAutenticacaoRepository
             SELECT * FROM [usuarios].[Usuarios] WITH (UPDLOCK, HOLDLOCK)
             WHERE [UsuarioId] = {original.UsuarioId}
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        if (usuario is null) return false;
+        if (usuario is null) return ResultadoConfirmacaoLogin.Invalido;
         var credencial = await _context.Credenciais.FromSqlInterpolated($"""
             SELECT * FROM [usuarios].[Credenciais] WITH (UPDLOCK, HOLDLOCK)
             WHERE [UsuarioId] = {original.UsuarioId}
@@ -45,7 +57,11 @@ public class AutenticacaoRepository : IAutenticacaoRepository
         if (credencial is null || original != CredencialAutenticacao.Obter(usuario, credencial) ||
             usuario.StatusConta != StatusContaEnum.Ativa || !usuario.EmailConfirmado ||
             usuario.BloqueadoAte > agora || sessao.DataExpiracao <= agora ||
-            tokenAtualizacao.DataExpiracao <= agora) return false;
+            tokenAtualizacao.DataExpiracao <= agora) return ResultadoConfirmacaoLogin.Invalido;
+
+        var fator = await TotpConta.ValidarLoginAsync(_context, _configuracao, _relogio, original.UsuarioId, segundoFator, cancellationToken);
+        if (fator != ResultadoConfirmacaoLogin.Sucesso)
+            return fator;
 
         var afetados = await _context.Usuarios.Where(u => u.UsuarioId == original.UsuarioId)
             .ExecuteUpdateAsync(setters => setters
@@ -60,7 +76,7 @@ public class AutenticacaoRepository : IAutenticacaoRepository
             _context.TokensAtualizacao.Add(tokenAtualizacao);
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return true;
+            return ResultadoConfirmacaoLogin.Sucesso;
         }
         finally
         {
@@ -92,6 +108,9 @@ public class AutenticacaoRepository : IAutenticacaoRepository
         var usuario = await _context.Usuarios.FromSqlInterpolated($"SELECT * FROM [usuarios].[Usuarios] WITH (UPDLOCK, HOLDLOCK) WHERE [UsuarioId] = {sessao.UsuarioId}")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (usuario is null) throw new InvalidOperationException("Usuário inexistente.");
+        if (await TotpConta.ValidarLoginAsync(_context, _configuracao, _relogio, sessao.UsuarioId, null, cancellationToken)
+                != ResultadoConfirmacaoLogin.Sucesso)
+            throw new InvalidOperationException("Use a confirmação transacional de login com o segundo fator.");
         try
         {
             await _context.Sessoes.AddAsync(sessao, cancellationToken);
