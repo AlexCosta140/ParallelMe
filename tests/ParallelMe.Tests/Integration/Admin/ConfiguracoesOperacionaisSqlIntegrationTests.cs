@@ -280,6 +280,121 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
         => new(grupo.Parametros.Select(p => new ValorOperacional(p.Chave, p.Valor == p.Minimo ? p.Minimo + 1 : p.Minimo,
             p.VersaoRegistro)).ToArray(), motivo);
 
+    [Fact]
+    public async Task ContinuidadeRegistraExecucoesECalculaMetasComPermissaoEControleDeVersao()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        var opcoes = new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options;
+        await using var db = new ParallelMeDbContext(opcoes);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var operador = NovoUsuario();
+        var uid = operador.UsuarioId;
+        var perfil = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var evidencia = Guid.NewGuid();
+        var ensaioId = Guid.NewGuid();
+        var incidente = DateTimeOffset.UtcNow.AddHours(-6);
+        const string rota = "/api/admin/sistema/continuidade";
+        var dados = new
+        {
+            escopo = "BANCO",
+            resultado = "CONCLUIDO",
+            inicioEm = incidente.AddMinutes(-16),
+            fimEm = incidente.AddMinutes(-10),
+            pontoRecuperacaoEm = incidente.AddMinutes(-15),
+            evidenciaId = evidencia
+        };
+
+        using var fabrica = new FabricaApi(conexao, opcoes);
+        using var cliente = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        try
+        {
+            db.Add(operador);
+            await db.SaveChangesAsync();
+            var sessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            db.Add(sessao);
+            await db.SaveChangesAsync();
+            await Conferir(cliente.GetAsync(rota + "/resumo"), HttpStatusCode.Unauthorized);
+            Autenticar(cliente, sessao);
+            await Conferir(cliente.GetAsync(rota + "/resumo"), HttpStatusCode.Forbidden);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.Administradores (AdministradorId, UsuarioId) VALUES ({admin}, {uid});
+                INSERT admin.PerfisAcesso (PerfilAcessoId, Codigo, Nome) VALUES ({perfil}, {perfil.ToString("N")}, N'Continuidade');
+                INSERT admin.AdministradorPerfis (AdministradorId, PerfilAcessoId) VALUES ({admin}, {perfil});
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SISTEMA.CONSULTAR_CONTINUIDADE';
+                """);
+            await Conferir(cliente.PostAsJsonAsync(rota + "/backups", dados), HttpStatusCode.Forbidden);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'SISTEMA.REGISTRAR_CONTINUIDADE';
+                """);
+
+            var backups = rota + "/backups";
+            await Conferir(cliente.PostAsJsonAsync(backups, dados with { resultado = "FALHOU" }), HttpStatusCode.BadRequest);
+            var backup = await Salvar<RegistroBackup>(cliente.PostAsJsonAsync(backups, dados), HttpStatusCode.Created);
+            var repetido = await Salvar<RegistroBackup>(cliente.PostAsJsonAsync(backups, dados), HttpStatusCode.Created);
+            Assert.Equal(backup.BackupId, repetido.BackupId);
+            await Conferir(cliente.PostAsJsonAsync(backups, dados with { inicioEm = dados.inicioEm.AddMinutes(-1) }), HttpStatusCode.Conflict);
+            var detalhe = $"{backups}/{backup.BackupId}";
+            Assert.Equal(backup, await cliente.GetFromJsonAsync<RegistroBackup>(detalhe));
+            Assert.Contains((await cliente.GetFromJsonAsync<RegistroBackup[]>(backups + "?escopo=BANCO&resultado=CONCLUIDO"))!,
+                b => b.BackupId == backup.BackupId);
+
+            var ensaios = detalhe + "/ensaios";
+            var inicio = new { ensaioId, incidenteSimuladoEm = incidente, inicioEm = incidente.AddMinutes(30) };
+            var ensaio = await Salvar<RegistroEnsaio>(cliente.PostAsJsonAsync(ensaios, inicio), HttpStatusCode.Created);
+            Assert.Null(ensaio.MetasAtendidas);
+            Assert.Contains((await cliente.GetFromJsonAsync<RegistroEnsaio[]>(ensaios))!, e => e.EnsaioId == ensaioId);
+            Assert.Contains((await cliente.GetFromJsonAsync<RegistroEnsaio[]>(rota + "/ensaios/pendentes?escopo=BANCO"))!,
+                e => e.EnsaioId == ensaioId);
+
+            var resultado = new
+            {
+                resultado = "VERIFICADO",
+                fimEm = incidente.AddHours(4),
+                evidenciaId = Guid.NewGuid(),
+                versaoRegistro = ensaio.VersaoRegistro
+            };
+            var detalheEnsaio = $"{ensaios}/{ensaioId}";
+            await Conferir(cliente.PutAsJsonAsync(detalheEnsaio + "/resultado", resultado with { versaoRegistro = new byte[8] }),
+                HttpStatusCode.Conflict);
+            await Conferir(cliente.PutAsJsonAsync(detalheEnsaio + "/resultado", resultado), HttpStatusCode.OK);
+            await Conferir(cliente.PutAsJsonAsync(detalheEnsaio + "/resultado", resultado), HttpStatusCode.OK);
+            await Conferir(cliente.PutAsJsonAsync(detalheEnsaio + "/resultado", resultado with { resultado = "FALHOU" }),
+                HttpStatusCode.Conflict);
+            var fechado = (await cliente.GetFromJsonAsync<RegistroEnsaio>(detalheEnsaio))!;
+            Assert.Equal(900000L, fechado.PerdaSimuladaMs);
+            Assert.Equal(14400000L, fechado.TempoRestauracaoMs);
+            Assert.True(fechado.MetasAtendidas);
+            Assert.Equal(uid, fechado.ConcluidoPor);
+            Assert.DoesNotContain((await cliente.GetFromJsonAsync<RegistroEnsaio[]>(rota + "/ensaios/pendentes"))!,
+                e => e.EnsaioId == ensaioId);
+            var pontos = (await cliente.GetFromJsonAsync<PontoBackup[]>(rota + "/pontos-de-recuperacao"))!;
+            Assert.Equal(backup.BackupId, Assert.Single(pontos, p => p.Escopo == "BANCO").BackupId);
+            var resumo = (await cliente.GetFromJsonAsync<ResumoContinuidade[]>(rota + "/resumo"))!;
+            var banco = Assert.Single(resumo, r => r.Escopo == "BANCO");
+            Assert.True(banco.BackupDiarioEmDia);
+            Assert.Equal(ensaioId, banco.UltimoEnsaioConcluido!.EnsaioId);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE admin.EnsaiosRestauracao WHERE IniciadoPor = {uid};
+                DELETE admin.ExecucoesBackup WHERE RegistradoPor = {uid};
+                DELETE admin.AdministradorPerfis WHERE AdministradorId = {admin};
+                DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
+                DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                DELETE admin.Administradores WHERE AdministradorId = {admin};
+                DELETE seguranca.Sessoes WHERE UsuarioId = {uid};
+                DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
+                DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
+                """);
+        }
+    }
+
     private static async Task Conferir(Task<HttpResponseMessage> chamada, HttpStatusCode esperado)
     {
         using var resposta = await chamada;

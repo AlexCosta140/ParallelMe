@@ -16,6 +16,7 @@ using ParallelMe.Infrastructure.Repositories.Admin;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParallelMe.Infrastructure.Data;
 using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Infrastructure.Repositories.Usuarios;
@@ -111,6 +112,8 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<DispositivosPush>();
         services.AddScoped<ComplexidadeSenha>();
         services.AddScoped<AvisosManutencao>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ContinuidadeOperacional>();
         services.AddScoped<RevisoesRetencaoConta>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         services.AddScoped<IMonitorEmailTransacional, MonitorEmailTransacional>();
