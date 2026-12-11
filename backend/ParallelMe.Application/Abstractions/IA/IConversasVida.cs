@@ -23,8 +23,10 @@ public interface IConversasVida
     Task<(OperacaoConversa Resultado, Guid Id)> CompartilharAsync(Guid usuario, Guid vida, Guid conversa,
         CompartilharConversaRequest dados, CancellationToken ct);
     Task<OperacaoConversa> RevogarAsync(Guid usuario, Guid vida, Guid conversa, Guid compartilhamento, CancellationToken ct);
+    Task<ResumoPesquisaVida?> ResumirPesquisaAsync(Guid usuario, Guid vida, string termo, Guid? categoria,
+        DateOnly? de, DateOnly? ate, CancellationToken ct);
     Task<IReadOnlyList<ResultadoPesquisaVida>?> PesquisarAsync(Guid usuario, Guid vida, string termo,
-        Guid? categoria, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct);
+        Guid? categoria, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct, string? tipo = null);
     Task<IReadOnlyList<MemoriaUtilizadaResposta>?> MemoriasUtilizadasAsync(Guid usuario, Guid vida,
         Guid conversa, Guid mensagem, Guid? compartilhamento, int pagina, CancellationToken ct);
     Task<IReadOnlyList<MemoriaDisponivelConversa>?> MemoriasDisponiveisAsync(Guid usuario, Guid vida,
