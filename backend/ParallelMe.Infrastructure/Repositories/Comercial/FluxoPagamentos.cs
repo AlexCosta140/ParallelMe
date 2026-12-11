@@ -62,9 +62,64 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         Guid usuario, CheckoutRequest dados, Guid? renovacao, Guid? alteracao, CancellationToken ct)
     {
         var (resultado, pedido) = await PrepararCheckoutAsync(usuario, dados, renovacao, alteracao, ct);
-        if (pedido is null)
-            return (resultado, null);
+        return pedido is null ? (resultado, null) : await PublicarCheckoutAsync(usuario, pedido, ct);
+    }
 
+    public async Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> ComprarEspacoAsync(Guid usuario,
+        int pacote, decimal valorEsperado, Guid idempotencia, CancellationToken ct)
+    {
+        var (resultado, pedido) = await PrepararCompraEspacoAsync(usuario, pacote, valorEsperado, idempotencia, ct);
+        return pedido is null ? (resultado, null) : await PublicarCheckoutAsync(usuario, pedido, ct);
+    }
+
+    private async Task<(ResultadoFinanceiro Resultado, Pedido? Pedido)> PrepararCompraEspacoAsync(Guid usuario,
+        int pacote, decimal valorEsperado, Guid idempotencia, CancellationToken ct)
+    {
+        var chave = $"{usuario:N}:{idempotencia:N}";
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!await new SegurancaVida(db).BloquearUsuario(usuario, ct))
+            return (ResultadoFinanceiro.NaoEncontrado, null);
+
+        var anterior = await db.Database.SqlQuery<Guid>($"""
+            SELECT TransacaoId AS [Value] FROM pagamentos.Transacoes WHERE UsuarioId = {usuario} AND ChaveIdempotencia = {chave}
+            """).SingleOrDefaultAsync(ct);
+        if (anterior != Guid.Empty)
+        {
+            var existente = await Pedidos().SingleAsync(p => p.TransacaoId == anterior, ct);
+            var compra = await new ComprasEspacoWeb(db).ObterAsync(usuario, anterior, ct);
+            return compra?.PacoteId == pacote && existente.Valor == valorEsperado
+                ? (ResultadoFinanceiro.Sucesso, existente) : (ResultadoFinanceiro.Conflito, null);
+        }
+
+        var agora = DateTime.UtcNow;
+        var oferta = await ComprasEspacoWeb.OfertaAsync(db, usuario, pacote, agora, ct);
+        if (oferta is null)
+            return (ResultadoFinanceiro.NaoEncontrado, null);
+        var cotacao = oferta.Cotacao(agora);
+        if (cotacao.Valor != valorEsperado)
+            return (ResultadoFinanceiro.Conflito, null);
+        var provedor = await Provedores(mercadoPago.Ambiente, true).Select(id => (Guid?)id).SingleOrDefaultAsync(ct)
+            ?? throw new ParametroSistemaIndisponivelException("Checkout indisponível para novas transações.");
+        var transacao = Guid.NewGuid();
+        var expira = agora.AddMinutes(30) < oferta.FimCiclo ? agora.AddMinutes(30) : oferta.FimCiclo;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT pagamentos.Transacoes (TransacaoId, UsuarioId, ProvedorPagamentoId, AssinaturaId, TipoOrigem,
+                ChaveIdempotencia, Valor, Moeda, Descricao, DataCriacao, DataExpiracao)
+            VALUES ({transacao}, {usuario}, {provedor}, {oferta.AssinaturaId}, 'ARMAZENAMENTO',
+                {chave}, {cotacao.Valor}, {cotacao.Moeda}, {oferta.Nome}, {agora}, {expira});
+            INSERT armazenamento.ComprasEspacoWeb (TransacaoId, PacoteEspacoId, CicloArmazenamentoId, EspacoBytes, ValidaAte)
+            VALUES ({transacao}, {pacote}, {oferta.CicloId}, {oferta.EspacoBytes}, {oferta.FimCiclo});
+            INSERT pagamentos.HistoricoTransacoes (TransacaoId, StatusNovo, Evento, DataEvento)
+            VALUES ({transacao}, 'CRIADA', 'COMPRA_ESPACO', {agora});
+            """, ct);
+        var pedido = await Pedidos().SingleAsync(p => p.TransacaoId == transacao, ct);
+        await tx.CommitAsync(ct);
+        return (ResultadoFinanceiro.Sucesso, pedido);
+    }
+
+    private async Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> PublicarCheckoutAsync(
+        Guid usuario, Pedido pedido, CancellationToken ct)
+    {
         if (pedido.StatusTransacao == "CRIADA" && pedido.Valor > 0)
         {
             if (pedido.DataExpiracao is not DateTime expira || expira <= DateTime.UtcNow)
@@ -277,6 +332,10 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
                 SELECT UsuarioId, {pedido.TransacaoId}, 'COMPRA', 'ADICIONAL', @creditos, CreditosDisponiveis
                     FROM ia.SaldosCreditosAdicionais WHERE UsuarioId = {pedido.UsuarioId};
                 """, ct);
+        }
+        else if (pedido.TipoOrigem == "ARMAZENAMENTO")
+        {
+            await ComprasEspacoWeb.ConcederAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
         }
         else if (pedido.TipoOrigem == "ASSINATURA" && pedido.ReferenciaInternaId is Guid plano)
         {
