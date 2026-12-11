@@ -7,6 +7,7 @@ using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Domain.Entities.Seguranca;
 using ParallelMe.Infrastructure.Data;
 using ParallelMe.Infrastructure.Repositories.Vidas;
+using ParallelMe.Infrastructure.Repositories.Seguranca;
 
 namespace ParallelMe.Infrastructure.Repositories.Privacidade;
 
@@ -35,20 +36,12 @@ public sealed class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHa
 
     public async Task<ExportacaoDadosPessoais?> AutorizarAsync(Guid usuario, Guid sessao, string senha, CancellationToken ct)
     {
-        var seguranca = new SegurancaVida(db);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        if (!await seguranca.BloquearUsuario(usuario, ct))
-            return null;
-        var agora = DateTime.UtcNow;
-        var sessaoAtual = await db.Sessoes.AsNoTracking().SingleOrDefaultAsync(s =>
-            s.UsuarioId == usuario && s.SessaoId == sessao && s.StatusSessao == Sessao.StatusAtiva &&
-            s.DataExpiracao > agora, ct);
-        var credencial = await db.Credenciais.AsNoTracking().SingleOrDefaultAsync(c => c.UsuarioId == usuario, ct);
-        if (sessaoAtual is null || credencial is null || !hasher.VerificarSenha(senha, credencial.PasswordHash,
-            credencial.AlgoritmoHash, credencial.ParametrosHash))
+        var sessaoAtual = await ReautenticacaoConta.VerificarAsync(db, hasher, usuario, sessao, senha, ct);
+        if (sessaoAtual is null)
             return null;
 
-        agora = DateTime.UtcNow;
+        var agora = DateTime.UtcNow;
         var validade = agora.AddMinutes(ValidadeMinutos);
         var expira = validade < sessaoAtual.DataExpiracao ? validade : sessaoAtual.DataExpiracao;
         if (expira - agora < TimeSpan.FromSeconds(1))
