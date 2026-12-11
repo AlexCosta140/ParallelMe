@@ -81,6 +81,15 @@ public sealed class ConversasVidaSqlIntegrationTests
             Assert.Equal(OperacaoConversa.Sucesso, await repo.ClassificarAsync(autor.UsuarioId, vida, conversa, null, default));
             var copiaFiltrada = Assert.Single((await repo.PesquisarAsync(
                 convidado.UsuarioId, vida, "antiga", categoria, null, null, 1, default))!);
+            Assert.Empty((await repo.PesquisarAsync(convidado.UsuarioId, vida, "antiga", categoria, null, null,
+                1, default, "historia"))!);
+            Assert.Empty((await repo.PesquisarAsync(convidado.UsuarioId, vida, "antiga", categoria, null, null,
+                1, default, "memoria"))!);
+            Assert.Equal(copiaFiltrada, Assert.Single((await repo.PesquisarAsync(convidado.UsuarioId, vida,
+                "antiga", categoria, null, null, 1, default, "conversa"))!));
+            Assert.Equal(new ResumoPesquisaVida(0, 0, 1),
+                await repo.ResumirPesquisaAsync(convidado.UsuarioId, vida, "antiga", categoria, null, null, default));
+            Assert.Null(await repo.ResumirPesquisaAsync(convidado.UsuarioId, Guid.NewGuid(), "antiga", categoria, null, null, default));
             Assert.Equal(copia.Id, copiaFiltrada.CompartilhamentoId);
             Assert.Equal(categoria, copiaFiltrada.CategoriaId);
             await db.Database.ExecuteSqlInterpolatedAsync($"""

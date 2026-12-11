@@ -191,27 +191,47 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
     }
 
     public async Task<IReadOnlyList<ResultadoPesquisaVida>?> PesquisarAsync(Guid usuario, Guid vida, string termo,
-        Guid? categoria, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct)
+        Guid? categoria, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct, string? tipo = null)
     {
         var acesso = Seguranca.VidasAcessiveis(usuario, vida);
         if (!await acesso.AnyAsync(ct))
             return null;
+        return await ResultadosPesquisa(usuario, vida, termo, categoria, de, ate, tipo, acesso)
+            .OrderByDescending(r => r.DataReferencia).ThenBy(r => r.Tipo).ThenBy(r => r.Id)
+            .ThenBy(r => r.CompartilhamentoId).Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
+
+    public async Task<ResumoPesquisaVida?> ResumirPesquisaAsync(Guid usuario, Guid vida, string termo, Guid? categoria,
+        DateOnly? de, DateOnly? ate, CancellationToken ct)
+    {
+        var acesso = Seguranca.VidasAcessiveis(usuario, vida);
+        if (!await acesso.AnyAsync(ct))
+            return null;
+        var totais = await ResultadosPesquisa(usuario, vida, termo, categoria, de, ate, null, acesso)
+            .GroupBy(r => r.Tipo).Select(r => new { Tipo = r.Key, Total = r.LongCount() })
+            .ToDictionaryAsync(r => r.Tipo, r => r.Total, ct);
+        return new(totais.GetValueOrDefault("historia"), totais.GetValueOrDefault("memoria"), totais.GetValueOrDefault("conversa"));
+    }
+
+    private IQueryable<ResultadoPesquisaVida> ResultadosPesquisa(Guid usuario, Guid vida, string termo, Guid? categoria,
+        DateOnly? de, DateOnly? ate, string? tipo, IQueryable<Vida> acesso)
+    {
         DateTime? inicio = de?.ToDateTime(TimeOnly.MinValue);
         DateTime? fim = ate is DateOnly ultimo && ultimo < DateOnly.MaxValue ? ultimo.AddDays(1).ToDateTime(TimeOnly.MinValue) : null;
 
-        var resultados = db.Database.SqlQuery<ResultadoPesquisaVida>($"""
+        return db.Database.SqlQuery<ResultadoPesquisaVida>($"""
             SELECT h.HistoriaId AS Id, CAST(NULL AS uniqueidentifier) AS CompartilhamentoId,
                    'historia' AS Tipo, h.Titulo, h.CategoriaHistoriaId AS CategoriaId,
                    COALESCE(CAST(h.DataAcontecimento AS datetime2(3)), h.DataCriacao) AS DataReferencia
             FROM vidas.Historias h
-            WHERE h.VidaId = {vida} AND h.StatusHistoria = 1 AND (h.Visibilidade = 1 OR h.CriadoPorUsuarioId = {usuario})
+            WHERE ({tipo} IS NULL OR {tipo} = 'historia') AND h.VidaId = {vida} AND h.StatusHistoria = 1 AND (h.Visibilidade = 1 OR h.CriadoPorUsuarioId = {usuario})
                 AND (CHARINDEX({termo}, h.Titulo) > 0 OR CHARINDEX({termo}, h.Conteudo) > 0)
 
             UNION ALL
 
             SELECT m.MemoriaId, NULL, 'memoria', m.Titulo, m.CategoriaId, m.DataCriacao
             FROM memorias.Memorias m
-            WHERE m.VidaId = {vida} AND m.StatusMemoria = 1 AND (m.Visibilidade = 1 OR m.CriadoPorUsuarioId = {usuario})
+            WHERE ({tipo} IS NULL OR {tipo} = 'memoria') AND m.VidaId = {vida} AND m.StatusMemoria = 1 AND (m.Visibilidade = 1 OR m.CriadoPorUsuarioId = {usuario})
                 AND (CHARINDEX({termo}, m.Titulo) > 0 OR CHARINDEX({termo}, m.Conteudo) > 0)
 
             UNION ALL
@@ -221,18 +241,15 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
             FROM ia.ConversasAcessiveis({usuario}, {vida}) c
             JOIN ia.Conversas fonte ON fonte.ConversaId = c.ConversaId
             LEFT JOIN ia.ConversaCompartilhamentos s ON s.CompartilhamentoId = c.CompartilhamentoId
-            WHERE CHARINDEX({termo}, c.Titulo) > 0
+            WHERE ({tipo} IS NULL OR {tipo} = 'conversa') AND (CHARINDEX({termo}, c.Titulo) > 0
                 OR (c.Modo <> 2 AND EXISTS (SELECT 1 FROM ia.Mensagens m
                     WHERE m.ConversaId = c.ConversaId AND m.Papel IN (2,3) AND m.StatusMensagem = 1
                         AND CHARINDEX({termo}, m.Conteudo) > 0))
                 OR (c.Modo = 2 AND EXISTS (SELECT 1 FROM ia.ConversaCompartilhamentoMensagens m
                     WHERE m.CompartilhamentoId = c.CompartilhamentoId AND m.Papel IN (2,3)
-                        AND CHARINDEX({termo}, m.ConteudoSnapshot) > 0))
+                        AND CHARINDEX({termo}, m.ConteudoSnapshot) > 0)))
             """).Where(r => acesso.Any() && (categoria == null || r.CategoriaId == categoria) &&
                 (inicio == null || r.DataReferencia >= inicio) && (fim == null || r.DataReferencia < fim));
 
-        return await resultados.OrderByDescending(r => r.DataReferencia).ThenBy(r => r.Tipo)
-            .ThenBy(r => r.Id).ThenBy(r => r.CompartilhamentoId).Skip((pagina - 1) * TamanhoPagina)
-            .Take(TamanhoPagina).ToListAsync(ct);
     }
 }

@@ -110,6 +110,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ITransferenciaVidaRepository, TransferenciaVidaRepository>();
         services.AddScoped<DispositivosPush>();
         services.AddScoped<ComplexidadeSenha>();
+        services.AddScoped<AvisosManutencao>();
         services.AddScoped<RevisoesRetencaoConta>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
         services.AddScoped<IMonitorEmailTransacional, MonitorEmailTransacional>();

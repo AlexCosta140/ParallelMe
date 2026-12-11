@@ -22,6 +22,7 @@ public sealed record ConversaAcessivel(Guid ConversaId, Guid? CompartilhamentoId
     Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia, bool Favorita = false, Guid? PastaId = null, string? TituloSugerido = null, Guid? CategoriaId = null);
 public sealed record MensagemConversa(Guid MensagemId, long NumeroSequencial, byte Papel,
     string Conteudo, DateTime DataCriacao, Guid? RespostaOriginalId = null);
+public sealed record ResumoPesquisaVida(long Historias, long Memorias, long Conversas);
 public sealed record ResultadoPesquisaVida(Guid Id, Guid? CompartilhamentoId, string Tipo, string? Titulo,
     Guid? CategoriaId, DateTime DataReferencia);
 public enum OperacaoConversa { Sucesso, NaoEncontrada, Proibida, DestinatariosInvalidos, NomePastaEmUso, CategoriaInvalida }

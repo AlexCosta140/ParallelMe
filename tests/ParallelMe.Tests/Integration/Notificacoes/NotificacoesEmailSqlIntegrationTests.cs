@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.Admin;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
@@ -145,6 +146,90 @@ public sealed class NotificacoesEmailSqlIntegrationTests
                 DELETE seguranca.Sessoes WHERE UsuarioId IN ({uid}, {titular});
                 DELETE usuarios.Credenciais WHERE UsuarioId IN ({uid}, {titular});
                 DELETE usuarios.Usuarios WHERE UsuarioId IN ({uid}, {titular});
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task ManutencaoPublicaUmAvisoERevogaNaCaixaAoCancelar()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        var opcoes = new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options;
+        await using var db = new ParallelMeDbContext(opcoes);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var operador = NovoUsuario();
+        var uid = operador.UsuarioId;
+        var admin = Guid.NewGuid();
+        var perfil = Guid.NewGuid();
+        var avisoId = Guid.Empty;
+        using var fabrica = new FabricaApi(conexao, opcoes);
+        using var publico = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var equipe = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        const string rota = "/api/admin/sistema/manutencoes";
+        const string status = "/api/status/manutencoes";
+
+        try
+        {
+            db.Add(operador);
+            await db.SaveChangesAsync();
+            var sessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            db.Add(sessao);
+            await db.SaveChangesAsync();
+            await Conferir(publico.GetAsync(rota), HttpStatusCode.Unauthorized);
+            Autenticar(equipe, sessao);
+            await Conferir(equipe.GetAsync(rota), HttpStatusCode.Forbidden);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT admin.Administradores (AdministradorId, UsuarioId) VALUES ({admin}, {uid});
+                INSERT admin.PerfisAcesso (PerfilAcessoId, Codigo, Nome) VALUES ({perfil}, {perfil.ToString("N")}, N'Manutenção');
+                INSERT admin.AdministradorPerfis (AdministradorId, PerfilAcessoId) VALUES ({admin}, {perfil});
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes
+                WHERE Codigo IN ('SISTEMA.CONSULTAR_MANUTENCOES','SISTEMA.GERIR_MANUTENCOES');
+                """);
+
+            var conteudo = new ConteudoAviso("Manutenção de teste", "Aviso de manutenção planejada",
+                DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(1).AddHours(1));
+            const string motivo = "Validação do aviso de manutenção";
+            var criado = await Salvar<AvisoManutencao>(equipe.PostAsJsonAsync(rota, new { conteudo, motivo }), HttpStatusCode.Created);
+            avisoId = criado.AvisoId;
+            var detalhe = $"{rota}/{avisoId}";
+            Assert.Contains((await equipe.GetFromJsonAsync<AvisoManutencao[]>(rota + "?estado=RASCUNHO"))!, a => a.AvisoId == avisoId);
+            Assert.Equal("RASCUNHO", (await equipe.GetFromJsonAsync<AvisoManutencao>(detalhe))!.Estado);
+            Assert.DoesNotContain((await publico.GetFromJsonAsync<AvisoManutencaoPublico[]>(status))!, a => a.AvisoId == avisoId);
+            var editar = new { conteudo = conteudo with { Titulo = "Manutenção revisada" }, criado.VersaoRegistro, motivo };
+            var editado = await Salvar<AvisoManutencao>(equipe.PutAsJsonAsync(detalhe, editar), HttpStatusCode.OK);
+            await Conferir(equipe.PutAsJsonAsync(detalhe, editar), HttpStatusCode.Conflict);
+            var publicar = new { estado = "PUBLICADO", editado.VersaoRegistro, motivo };
+            var publicado = await Salvar<AvisoManutencao>(equipe.PatchAsJsonAsync(detalhe + "/estado", publicar), HttpStatusCode.OK);
+            await Conferir(equipe.PatchAsJsonAsync(detalhe + "/estado", publicar), HttpStatusCode.Conflict);
+            Assert.Contains((await publico.GetFromJsonAsync<AvisoManutencaoPublico[]>(status))!,
+                a => a.AvisoId == avisoId && a.Titulo == "Manutenção revisada");
+
+            var notificacao = await db.Database.SqlQuery<Guid>($"""
+                SELECT NotificacaoId AS [Value] FROM notificacoes.Notificacoes
+                WHERE UsuarioId = {uid} AND EntidadeId = {avisoId}
+                """).SingleAsync();
+            await Conferir(equipe.GetAsync($"/api/notificacoes/{notificacao}"), HttpStatusCode.OK);
+            var cancelar = new { estado = "CANCELADO", publicado.VersaoRegistro, motivo };
+            await Conferir(equipe.PatchAsJsonAsync(detalhe + "/estado", cancelar), HttpStatusCode.OK);
+            await Conferir(equipe.GetAsync($"/api/notificacoes/{notificacao}"), HttpStatusCode.NotFound);
+            Assert.DoesNotContain((await publico.GetFromJsonAsync<AvisoManutencaoPublico[]>(status))!, a => a.AvisoId == avisoId);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE notificacoes.Notificacoes WHERE EntidadeTipo = 'AVISO_MANUTENCAO' AND EntidadeId = {avisoId};
+                DELETE admin.AvisosManutencao WHERE AvisoId = {avisoId};
+                DELETE admin.AuditoriaAdministrativa WHERE AdministradorUsuarioId = {uid};
+                DELETE admin.AdministradorPerfis WHERE AdministradorId = {admin};
+                DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
+                DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                DELETE admin.Administradores WHERE AdministradorId = {admin};
+                DELETE seguranca.Sessoes WHERE UsuarioId = {uid};
+                DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
+                DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
                 """);
         }
     }
