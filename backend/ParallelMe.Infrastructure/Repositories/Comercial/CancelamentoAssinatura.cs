@@ -39,7 +39,8 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
         if (assinatura.CancelamentoAgendado == cancelar)
             return (ResultadoCancelamentoAssinatura.Sucesso, Resposta(assinatura, fim));
 
-        if (cancelar && await TemCheckoutAbertoAsync(usuario, agora, ct))
+        if (cancelar && (await TemCheckoutAbertoAsync(usuario, agora, ct) ||
+            await DowngradesWeb.PendenteAsync(db, assinatura.AssinaturaId, ct)))
             return (ResultadoCancelamentoAssinatura.Conflito, null);
 
         DateTime? efetivo = cancelar ? fim : null;
@@ -77,6 +78,8 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
             WHERE a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
                 AND ((a.StatusAssinatura = 'ATIVA' AND a.DataFimPeriodoAtual <= {agora}
                     AND ((a.ProvedorPagamento = 'MERCADO_PAGO' AND a.CancelamentoAgendado = 0 AND politica.ToleranciaDias > 0)
+                        OR EXISTS (SELECT 1 FROM assinaturas.AlteracoesAgendadas d
+                            WHERE d.AssinaturaId = a.AssinaturaId AND d.CanalWeb = 1 AND d.StatusAlteracao = 'AGENDADA')
                         OR NOT EXISTS (SELECT 1 FROM pagamentos.Transacoes p
                             WHERE p.UsuarioId = a.UsuarioId AND p.TipoOrigem = 'ASSINATURA'
                             AND p.StatusTransacao IN ('CRIADA','AGUARDANDO_PAGAMENTO') AND p.DataExpiracao > {agora})))
@@ -120,7 +123,7 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
             var dias = assinatura.ProvedorPagamento == "MERCADO_PAGO" && !assinatura.CancelamentoAgendado
                 ? await db.Database.SqlQueryRaw<int>("SELECT CONVERT(int, ToleranciaDias) AS [Value] FROM assinaturas.PoliticaRenovacaoWeb WHERE PoliticaId = 1")
                     .SingleAsync(ct) : 0;
-            if (dias > 0)
+            if (dias > 0 || (!assinatura.CancelamentoAgendado && await DowngradesWeb.PendenteAsync(db, id, ct)))
             {
                 tolerancia = fim.AddDays(dias);
                 status = tolerancia > agora ? "EM_ATRASO" : "SUSPENSA";
@@ -142,22 +145,11 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
                 DataCancelamentoEfetivo = CASE WHEN {status} = 'CANCELADA' THEN {fim} ELSE NULL END,
                 DataFimToleranciaPagamento = {tolerancia}, DataAlteracao = {agora} WHERE AssinaturaId = {id};
 
-            UPDATE assinaturas.CiclosAssinatura SET StatusCiclo = 'ENCERRADO'
-            WHERE AssinaturaId = {id} AND StatusCiclo = 'PAGO' AND DataFim <= {agora};
-
-            UPDATE c SET StatusCiclo = 'ENCERRADO', DataEncerramento = {agora}
-            FROM ia.CiclosCreditos c JOIN assinaturas.CiclosAssinatura a ON a.IdentificadorCiclo = c.IdentificadorCiclo
-            WHERE a.AssinaturaId = {id} AND c.UsuarioId = {usuario} AND c.StatusCiclo = 'ATIVO' AND c.DataFim <= {agora};
-
-            UPDATE c SET StatusCiclo = 'ENCERRADO'
-            FROM armazenamento.CiclosArmazenamento c JOIN assinaturas.CiclosAssinatura a
-                ON TRY_CONVERT(uniqueidentifier, c.IdentificadorCiclo) = a.IdentificadorCiclo
-            WHERE a.AssinaturaId = {id} AND c.UsuarioId = {usuario} AND c.StatusCiclo = 'ATIVO' AND c.FimCiclo <= {agora};
-
             INSERT assinaturas.HistoricoAssinaturas
                 (AssinaturaId, UsuarioId, TipoEvento, StatusAnterior, StatusNovo, DataEvento)
             VALUES ({id}, {usuario}, {evento}, {anterior}, {status}, {agora});
             """, ct);
+        await EncerramentoCiclosAssinatura.AplicarAsync(db, id, usuario, agora, ct);
         if (status != "EM_ATRASO")
             await VidasSemAssinatura.InativarAsync(db, usuario, agora, ct);
         if (status is "EM_ATRASO" or "SUSPENSA")

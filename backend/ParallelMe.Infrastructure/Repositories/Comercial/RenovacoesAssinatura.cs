@@ -27,6 +27,8 @@ public sealed class RenovacoesAssinatura(ParallelMeDbContext db, TimeProvider re
                 CONVERT(bit, CASE WHEN a.CancelamentoAgendado = 0 AND p.Ativo = 1 AND p.DisponivelParaVenda = 1
                     AND p.ValorMensal IS NOT NULL AND p.Moeda = 'BRL'
                     AND (p.ValorMensal > 0 OR a.DataFimPeriodoAtual <= {relogio.GetUtcNow().UtcDateTime})
+                    AND NOT EXISTS (SELECT 1 FROM assinaturas.AlteracoesAgendadas d WHERE d.AssinaturaId = a.AssinaturaId
+                        AND d.CanalWeb = 1 AND d.StatusAlteracao = 'AGENDADA')
                     AND NOT EXISTS (SELECT 1 FROM pagamentos.Transacoes t WHERE t.UsuarioId = a.UsuarioId
                         AND t.TipoOrigem = 'ASSINATURA' AND t.StatusTransacao IN ('CRIADA','AGUARDANDO_PAGAMENTO')
                         AND t.DataExpiracao > {relogio.GetUtcNow().UtcDateTime})
