@@ -49,8 +49,14 @@ public sealed class CalculadorCapacidadeVida(ParallelMeDbContext db, TimeProvide
             (x.DataCancelamentoEfetivo == null || x.DataCancelamentoEfetivo > agora));
         if (await adicionaisPotenciais.AnyAsync(x => x.DataInicioVigencia == null, ct)) return Indisponivel();
         var extras = await adicionaisPotenciais.CountAsync(x => x.DataInicioVigencia != null && x.DataInicioVigencia <= agora, ct);
-        if (extras > int.MaxValue - incluidas.Value) return Indisponivel();
-        return Resultado(incluidas.Value, extras);
+        var web = await db.Database.SqlQuery<long>($"""
+            SELECT COALESCE(SUM(CONVERT(bigint, c.Vagas)), 0) AS [Value]
+            FROM assinaturas.ComprasVagasWeb c JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = c.CicloAssinaturaId
+            WHERE f.AssinaturaId = {a.AssinaturaId} AND f.StatusCiclo = 'PAGO'
+                AND c.Estado = 'ATIVA' AND c.ConfirmadaEm <= {agora} AND c.ValidaAte > {agora}
+            """).SingleAsync(ct);
+        if (web + extras > int.MaxValue - incluidas.Value) return Indisponivel();
+        return Resultado(incluidas.Value, extras + (int)web);
         }
         catch (Microsoft.Data.SqlClient.SqlException) { return Indisponivel(); }
         catch (TimeoutException) { return Indisponivel(); }

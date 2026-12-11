@@ -25,6 +25,18 @@ public sealed class EncerramentoAssinaturasWorker(IServiceScopeFactory scopes,
                         logger.LogWarning(ex, "Falha ao encerrar assinatura {AssinaturaId}.", pendente.AssinaturaId);
                     }
                 }
+                var vagas = scope.ServiceProvider.GetRequiredService<ComprasVagasWeb>();
+                foreach (var usuario in await vagas.ContasComExpiracaoAsync(stoppingToken))
+                {
+                    try
+                    {
+                        await vagas.ExpirarAsync(usuario, stoppingToken);
+                    }
+                    catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                    {
+                        logger.LogWarning(ex, "Falha ao expirar vagas da conta {UsuarioId}.", usuario);
+                    }
+                }
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

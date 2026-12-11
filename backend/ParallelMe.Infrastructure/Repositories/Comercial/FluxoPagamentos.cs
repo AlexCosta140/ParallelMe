@@ -333,6 +333,10 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
                     FROM ia.SaldosCreditosAdicionais WHERE UsuarioId = {pedido.UsuarioId};
                 """, ct);
         }
+        else if (pedido.TipoOrigem == "VIDA_ADICIONAL")
+        {
+            await ComprasVagasWeb.ConcederAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
+        }
         else if (pedido.TipoOrigem == "ARMAZENAMENTO")
         {
             await ComprasEspacoWeb.ConcederAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);

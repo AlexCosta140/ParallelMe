@@ -101,9 +101,12 @@ public sealed class EncerramentoConta(ParallelMeDbContext db, IPasswordHasher ha
                     AND StatusAssinatura IN ('PENDENTE','ATIVA','CANCELAMENTO_AGENDADO','SUSPENSA')) AS PacotesEspaco,
                 (SELECT COUNT(*) FROM pagamentos.Transacoes t WHERE t.UsuarioId = {usuario}
                     AND ((t.StatusTransacao IN ('CRIADA','AGUARDANDO_PAGAMENTO','EM_PROCESSAMENTO','AUTORIZADA')
-                        AND (t.TipoOrigem <> 'ARMAZENAMENTO' OR t.DataExpiracao > SYSUTCDATETIME()))
+                        AND ((t.TipoOrigem <> 'ARMAZENAMENTO' AND NOT EXISTS (SELECT 1 FROM assinaturas.ComprasVagasWeb v
+                            WHERE v.TransacaoId = t.TransacaoId)) OR t.DataExpiracao > SYSUTCDATETIME()))
                     OR EXISTS (SELECT 1 FROM armazenamento.ComprasEspacoWeb c WHERE c.TransacaoId = t.TransacaoId
-                        AND c.Estado = 'SEM_COTA'))) AS Pagamentos,
+                        AND c.Estado = 'SEM_COTA')
+                    OR EXISTS (SELECT 1 FROM assinaturas.ComprasVagasWeb v WHERE v.TransacaoId = t.TransacaoId
+                        AND v.Estado = 'SEM_VAGAS'))) AS Pagamentos,
                 (SELECT COUNT(*) FROM pagamentos.Reembolsos r JOIN pagamentos.Transacoes p ON p.TransacaoId = r.TransacaoId
                     WHERE p.UsuarioId = {usuario} AND r.StatusReembolso IN ('SOLICITADO','PROCESSANDO')) AS Estornos
             """).SingleAsync(ct);

@@ -88,14 +88,19 @@ public sealed partial class FluxoPagamentos
         }
 
         if (pedido.ReferenciaExterna is null || pedido.StatusTransacao is not ("PAGA" or "ESTORNO_PARCIAL") ||
-            pedido.TipoOrigem is not ("ASSINATURA" or "CREDITOS" or "ARMAZENAMENTO") ||
+            pedido.TipoOrigem is not ("ASSINATURA" or "CREDITOS" or "ARMAZENAMENTO" or "VIDA_ADICIONAL") ||
             await Estornos().AnyAsync(r => r.TransacaoId == transacao &&
                 (r.StatusReembolso == "SOLICITADO" || r.StatusReembolso == "PROCESSANDO"), ct))
             return (ResultadoFinanceiro.Conflito, null, null);
 
+        if (pedido.TipoOrigem == "VIDA_ADICIONAL" && !await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS [Value] FROM assinaturas.ComprasVagasWeb WHERE TransacaoId = {transacao}
+            """).AnyAsync(ct))
+            return (ResultadoFinanceiro.Conflito, null, null);
+
         var total = await Estornos().Where(r => r.TransacaoId == transacao && r.StatusReembolso == "CONCLUIDO")
             .SumAsync(r => r.Valor, ct);
-        if (dados.Valor > pedido.Valor - total || (pedido.TipoOrigem == "ARMAZENAMENTO" && dados.Valor != pedido.Valor))
+        if (dados.Valor > pedido.Valor - total || (pedido.TipoOrigem is ("ARMAZENAMENTO" or "VIDA_ADICIONAL") && dados.Valor != pedido.Valor))
             return (ResultadoFinanceiro.Conflito, null, null);
 
         if (pedido.TipoOrigem == "ASSINATURA")
@@ -156,6 +161,8 @@ public sealed partial class FluxoPagamentos
 
             if (pedido.TipoOrigem == "CREDITOS")
                 await EstornarCreditosAsync(pedido, total, estorno.Valor, ct);
+            else if (pedido.TipoOrigem == "VIDA_ADICIONAL")
+                await ComprasVagasWeb.EstornarAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
             else if (pedido.TipoOrigem == "ARMAZENAMENTO")
                 await ComprasEspacoWeb.EstornarAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
             else
