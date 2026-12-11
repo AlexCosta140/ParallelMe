@@ -1,3 +1,6 @@
+using DesafioExterno = ParallelMe.Infrastructure.Repositories.Seguranca.DesafioExterno;
+using IdentidadeExterna = ParallelMe.Infrastructure.Repositories.Seguranca.IdentidadeExterna;
+using EventoIdentidadeExterna = ParallelMe.Infrastructure.Repositories.Seguranca.EventoIdentidadeExterna;
 using EstadoTotp = ParallelMe.Infrastructure.Repositories.Seguranca.EstadoTotp;
 using CadastroTotp = ParallelMe.Infrastructure.Repositories.Seguranca.CadastroTotp;
 using ChaveCadastroTotp = ParallelMe.Infrastructure.Repositories.Seguranca.ChaveCadastroTotp;
@@ -457,8 +460,16 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
             Assert.NotNull(autenticado.AccessToken);
             await Conferir(publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo }), HttpStatusCode.Unauthorized);
 
-            using var um = publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo = ativado.Codigos[0] });
-            using var dois = publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo = ativado.Codigos[0] });
+            // Exercita a validação de um código de recuperação que começa com seis dígitos.
+            const string codigoRecuperacao = "123456ABCDEF123456ABCDEF12345678";
+            var hashOriginal = System.Security.Cryptography.SHA256.HashData(Convert.FromHexString(ativado.Codigos[0]));
+            var hashComPrefixoNumerico = System.Security.Cryptography.SHA256.HashData(Convert.FromHexString(codigoRecuperacao));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE seguranca.CodigosRecuperacao SET HashCodigo = {hashComPrefixoNumerico}
+                WHERE UsuarioId = {uid} AND HashCodigo = {hashOriginal}
+                """);
+            using var um = publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo = codigoRecuperacao });
+            using var dois = publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo = codigoRecuperacao });
             var concorrentes = await Task.WhenAll(um, dois);
             Assert.True(concorrentes.Count(r => r.IsSuccessStatusCode) == 1,
                 $"Respostas do login concorrente: {string.Join(", ", concorrentes.Select(r => r.StatusCode))}");
@@ -522,6 +533,149 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
         public void Avancar() => agora = agora.AddSeconds(30);
     }
 
+    [Fact]
+    public async Task LoginExternoExigeVinculoAssinaturaNonceESegundoFator()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        var opcoes = new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options;
+        await using var db = new ParallelMeDbContext(opcoes);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+        var usuario = NovoUsuario();
+        var uid = usuario.UsuarioId;
+        using var jwks = new ChavesExternasTeste();
+        using var fabrica = new FabricaApi(conexao, opcoes, chavesExternas: jwks);
+        using var titular = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var publico = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        const string rota = "/api/autenticacao/identidades";
+        const string senha = "AcessoAdministrativoTeste123!";
+        const string subject = "conta-de-teste-para-duas-identidades";
+        try
+        {
+            db.Add(usuario);
+            await db.SaveChangesAsync();
+            var sessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            db.Add(sessao);
+            await db.SaveChangesAsync();
+            Autenticar(titular, sessao);
+
+            using var provedores = await publico.GetFromJsonAsync<JsonDocument>(rota + "/provedores");
+            Assert.True(provedores!.RootElement.GetProperty("google").GetBoolean());
+            Assert.True(provedores.RootElement.GetProperty("apple").GetBoolean());
+            await Conferir(publico.GetAsync(rota), HttpStatusCode.Unauthorized);
+
+            var googleLogin = await Salvar<DesafioExterno>(publico.PostAsync(rota + "/login/google/desafio", null), HttpStatusCode.OK);
+            var idToken = jwks.Assinar("google", subject, googleLogin.Nonce);
+            var validador = fabrica.Services.GetRequiredService<ParallelMe.Infrastructure.Repositories.Seguranca.IValidadorIdentidadeExterna>();
+            var provedorGoogle = ParallelMe.Infrastructure.Repositories.Seguranca.ProvedorExterno.Google;
+            Assert.Null(await validador.ValidarAsync(provedorGoogle,
+                jwks.Assinar("google", subject, googleLogin.Nonce, "audiencia-errada"), default));
+            Assert.Null(await validador.ValidarAsync(provedorGoogle,
+                jwks.Assinar("google", subject, googleLogin.Nonce, expira: DateTime.UtcNow.AddMinutes(-2)), default));
+            Assert.Null(await validador.ValidarAsync(provedorGoogle,
+                jwks.Assinar("apple", subject, googleLogin.Nonce), default));
+            var googleProva = new { desafioId = googleLogin.Id, idToken };
+            await Conferir(publico.PostAsJsonAsync(rota + "/login/google", googleProva), HttpStatusCode.Unauthorized);
+
+            var googleVinculo = await Salvar<DesafioExterno>(titular.PostAsync(rota + "/vinculos/google/desafio", null), HttpStatusCode.OK);
+            await Conferir(titular.PostAsJsonAsync(rota + "/vinculos/google",
+                new { desafioId = googleVinculo.Id, idToken, senha }), HttpStatusCode.Unauthorized);
+            await Conferir(titular.PostAsJsonAsync(rota + "/vinculos/google",
+                new { desafioId = googleVinculo.Id, idToken = jwks.Assinar("google", subject, googleVinculo.Nonce), senha }), HttpStatusCode.NoContent);
+            var google = Assert.Single((await titular.GetFromJsonAsync<IdentidadeExterna[]>(rota))!);
+            Assert.Equal("google", (await titular.GetFromJsonAsync<IdentidadeExterna>($"{rota}/{google.Id}"))!.Provedor);
+
+            var resposta = await Salvar<AutenticarUsuarioResponse>(
+                publico.PostAsJsonAsync(rota + "/login/google", googleProva), HttpStatusCode.OK);
+            Assert.NotNull(resposta.AccessToken);
+            await Conferir(publico.PostAsJsonAsync(rota + "/login/google", googleProva), HttpStatusCode.Unauthorized);
+            var expirada = await Salvar<DesafioExterno>(titular.PostAsync(rota + "/vinculos/apple/desafio", null), HttpStatusCode.OK);
+            await Conferir(titular.DeleteAsync($"{rota}/desafios/{expirada.Id}"), HttpStatusCode.NoContent);
+            await Conferir(titular.PostAsJsonAsync(rota + "/vinculos/apple",
+                new { desafioId = expirada.Id, idToken = jwks.Assinar("apple", subject, expirada.Nonce), senha }), HttpStatusCode.Unauthorized);
+            var apple = await Salvar<DesafioExterno>(titular.PostAsync(rota + "/vinculos/apple/desafio", null), HttpStatusCode.OK);
+            await Conferir(titular.PostAsJsonAsync(rota + "/vinculos/apple",
+                new { desafioId = apple.Id, idToken = jwks.Assinar("apple", subject, apple.Nonce), senha }), HttpStatusCode.NoContent);
+            await Conferir(titular.PostAsJsonAsync($"{rota}/{google.Id}/desvinculacao", new { senha }), HttpStatusCode.NoContent);
+            await Conferir(titular.GetAsync($"{rota}/{google.Id}"), HttpStatusCode.NotFound);
+
+            var recuperacao = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+            var hash = System.Security.Cryptography.SHA256.HashData(recuperacao);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT seguranca.MetodosAutenticacao (UsuarioId, TipoMetodo, Ativo, Confirmado, DataConfirmacao)
+                VALUES ({uid}, 'TOTP', 1, 1, SYSUTCDATETIME());
+                INSERT seguranca.CodigosRecuperacao (UsuarioId, HashCodigo) VALUES ({uid}, {hash});
+                """);
+            var appleLogin = await Salvar<DesafioExterno>(publico.PostAsync(rota + "/login/apple/desafio", null), HttpStatusCode.OK);
+            var semFator = new { desafioId = appleLogin.Id, idToken = jwks.Assinar("apple", subject, appleLogin.Nonce) };
+            var exigido = await Salvar<AutenticarUsuarioResponse>(
+                publico.PostAsJsonAsync(rota + "/login/apple", semFator), HttpStatusCode.Unauthorized);
+            Assert.Equal("SEGUNDO_FATOR_OBRIGATORIO", exigido.Codigo);
+            Assert.Null(exigido.RefreshToken);
+            await Conferir(publico.PostAsJsonAsync(rota + "/login/apple",
+                new { semFator.desafioId, semFator.idToken, segundoFator = Convert.ToHexString(recuperacao) }), HttpStatusCode.OK);
+
+            var historico = (await titular.GetFromJsonAsync<EventoIdentidadeExterna[]>(rota + "/historico"))!;
+            Assert.Contains(historico, h => h.Evento == "IDENTIDADE_DESVINCULADA" && h.Provedor == "google");
+            Assert.Contains(historico, h => h.Evento == "LOGIN_EXTERNO" && h.Provedor == "apple");
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE seguranca.EventosSeguranca WHERE UsuarioId = {uid};
+                DELETE seguranca.DesafiosIdentidadeExterna WHERE UsuarioId = {uid};
+                DELETE seguranca.CodigosRecuperacao WHERE UsuarioId = {uid};
+                DELETE seguranca.MetodosAutenticacao WHERE UsuarioId = {uid};
+                DELETE usuarios.IdentidadesExternas WHERE UsuarioId = {uid};
+                DELETE t FROM seguranca.TokensAtualizacao t JOIN seguranca.Sessoes s ON s.SessaoId = t.SessaoId WHERE s.UsuarioId = {uid};
+                DELETE seguranca.Sessoes WHERE UsuarioId = {uid};
+                DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
+                DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
+                """);
+        }
+    }
+
+    private sealed class ChavesExternasTeste : HttpMessageHandler
+    {
+        private readonly System.Security.Cryptography.RSA google = System.Security.Cryptography.RSA.Create(2048);
+        private readonly System.Security.Cryptography.RSA apple = System.Security.Cryptography.RSA.Create(2048);
+
+        public string Assinar(string provedor, string subject, string nonce, string? audiencia = null, DateTime? expira = null)
+        {
+            var chave = new RsaSecurityKey(provedor == "google" ? google : apple) { KeyId = provedor };
+            var issuer = provedor == "google" ? "https://accounts.google.com" : "https://appleid.apple.com";
+            var jwt = new JwtSecurityToken(issuer, audiencia ?? $"{provedor}-parallelme-teste",
+                [new Claim("sub", subject), new Claim("nonce", nonce)], expires: expira ?? DateTime.UtcNow.AddMinutes(3),
+                signingCredentials: new SigningCredentials(chave, SecurityAlgorithms.RsaSha256));
+            return new JwtSecurityTokenHandler().WriteToken(jwt);
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage pedido, CancellationToken cancellationToken)
+        {
+            var provedor = pedido.RequestUri!.Host == "www.googleapis.com" ? "google" : "apple";
+            Assert.Equal(provedor == "google" ? "https://www.googleapis.com/oauth2/v3/certs" :
+                "https://appleid.apple.com/auth/keys", pedido.RequestUri.AbsoluteUri);
+            var parametro = (provedor == "google" ? google : apple).ExportParameters(false);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { keys = new[] {
+                    new { kty = "RSA", kid = provedor, use = "sig", alg = "RS256",
+                        n = Base64UrlEncoder.Encode(parametro.Modulus), e = Base64UrlEncoder.Encode(parametro.Exponent) }
+                } })
+            });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                google.Dispose();
+                apple.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
     private static async Task Conferir(Task<HttpResponseMessage> chamada, HttpStatusCode esperado)
     {
         using var resposta = await chamada;
@@ -559,7 +713,7 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
         cliente.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
     }
 
-    private sealed class FabricaApi(string conexao, DbContextOptions<ParallelMeDbContext> opcoes, TimeProvider? relogio = null) : WebApplicationFactory<Program>
+    private sealed class FabricaApi(string conexao, DbContextOptions<ParallelMeDbContext> opcoes, TimeProvider? relogio = null, ChavesExternasTeste? chavesExternas = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -568,6 +722,8 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
             {
                 ["ConnectionStrings:ParallelMe"] = conexao,
                 ["OpenAI:ApiKey"] = "",
+                ["IdentidadesExternas:Google:ClientId"] = chavesExternas is null ? "" : "google-parallelme-teste",
+                ["IdentidadesExternas:Apple:ClientId"] = chavesExternas is null ? "" : "apple-parallelme-teste",
                 ["Seguranca:Totp:Chave"] = Convert.ToBase64String(Chave[..32]),
                 ["ConfirmacaoEmail:Smtp:Host"] = "",
                 ["Jwt:Issuer"] = Issuer,
@@ -582,6 +738,9 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
                     jwt.TokenValidationParameters.ValidAudience = Issuer;
                     jwt.TokenValidationParameters.IssuerSigningKey = new SymmetricSecurityKey(Chave);
                 });
+                if (chavesExternas is not null)
+                    services.AddHttpClient(nameof(apiParallelMe.Services.ValidadorIdentidadeExterna))
+                        .ConfigurePrimaryHttpMessageHandler(() => chavesExternas);
                 if (relogio is not null)
                 {
                     services.RemoveAll<TimeProvider>();

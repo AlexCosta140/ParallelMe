@@ -80,5 +80,5 @@ public sealed class TotpContaController(TotpConta totp) : ControllerBase
 
     public sealed record SenhaAtual([Required, StringLength(128)] string Senha);
     public sealed record Prova([Required, StringLength(128)] string Senha,
-        [Required, RegularExpression("([0-9]{6}|[0-9a-fA-F]{32})")] string Codigo);
+        [Required, RegularExpression("^(?:[0-9]{6}|[0-9a-fA-F]{32})$")] string Codigo);
 }

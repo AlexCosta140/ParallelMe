@@ -52,6 +52,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["ConfirmacaoEmail:Smtp:Host
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Armazenamento:Nuvem:ContainerUrl"]))
     builder.Services.AddHostedService<ObjetosPrivadosWorker>();
 builder.Services.AddHttpClient("PushFcm");
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(nameof(ValidadorIdentidadeExterna), cliente => cliente.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ParallelMe.Infrastructure.Repositories.Seguranca.IValidadorIdentidadeExterna, ValidadorIdentidadeExterna>();
 builder.Services.AddSingleton<ParallelMe.Infrastructure.Repositories.Notificacoes.ITransportePush>(sp =>
     new ParallelMe.Infrastructure.Repositories.Notificacoes.TransportePushFcm(
         sp.GetRequiredService<IHttpClientFactory>().CreateClient("PushFcm"), builder.Configuration));
