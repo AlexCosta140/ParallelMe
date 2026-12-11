@@ -11,6 +11,143 @@ namespace ParallelMe.Tests.Integration.Vidas;
 public sealed class HistoriasSqlIntegrationTests
 {
     [Fact]
+    public async Task ExpurgoVencidoApagaConteudoEPreservaArquivoCompartilhadoComOutraVida()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        await using var db = new ParallelMeDbContext(new DbContextOptionsBuilder<ParallelMeDbContext>()
+            .UseSqlServer(conexao).Options);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var autor = CriarUsuario();
+        var leitor = CriarUsuario();
+        var uid = autor.UsuarioId;
+        var outro = leitor.UsuarioId;
+        var vida = Guid.NewGuid();
+        var vizinha = Guid.NewGuid();
+        var arquivo = Guid.NewGuid();
+        var compartilhado = Guid.NewGuid();
+        var objeto = Guid.NewGuid();
+        var agora = DateTime.UtcNow;
+        var expurgo = new ExpurgoVidas(db);
+        try
+        {
+            db.AddRange(autor, leitor,
+                new Vida { VidaId = vida, Nome = "Vida que vencerá", Descricao = "Texto privado", StatusVida = StatusVidaEnum.Ativa, DataCriacao = agora },
+                new Vida { VidaId = vizinha, Nome = "Vida preservada", StatusVida = StatusVidaEnum.Ativa, DataCriacao = agora });
+            await db.SaveChangesAsync();
+            db.AddRange(Participacao(vida, uid, PapelParticipanteVidaEnum.Proprietario),
+                Participacao(vida, outro, PapelParticipanteVidaEnum.Leitor),
+                Participacao(vizinha, uid, PapelParticipanteVidaEnum.Proprietario));
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT armazenamento.CiclosArmazenamento
+                    (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo, CotaPlanoBytes)
+                VALUES ({uid}, 'expurgo-vidas', {agora.AddDays(-1)}, {agora.AddDays(1)}, 10000)
+                """);
+
+            var historias = new HistoriaRepository(db);
+            var dados = new HistoriaRequest { Titulo = "Relato", Conteudo = "Conteúdo confidencial", Classificacao = 1 };
+            var historia = (await historias.GravarAsync(uid, vida, null, dados, default)).Id;
+            var historiaVizinha = (await historias.GravarAsync(uid, vizinha, null, dados, default)).Id;
+            Assert.NotEqual(Guid.Empty, historia);
+            Assert.NotEqual(Guid.Empty, historiaVizinha);
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await historias.EnviarAnexoAsync(uid, vida, historia, arquivo, "exclusivo.bin", [9, 8, 7], default));
+            Assert.Equal(ResultadoAnexoHistoria.Sucesso,
+                await historias.EnviarAnexoAsync(uid, vida, historia, compartilhado, "compartilhado.bin", [1, 2], default));
+            var memoria = await new MemoriaRepository(db).GravarAsync(uid, vida, null,
+                new() { Titulo = "Memória", Conteudo = "Conteúdo privado", Classificacao = 1 }, default);
+            Assert.Equal(ResultadoGravacaoMemoria.Sucesso, memoria.Resultado);
+            var conversas = new ConversasVida(db);
+            var conversa = (await conversas.CriarAsync(uid, vida, "Conversa privada", default)).Id;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT ia.Mensagens (ConversaId, NumeroSequencial, Papel, Conteudo)
+                VALUES ({conversa}, 1, 2, N'Mensagem de teste');
+                UPDATE armazenamento.ConteudosArquivos SET ChaveNuvem = {objeto} WHERE ArquivoId = {arquivo};
+                INSERT armazenamento.VinculosArquivos (ArquivoId, VidaId, TipoRegistro, RegistroId, Finalidade, VinculadoPorUsuarioId)
+                VALUES ({compartilhado}, {vizinha}, 'HISTORIA', {historiaVizinha}, 'ANEXO', {uid});
+                """);
+            Assert.Equal(ParallelMe.Application.DTOs.IA.OperacaoConversa.Sucesso, (await conversas.CompartilharAsync(uid, vida, conversa,
+                new() { Modo = 2, Destinatarios = [outro] }, default)).Resultado);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE vidas.Vidas SET StatusVida = 3, SolicitacaoExclusaoEm = {agora},
+                    ExclusaoDefinitivaPrevistaEm = {agora.AddDays(1)}, ExclusaoSolicitadaPorUsuarioId = {uid}
+                WHERE VidaId = {vida};
+                """);
+            Assert.Null(await expurgo.PendenteAsync(vida, outro, default));
+            Assert.Equal("EM_RECUPERACAO", (await expurgo.PendenteAsync(vida, uid, default))!.Estado);
+            Assert.Equal("PROIBIDO", await expurgo.ProcessarAsync(vida, outro, default));
+            Assert.Equal("EM_RECUPERACAO", await expurgo.ProcessarAsync(vida, null, default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE vidas.Vidas SET SolicitacaoExclusaoEm = {agora.AddDays(-2)}, ExclusaoDefinitivaPrevistaEm = {agora.AddDays(-1)}
+                WHERE VidaId = {vida};
+                UPDATE ia.Mensagens SET StatusMensagem = 2 WHERE ConversaId = {conversa};
+                """);
+            Assert.Equal("GERACAO_EM_PROCESSAMENTO", await expurgo.ProcessarAsync(vida, null, default));
+            Assert.Contains(await expurgo.ImpedimentosAsync(1, default), v => v.VidaId == vida);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE ia.Mensagens SET StatusMensagem = 1 WHERE ConversaId = {conversa};
+                """);
+            Assert.Contains(await expurgo.FilaAsync("APTO", 1, default), v => v.VidaId == vida);
+            Assert.Equal("CONCLUIDO", await expurgo.ProcessarAsync(vida, null, default));
+            Assert.Equal("CONCLUIDO", await expurgo.ProcessarAsync(vida, null, default));
+
+            var recibo = Assert.Single(await expurgo.ComprovantesAsync(uid, 1, default));
+            Assert.Equal(recibo, await expurgo.ComprovanteAsync(uid, vida, default));
+            Assert.Equal((1, 1, 1, 1, 1), (recibo.Historias, recibo.Memorias, recibo.Conversas, recibo.Arquivos, recibo.ObjetosPendentes));
+            Assert.Null(await expurgo.ComprovanteAsync(outro, vida, default));
+            Assert.Contains(await expurgo.RegistrosAsync(1, default), r => r.VidaId == vida);
+            Assert.Equal(uid, (await expurgo.RegistroAsync(vida, default))!.SolicitanteId);
+            Assert.True((await expurgo.ResumoAsync(default)).ComObjetosPendentes > 0);
+
+            Assert.False(await db.Database.SqlQuery<int>($"""
+                SELECT 1 AS [Value] FROM vidas.Historias WHERE VidaId = {vida}
+                UNION ALL SELECT 1 FROM memorias.Memorias WHERE VidaId = {vida}
+                UNION ALL SELECT 1 FROM ia.Mensagens WHERE ConversaId = {conversa}
+                UNION ALL SELECT 1 FROM ia.ConversaCompartilhamentos WHERE ConversaId = {conversa}
+                UNION ALL SELECT 1 FROM armazenamento.ConteudosArquivos WHERE ArquivoId = {arquivo}
+                """).AnyAsync());
+            Assert.Equal("Vida excluída", await db.Database.SqlQuery<string>($"""
+                SELECT Nome AS [Value] FROM vidas.Vidas WHERE VidaId = {vida} AND StatusVida = 4
+                """).SingleAsync());
+            Assert.Equal(new byte[] { 1, 2 }, (await historias.BaixarAnexoAsync(uid, vizinha, historiaVizinha, compartilhado, default))!.Conteudo);
+            Assert.Equal(2, await db.Database.SqlQuery<long>($"""
+                SELECT EspacoUtilizadoBytes AS [Value] FROM armazenamento.CiclosArmazenamento WHERE UsuarioId = {uid}
+                """).SingleAsync());
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE vidas.ExpurgosVidaObjetos WHERE VidaId = {vida};
+                DELETE vidas.ExpurgosVida WHERE VidaId = {vida};
+                DELETE t FROM ia.ConversaCompartilhamentoDestinatarios t JOIN ia.ConversaCompartilhamentos s ON t.CompartilhamentoId=s.CompartilhamentoId JOIN ia.Conversas c ON c.ConversaId=s.ConversaId WHERE c.VidaId={vida};
+                DELETE t FROM ia.ConversaCompartilhamentoMensagens t JOIN ia.ConversaCompartilhamentos s ON t.CompartilhamentoId=s.CompartilhamentoId JOIN ia.Conversas c ON c.ConversaId=s.ConversaId WHERE c.VidaId={vida};
+                DELETE ia.ConversaCompartilhamentos WHERE ConversaId IN (SELECT ConversaId FROM ia.Conversas WHERE VidaId={vida});
+                DELETE ia.Mensagens WHERE ConversaId IN (SELECT ConversaId FROM ia.Conversas WHERE VidaId={vida});
+                DELETE ia.Conversas WHERE VidaId={vida};
+                DELETE memorias.MemoriaHistorico WHERE MemoriaId IN (SELECT MemoriaId FROM memorias.Memorias WHERE VidaId={vida});
+                DELETE memorias.Memorias WHERE VidaId={vida};
+                DELETE armazenamento.VinculosArquivos WHERE VidaId IN ({vida},{vizinha});
+                DELETE armazenamento.ConteudosArquivos WHERE ArquivoId IN ({arquivo},{compartilhado});
+                DELETE armazenamento.ExclusoesNuvem WHERE ChaveNuvem={objeto};
+                DELETE armazenamento.MovimentacoesEspaco WHERE UsuarioId={uid};
+                DELETE armazenamento.Arquivos WHERE ArquivoId IN ({arquivo},{compartilhado});
+                DELETE armazenamento.CiclosArmazenamento WHERE UsuarioId={uid};
+                DELETE vidas.HistoriasHistorico WHERE HistoriaId IN (SELECT HistoriaId FROM vidas.Historias WHERE VidaId IN ({vida},{vizinha}));
+                DELETE vidas.Historias WHERE VidaId IN ({vida},{vizinha});
+                DELETE vidas.ParticipantesHistorico WHERE VidaId IN ({vida},{vizinha});
+                DELETE vidas.Participantes WHERE VidaId IN ({vida},{vizinha});
+                DELETE vidas.Vidas WHERE VidaId IN ({vida},{vizinha});
+                DELETE usuarios.Credenciais WHERE UsuarioId IN ({uid},{outro});
+                DELETE usuarios.Usuarios WHERE UsuarioId IN ({uid},{outro});
+                """);
+        }
+    }
+
+    [Fact]
     public async Task ProtegeHistoriasPrivadasEVersoesAnterioresERejeitaEdicaoObsoleta()
     {
         var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
