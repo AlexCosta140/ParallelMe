@@ -1,0 +1,22 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using ParallelMe.Infrastructure.Data;
+
+namespace apiParallelMe.Services;
+
+public sealed class ProntidaoBanco(IServiceScopeFactory scopes) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var banco = scope.ServiceProvider.GetRequiredService<ParallelMeDbContext>();
+        var compativel = await banco.Database.SqlQueryRaw<int>("""
+            SELECT CASE WHEN COL_LENGTH(N'pagamentos.Transacoes', N'AlteracaoPlanoId') IS NOT NULL
+                AND COL_LENGTH(N'assinaturas.AlteracoesAgendadas', N'CanalWeb') IS NOT NULL
+                AND OBJECT_ID(N'vidas.usp_ExpurgarVida', N'P') IS NOT NULL
+                THEN 1 ELSE 0 END AS [Value]
+            """).SingleAsync(cancellationToken);
+        return compativel == 1 ? HealthCheckResult.Healthy() :
+            HealthCheckResult.Unhealthy("Esquema do banco incompatível com esta versão.");
+    }
+}

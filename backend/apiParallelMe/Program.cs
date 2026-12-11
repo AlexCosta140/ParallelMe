@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using System.Threading.RateLimiting;
 using apiParallelMe.Configuracoes;
 using apiParallelMe.Middlewares;
@@ -21,6 +22,8 @@ var builder = WebApplication.CreateBuilder(args);
 // --------------------------------------------------
 
 builder.Services.AddControllers();
+builder.Services.AddHealthChecks()
+    .AddCheck<ProntidaoBanco>("sql-server", tags: ["prontidao"], timeout: TimeSpan.FromSeconds(3));
 
 builder.Services.AddApplication();
 
@@ -422,6 +425,12 @@ app.UseAuthentication();
 app.UseRateLimiter();
 
 app.UseAuthorization();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = registro => registro.Tags.Contains("prontidao")
+}).AllowAnonymous();
 
 app.MapControllers();
 
