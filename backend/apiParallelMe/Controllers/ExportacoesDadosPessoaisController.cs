@@ -1,0 +1,95 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using ParallelMe.Application.Abstractions.Privacidade;
+
+namespace apiParallelMe.Controllers;
+
+[ApiController]
+[Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[Route("api/privacidade/exportacoes")]
+public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais exportacoes) : ControllerBase
+{
+    [HttpPost]
+    [EnableRateLimiting("AutorizarExportacaoDados")]
+    public async Task<IActionResult> Autorizar(CriarExportacaoDados dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario, out var sessao))
+            return Unauthorized();
+
+        var criada = await exportacoes.AutorizarAsync(usuario, sessao, dados.SenhaAtual, ct);
+        return criada is null ? Forbid() : CreatedAtAction(nameof(Obter), new { id = criada.ExportacaoId }, criada);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Listar([Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Identificar(out var usuario, out var sessao)
+            ? Ok(await exportacoes.ListarAsync(usuario, sessao, pagina, ct)) : Unauthorized();
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Obter(Guid id, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario, out var sessao))
+            return Unauthorized();
+
+        var item = await exportacoes.ObterAsync(usuario, sessao, id, ct);
+        return item is null ? NotFound() : Ok(item);
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Revogar(Guid id, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario, out _))
+            return Unauthorized();
+
+        return await exportacoes.RevogarAsync(usuario, id, ct) ? NoContent() : NotFound();
+    }
+
+    [HttpGet("{id:guid}/perfil")]
+    public Task<IActionResult> Perfil(Guid id, CancellationToken ct)
+        => Baixar(id, SecaoDadosPessoais.Perfil, 1, ct);
+
+    [HttpGet("{id:guid}/aceites-e-consentimentos")]
+    public Task<IActionResult> AceitesConsentimentos(Guid id, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.AceitesConsentimentos, pagina, ct);
+
+    [HttpGet("{id:guid}/historias")]
+    public Task<IActionResult> Historias(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Historias, pagina, ct);
+
+    [HttpGet("{id:guid}/memorias")]
+    public Task<IActionResult> Memorias(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Memorias, pagina, ct);
+
+    [HttpGet("{id:guid}/pagamentos")]
+    public Task<IActionResult> Pagamentos(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Pagamentos, pagina, ct);
+
+    [HttpGet("{id:guid}/solicitacoes")]
+    public Task<IActionResult> Solicitacoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Solicitacoes, pagina, ct);
+
+    private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario, out var sessao))
+            return Unauthorized();
+
+        var dados = await exportacoes.ExportarAsync(usuario, sessao, id, secao, pagina, ct);
+        if (dados is null)
+            return NotFound();
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(JsonSerializer.SerializeToUtf8Bytes(dados, JsonSerializerOptions.Web),
+            "application/json", $"parallelme-{dados.Secao}-{pagina}.json");
+    }
+
+    private bool Identificar(out Guid usuario, out Guid sessao)
+    {
+        var usuarioValido = Guid.TryParse(User.FindFirst("sub")?.Value, out usuario) && usuario != Guid.Empty;
+        return Guid.TryParse(User.FindFirst("sid")?.Value, out sessao) && sessao != Guid.Empty && usuarioValido;
+    }
+}
