@@ -329,6 +329,17 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("AutorizarExportacaoDados", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
     options.AddPolicy("GeracaoConversa", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
@@ -391,9 +402,9 @@ app.UseHttpsRedirection();
 
 app.UseRouting();
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
+
+app.UseRateLimiter();
 
 app.UseAuthorization();
 
