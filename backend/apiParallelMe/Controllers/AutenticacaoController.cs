@@ -61,7 +61,7 @@ public class AutenticacaoController : ControllerBase
         => Autenticar(new(request.Email, request.Senha, request.Codigo), ct);
 
     public sealed record LoginSegundoFator([Required, StringLength(320)] string Email,
-        [Required, StringLength(128)] string Senha, [Required, RegularExpression("([0-9]{6}|[0-9a-fA-F]{32})")] string Codigo);
+        [Required, StringLength(128)] string Senha, [Required, RegularExpression("^(?:[0-9]{6}|[0-9a-fA-F]{32})$")] string Codigo);
 
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]

@@ -28,9 +28,19 @@ public class AutenticacaoRepository : IAutenticacaoRepository
         => await ConfirmarLoginComFatorAsync(original, sessao, tokenAtualizacao, null, cancellationToken)
             == ResultadoConfirmacaoLogin.Sucesso;
 
-    public async Task<ResultadoConfirmacaoLogin> ConfirmarLoginComFatorAsync(
+    public Task<ResultadoConfirmacaoLogin> ConfirmarLoginComFatorAsync(
         CredencialAutenticacao original, Sessao sessao, TokenAtualizacao tokenAtualizacao,
         string? segundoFator, CancellationToken cancellationToken)
+        => ConfirmarAsync(original, sessao, tokenAtualizacao, segundoFator, null, cancellationToken);
+
+    internal Task<ResultadoConfirmacaoLogin> ConfirmarLoginExternoAsync(
+        CredencialAutenticacao original, Sessao sessao, TokenAtualizacao tokenAtualizacao,
+        string? segundoFator, Func<CancellationToken, Task<bool>> autorizarIdentidade, CancellationToken ct)
+        => ConfirmarAsync(original, sessao, tokenAtualizacao, segundoFator, autorizarIdentidade, ct);
+
+    private async Task<ResultadoConfirmacaoLogin> ConfirmarAsync(
+        CredencialAutenticacao original, Sessao sessao, TokenAtualizacao tokenAtualizacao,
+        string? segundoFator, Func<CancellationToken, Task<bool>>? autorizarIdentidade, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(original);
@@ -58,6 +68,9 @@ public class AutenticacaoRepository : IAutenticacaoRepository
             usuario.StatusConta != StatusContaEnum.Ativa || !usuario.EmailConfirmado ||
             usuario.BloqueadoAte > agora || sessao.DataExpiracao <= agora ||
             tokenAtualizacao.DataExpiracao <= agora) return ResultadoConfirmacaoLogin.Invalido;
+
+        if (autorizarIdentidade is not null && !await autorizarIdentidade(cancellationToken))
+            return ResultadoConfirmacaoLogin.Invalido;
 
         var fator = await TotpConta.ValidarLoginAsync(_context, _configuracao, _relogio, original.UsuarioId, segundoFator, cancellationToken);
         if (fator != ResultadoConfirmacaoLogin.Sucesso)
