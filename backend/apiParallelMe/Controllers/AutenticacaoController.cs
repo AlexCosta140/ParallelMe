@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -52,6 +53,15 @@ public class AutenticacaoController : ControllerBase
 
         return Ok(resultado);
     }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginUsuario")]
+    [HttpPost("login/segundo-fator")]
+    public Task<IActionResult> AutenticarComSegundoFator(LoginSegundoFator request, CancellationToken ct)
+        => Autenticar(new(request.Email, request.Senha, request.Codigo), ct);
+
+    public sealed record LoginSegundoFator([Required, StringLength(320)] string Email,
+        [Required, StringLength(128)] string Senha, [Required, RegularExpression("([0-9]{6}|[0-9a-fA-F]{32})")] string Codigo);
 
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]

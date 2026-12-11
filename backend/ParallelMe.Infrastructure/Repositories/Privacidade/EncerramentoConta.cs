@@ -146,6 +146,9 @@ public sealed class EncerramentoConta(ParallelMeDbContext db, IPasswordHasher ha
             UPDATE seguranca.TokensRecuperacaoSenha SET DataRevogacao = @agora, MotivoRevogacao = 'ENCERRAMENTO_CONTA'
             WHERE UsuarioId = {usuario} AND DataRevogacao IS NULL AND DataUtilizacao IS NULL;
 
+            DELETE seguranca.CodigosRecuperacao WHERE UsuarioId = {usuario};
+            DELETE seguranca.MetodosAutenticacao WHERE UsuarioId = {usuario} AND TipoMetodo = 'TOTP';
+
             UPDATE privacidade.ExportacoesDadosPessoais SET RevogadaEm = @agora
             WHERE UsuarioId = {usuario} AND RevogadaEm IS NULL AND ExpiraEm > @agora;
             """, ct);

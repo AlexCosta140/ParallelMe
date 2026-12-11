@@ -1,3 +1,8 @@
+using EstadoTotp = ParallelMe.Infrastructure.Repositories.Seguranca.EstadoTotp;
+using CadastroTotp = ParallelMe.Infrastructure.Repositories.Seguranca.CadastroTotp;
+using ChaveCadastroTotp = ParallelMe.Infrastructure.Repositories.Seguranca.ChaveCadastroTotp;
+using CodigosTotp = ParallelMe.Infrastructure.Repositories.Seguranca.CodigosTotp;
+using EventoTotp = ParallelMe.Infrastructure.Repositories.Seguranca.EventoTotp;
 using ParallelMe.Infrastructure.Repositories.Admin;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
@@ -395,6 +400,128 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task TotpProtegeLoginRecuperacaoESessoesExistentes()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        var opcoes = new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options;
+        await using var db = new ParallelMeDbContext(opcoes);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+
+        var operador = NovoUsuario();
+        var uid = operador.UsuarioId;
+        var relogio = new RelogioTotp();
+        const string senha = "AcessoAdministrativoTeste123!";
+        const string login = "/api/autenticacao/login";
+        const string rota = "/api/autenticacao/dois-fatores";
+        using var fabrica = new FabricaApi(conexao, opcoes, relogio);
+        using var titular = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var publico = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        try
+        {
+            db.Add(operador);
+            await db.SaveChangesAsync();
+            var sessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            var outraSessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            db.AddRange(sessao, outraSessao);
+            await db.SaveChangesAsync();
+            await Conferir(publico.GetAsync(rota), HttpStatusCode.Unauthorized);
+            Autenticar(titular, sessao);
+
+            Assert.False((await titular.GetFromJsonAsync<EstadoTotp>(rota))!.Ativo);
+            var primeiro = await Salvar<ChaveCadastroTotp>(titular.PostAsJsonAsync(rota + "/cadastro", new { senha }), HttpStatusCode.OK);
+            Assert.Equal(primeiro.Id, (await titular.GetFromJsonAsync<CadastroTotp>(rota + "/cadastro"))!.Id);
+            await Conferir(titular.PostAsJsonAsync($"{rota}/cadastro/{primeiro.Id}/cancelamento", new { senha }), HttpStatusCode.NoContent);
+            await Conferir(titular.GetAsync(rota + "/cadastro"), HttpStatusCode.NotFound);
+            var cadastro = await Salvar<ChaveCadastroTotp>(titular.PostAsJsonAsync(rota + "/cadastro", new { senha }), HttpStatusCode.OK);
+            var codigo = GerarCodigoTotp(cadastro.Segredo, relogio.GetUtcNow());
+            var ativado = await Salvar<CodigosTotp>(titular.PostAsJsonAsync($"{rota}/cadastro/{cadastro.Id}/confirmacao",
+                new { senha, codigo }), HttpStatusCode.OK);
+            Assert.Equal(10, ativado.Codigos.Distinct().Count());
+            Assert.True((await titular.GetFromJsonAsync<EstadoTotp>(rota))!.Ativo);
+            Assert.Equal("ENCERRADA", await db.Database.SqlQuery<string>($"""
+                SELECT StatusSessao AS [Value] FROM seguranca.Sessoes WHERE SessaoId = {outraSessao.SessaoId}
+                """).SingleAsync());
+
+            var email = operador.Email;
+            var exigido = await Salvar<AutenticarUsuarioResponse>(publico.PostAsJsonAsync(login, new { email, senha }), HttpStatusCode.Unauthorized);
+            Assert.Equal("SEGUNDO_FATOR_OBRIGATORIO", exigido.Codigo);
+            Assert.Null(exigido.AccessToken);
+            Assert.Null(exigido.RefreshToken);
+            await Conferir(publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo }), HttpStatusCode.Unauthorized);
+            relogio.Avancar();
+            codigo = GerarCodigoTotp(cadastro.Segredo, relogio.GetUtcNow());
+            var autenticado = await Salvar<AutenticarUsuarioResponse>(publico.PostAsJsonAsync(login + "/segundo-fator",
+                new { email, senha, codigo }), HttpStatusCode.OK);
+            Assert.NotNull(autenticado.AccessToken);
+            await Conferir(publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo }), HttpStatusCode.Unauthorized);
+
+            using var um = publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo = ativado.Codigos[0] });
+            using var dois = publico.PostAsJsonAsync(login + "/segundo-fator", new { email, senha, codigo = ativado.Codigos[0] });
+            var concorrentes = await Task.WhenAll(um, dois);
+            Assert.True(concorrentes.Count(r => r.IsSuccessStatusCode) == 1,
+                $"Respostas do login concorrente: {string.Join(", ", concorrentes.Select(r => r.StatusCode))}");
+            Assert.Equal(1, concorrentes.Count(r => r.StatusCode == HttpStatusCode.Unauthorized));
+            foreach (var resposta in concorrentes) resposta.Dispose();
+            using var contagem = await titular.GetFromJsonAsync<JsonDocument>(rota + "/codigos-recuperacao");
+            Assert.Equal(9, contagem!.RootElement.GetProperty("disponiveis").GetInt32());
+
+            relogio.Avancar();
+            codigo = GerarCodigoTotp(cadastro.Segredo, relogio.GetUtcNow());
+            var novos = await Salvar<CodigosTotp>(titular.PostAsJsonAsync(rota + "/codigos-recuperacao",
+                new { senha, codigo }), HttpStatusCode.OK);
+            Assert.Equal(10, novos.Codigos.Distinct().Count());
+            await Conferir(publico.PostAsJsonAsync(login + "/segundo-fator",
+                new { email, senha, codigo = ativado.Codigos[1] }), HttpStatusCode.Unauthorized);
+
+            using var segundaFabrica = new FabricaApi(conexao, opcoes, relogio);
+            using var segundaConexao = segundaFabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+            Autenticar(segundaConexao, sessao);
+            await Conferir(segundaConexao.PostAsJsonAsync(rota + "/desativacao",
+                new { senha, codigo = novos.Codigos[0] }), HttpStatusCode.NoContent);
+            Assert.False((await titular.GetFromJsonAsync<EstadoTotp>(rota))!.Ativo);
+            Assert.Equal(3, (await titular.GetFromJsonAsync<EventoTotp[]>(rota + "/historico"))!.Length);
+            await Conferir(publico.PostAsJsonAsync(login, new { email, senha }), HttpStatusCode.OK);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE seguranca.EventosSeguranca WHERE UsuarioId = {uid};
+                DELETE seguranca.MetodosAutenticacao WHERE UsuarioId = {uid};
+                DELETE seguranca.CodigosRecuperacao WHERE UsuarioId = {uid};
+                DELETE notificacoes.Notificacoes WHERE UsuarioId = {uid};
+                DELETE t FROM seguranca.TokensAtualizacao t JOIN seguranca.Sessoes s ON s.SessaoId = t.SessaoId WHERE s.UsuarioId = {uid};
+                DELETE seguranca.Sessoes WHERE UsuarioId = {uid};
+                DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
+                DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
+                """);
+        }
+    }
+
+    private static string GerarCodigoTotp(string base32, DateTimeOffset instante)
+    {
+        const string alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var segredo = new byte[20];
+        for (var i = 0; i < segredo.Length * 8; i++)
+        {
+            var valor = alfabeto.IndexOf(base32[i / 5]);
+            segredo[i / 8] |= (byte)(((valor >> (4 - i % 5)) & 1) << (7 - i % 8));
+        }
+        Span<byte> contador = stackalloc byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(contador, instante.ToUnixTimeSeconds() / 30);
+        var hash = System.Security.Cryptography.HMACSHA1.HashData(segredo, contador);
+        var valorDinamico = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(hash.AsSpan(hash[^1] % 16)) & 0x7FFFFFFF;
+        return (valorDinamico % 1_000_000).ToString("D6");
+    }
+
+    private sealed class RelogioTotp : TimeProvider
+    {
+        private DateTimeOffset agora = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => agora;
+        public void Avancar() => agora = agora.AddSeconds(30);
+    }
+
     private static async Task Conferir(Task<HttpResponseMessage> chamada, HttpStatusCode esperado)
     {
         using var resposta = await chamada;
@@ -432,7 +559,7 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
         cliente.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
     }
 
-    private sealed class FabricaApi(string conexao, DbContextOptions<ParallelMeDbContext> opcoes) : WebApplicationFactory<Program>
+    private sealed class FabricaApi(string conexao, DbContextOptions<ParallelMeDbContext> opcoes, TimeProvider? relogio = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -441,6 +568,7 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
             {
                 ["ConnectionStrings:ParallelMe"] = conexao,
                 ["OpenAI:ApiKey"] = "",
+                ["Seguranca:Totp:Chave"] = Convert.ToBase64String(Chave[..32]),
                 ["ConfirmacaoEmail:Smtp:Host"] = "",
                 ["Jwt:Issuer"] = Issuer,
                 ["Jwt:Audience"] = Issuer,
@@ -454,6 +582,11 @@ public sealed class ConfiguracoesOperacionaisSqlIntegrationTests
                     jwt.TokenValidationParameters.ValidAudience = Issuer;
                     jwt.TokenValidationParameters.IssuerSigningKey = new SymmetricSecurityKey(Chave);
                 });
+                if (relogio is not null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(relogio);
+                }
                 services.RemoveAll<ParallelMeDbContext>();
                 services.AddScoped(_ => new ParallelMeDbContext(opcoes));
             });

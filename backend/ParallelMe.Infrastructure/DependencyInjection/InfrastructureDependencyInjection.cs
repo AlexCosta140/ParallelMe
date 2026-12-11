@@ -68,6 +68,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IAtendimentoPrivacidade, AtendimentoPrivacidade>();
         
         services.AddScoped<IAutenticacaoRepository, AutenticacaoRepository>();
+        services.AddScoped<TotpConta>();
         services.AddScoped<IGestaoSessoes, GestaoSessoes>();
         services.AddScoped<IRecuperacaoSenha, RecuperacaoSenha>();
 
