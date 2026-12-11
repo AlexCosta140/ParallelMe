@@ -1,3 +1,4 @@
+using ParallelMe.Domain.Entities.Vidas;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -65,6 +66,8 @@ public sealed class FluxoPagamentosSqlIntegrationTests
         var provedorIa = Guid.NewGuid();
         var modeloIa = Guid.NewGuid();
         var anterior = await db.Planos.AsNoTracking().SingleAsync(p => p.CodigoPlano == "C");
+        var planoMenor = await db.Planos.AsNoTracking().SingleAsync(p => p.CodigoPlano == "B");
+        var vidas = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
         var provedor = await db.Database.SqlQueryRaw<ProvedorTeste>("""
             SELECT ProvedorPagamentoId, Ativo, DisponivelParaNovasTransacoes FROM pagamentos.Provedores
             WHERE Codigo = 'MERCADO_PAGO' AND Ambiente = 'TESTE'
@@ -213,6 +216,76 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.Contains((await renovacoes.EventosAsync(usuario, assinaturaId, 1, default))!,
                 e => e.Evento == "REGULARIZACAO_RENOVACAO" && e.StatusAnterior == "SUSPENSA");
 
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.Planos SET QuantidadeVidasIncluidas = 3 WHERE PlanoId = {anterior.PlanoId};
+                UPDATE assinaturas.Planos SET Ativo = 1, DisponivelParaVenda = 1, ValorMensal = 15.00, QuantidadeVidasIncluidas = 2
+                WHERE PlanoId = {planoMenor.PlanoId};
+                INSERT admin.PerfilPermissoes (PerfilAcessoId, PermissaoId)
+                SELECT {perfil}, PermissaoId FROM admin.Permissoes WHERE Codigo = 'COMERCIAL.CONSULTAR_MUDANCAS_PLANO';
+                """);
+            db.ChangeTracker.Clear();
+            db.AddRange(vidas.Select((id, indice) => new Vida
+            {
+                VidaId = id, Nome = $"Vida preservada {indice}", DataCriacao = agora.AddSeconds(indice),
+                StatusVida = StatusVidaEnum.Ativa
+            }));
+            await db.SaveChangesAsync();
+            db.AddRange(vidas.Select(vida => new ParticipanteVida
+            {
+                ParticipanteId = Guid.NewGuid(), UsuarioId = usuario, VidaId = vida, DataEntrada = agora,
+                Papel = PapelParticipanteVidaEnum.Proprietario
+            }));
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var mudancas = new DowngradesWeb(db);
+            Assert.Contains(await mudancas.OpcoesAsync(usuario, assinaturaId, default), p => p.PlanoId == planoMenor.PlanoId);
+            Assert.Equal(1, (await mudancas.ImpactoAsync(usuario, assinaturaId, planoMenor.PlanoId, default))!.VidasExcedentes);
+            Assert.Null(await mudancas.ImpactoAsync(Guid.NewGuid(), assinaturaId, planoMenor.PlanoId, default));
+            Assert.True(await mudancas.PodeConsultarAsync(usuario, default));
+            var cancelada = Guid.NewGuid();
+            Assert.Equal(ResultadoFinanceiro.Sucesso,
+                (await mudancas.AgendarAsync(usuario, assinaturaId, planoMenor.PlanoId, cancelada, default)).Item1);
+            Assert.Equal(ResultadoFinanceiro.Sucesso,
+                await mudancas.CancelarAsync(usuario, assinaturaId, cancelada, default));
+            var novaMudanca = Guid.NewGuid();
+            var criada = await mudancas.AgendarAsync(usuario, assinaturaId, planoMenor.PlanoId, novaMudanca, default);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, criada.Item1);
+            Assert.Equal(criada.Item2, (await mudancas.AgendarAsync(usuario, assinaturaId, planoMenor.PlanoId, novaMudanca, default)).Item2);
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await fluxo.PagarDowngradeAsync(usuario, assinaturaId, novaMudanca, Guid.NewGuid(), default)).Resultado);
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await fluxo.RenovarAsync(usuario, assinaturaId, Guid.NewGuid(), default)).Resultado);
+            Assert.Contains(await mudancas.FilaAsync(1, default), a => a.Id == novaMudanca);
+            Assert.Equal("AGENDADA", (await mudancas.RegistroAsync(novaMudanca, default))!.Status);
+            Assert.True((await mudancas.ResumoAsync(default)).Agendados > 0);
+            Assert.Equal(anterior.PlanoId, await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinaturaId)
+                .Select(a => a.PlanoId).SingleAsync());
+
+            var fimPago = DateTime.UtcNow.AddMinutes(-1);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.Assinaturas SET DataInicioVigencia = {fimPago.AddMonths(-1)}, DataFimPeriodoAtual = {fimPago}
+                WHERE AssinaturaId = {assinaturaId};
+                UPDATE assinaturas.AlteracoesAgendadas SET AplicarEm = {fimPago} WHERE AlteracaoAgendadaId = {novaMudanca};
+                """);
+            var idempotenciaMudanca = Guid.NewGuid();
+            var checkoutMudanca = await fluxo.PagarDowngradeAsync(usuario, assinaturaId, novaMudanca, idempotenciaMudanca, default);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, checkoutMudanca.Resultado);
+            Assert.Equal(15m, checkoutMudanca.Checkout!.Valor);
+            Assert.Equal(ResultadoFinanceiro.Conflito, await mudancas.CancelarAsync(usuario, assinaturaId, novaMudanca, default));
+            Assert.Equal(checkoutMudanca.Checkout.TransacaoId, (await fluxo.PagarDowngradeAsync(usuario,
+                assinaturaId, novaMudanca, idempotenciaMudanca, default)).Checkout!.TransacaoId);
+            remoto.Pagamentos[12005] = (checkoutMudanca.Checkout.TransacaoId, 15m);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12005, "downgrade", Assinar(12005, "downgrade"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12005, "downgrade", Assinar(12005, "downgrade"), default));
+            Assert.Equal("APLICADA", (await mudancas.ObterAsync(usuario, assinaturaId, novaMudanca, default))!.Status);
+            Assert.Equal(2, (await mudancas.HistoricoAsync(usuario, assinaturaId, 1, default)).Count);
+            Assert.Equal(planoMenor.PlanoId, await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinaturaId)
+                .Select(a => a.PlanoId).SingleAsync());
+            Assert.Equal(2, await db.Vidas.AsNoTracking().CountAsync(v => vidas.Contains(v.VidaId) && v.StatusVida == StatusVidaEnum.Ativa));
+            Assert.Equal(StatusVidaEnum.Inativa, await db.Vidas.AsNoTracking().Where(v => v.VidaId == vidas[2])
+                .Select(v => v.StatusVida).SingleAsync());
         }
         finally
         {
@@ -227,6 +300,7 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 DELETE pagamentos.Transacoes WHERE UsuarioId = {usuario};
                 DELETE assinaturas.HistoricoAssinaturas WHERE UsuarioId = {usuario};
                 DELETE assinaturas.CiclosAssinatura WHERE AssinaturaId IN (SELECT AssinaturaId FROM assinaturas.Assinaturas WHERE UsuarioId = {usuario});
+                DELETE assinaturas.AlteracoesAgendadas WHERE SolicitadaPorUsuarioId = {usuario};
                 DELETE assinaturas.Assinaturas WHERE UsuarioId = {usuario};
                 DELETE ia.MovimentacoesCreditos WHERE UsuarioId = {usuario};
                 DELETE ia.Consumo WHERE UsuarioId = {usuario};
@@ -241,6 +315,13 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 DELETE admin.PerfilPermissoes WHERE PerfilAcessoId = {perfil};
                 DELETE admin.Administradores WHERE AdministradorId = {operador};
                 DELETE admin.PerfisAcesso WHERE PerfilAcessoId = {perfil};
+                DELETE vidas.Participantes WHERE VidaId IN ({vidas[0]}, {vidas[1]}, {vidas[2]});
+                DELETE vidas.Vidas WHERE VidaId IN ({vidas[0]}, {vidas[1]}, {vidas[2]});
+                UPDATE assinaturas.Planos SET QuantidadeVidasIncluidas = {anterior.QuantidadeVidasIncluidas}
+                WHERE PlanoId = {anterior.PlanoId};
+                UPDATE assinaturas.Planos SET QuantidadeVidasIncluidas = {planoMenor.QuantidadeVidasIncluidas},
+                    Ativo = {planoMenor.Ativo}, DisponivelParaVenda = {planoMenor.DisponivelParaVenda}, ValorMensal = {planoMenor.ValorMensal}
+                WHERE PlanoId = {planoMenor.PlanoId};
                 UPDATE pagamentos.Provedores SET Ativo = {provedor.Ativo},
                     DisponivelParaNovasTransacoes = {provedor.DisponivelParaNovasTransacoes}
                 WHERE ProvedorPagamentoId = {provedor.ProvedorPagamentoId};

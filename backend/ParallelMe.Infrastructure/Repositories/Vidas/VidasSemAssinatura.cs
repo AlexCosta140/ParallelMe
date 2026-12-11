@@ -7,13 +7,19 @@ namespace ParallelMe.Infrastructure.Repositories.Vidas;
 internal static class VidasSemAssinatura
 {
     // Executado dentro da transação comercial com bloqueio da conta já adquirido.
-    internal static async Task InativarAsync(ParallelMeDbContext db, Guid usuario, DateTime agora, CancellationToken ct)
+    internal static Task InativarAsync(ParallelMeDbContext db, Guid usuario, DateTime agora, CancellationToken ct)
+        => InativarExcedentesAsync(db, usuario, 0, agora, ct);
+
+    internal static async Task InativarExcedentesAsync(ParallelMeDbContext db, Guid usuario, int limite, DateTime agora, CancellationToken ct)
     {
-        var vidas = await db.ParticipantesVida.AsNoTracking().Where(p => p.UsuarioId == usuario &&
-            p.Papel == PapelParticipanteVidaEnum.Proprietario && p.StatusParticipacao == StatusParticipacaoVidaEnum.Ativo)
-            .Select(p => p.VidaId).OrderBy(id => id).ToListAsync(ct);
+        var vidas = await (from p in db.ParticipantesVida.AsNoTracking()
+                           join v in db.Vidas.AsNoTracking() on p.VidaId equals v.VidaId
+                           where p.UsuarioId == usuario && p.Papel == PapelParticipanteVidaEnum.Proprietario &&
+                               p.StatusParticipacao == StatusParticipacaoVidaEnum.Ativo && v.StatusVida == StatusVidaEnum.Ativa
+                           orderby v.DataCriacao, v.VidaId
+                           select v.VidaId).Skip(limite).ToListAsync(ct);
         var seguranca = new SegurancaVida(db);
-        foreach (var vida in vidas)
+        foreach (var vida in vidas.Order())
         {
             var registro = await seguranca.BloquearVida(vida, ct);
             if (registro?.StatusVida != StatusVidaEnum.Ativa)

@@ -129,6 +129,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<MercadoPago>();
         services.AddScoped<FluxoPagamentos>();
         services.AddScoped<RenovacoesAssinatura>();
+        services.AddScoped<DowngradesWeb>();
         services.AddScoped<AlertasArmazenamento>();
         services.AddScoped<CancelamentoAssinatura>();
         services.AddScoped<ICancelamentoAssinatura>(sp => sp.GetRequiredService<CancelamentoAssinatura>());
