@@ -139,7 +139,7 @@ public sealed class EntregaConfirmacaoEmail(
         return true;
     }
 
-    private static string Decifrar(byte[] chave, Guid id, string campo, byte[] envelope)
+    internal static string Decifrar(byte[] chave, Guid id, string campo, byte[] envelope)
     {
         if (envelope.Length < 28)
             throw new CryptographicException("Envelope inválido.");

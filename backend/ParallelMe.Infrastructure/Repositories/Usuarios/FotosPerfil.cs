@@ -2,15 +2,19 @@ using System.Buffers.Binary;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
 using static ParallelMe.Application.Abstractions.Usuarios.StatusFotoPerfil;
 
 namespace ParallelMe.Infrastructure.Repositories.Usuarios;
 
-public sealed class FotosPerfil(ParallelMeDbContext db) : IFotoPerfil
+public sealed class FotosPerfil(ParallelMeDbContext db, IObjetosPrivados? objetos = null) : IFotoPerfil
 {
-    public Task<FotoPerfil?> ObterAsync(Guid leitor, Guid titular, CancellationToken ct)
-        => db.Database.SqlQuery<FotoPerfil>($"""
-            SELECT f.TipoMime, f.Conteudo
+    private sealed record FotoHibrida(string TipoMime, byte[]? Conteudo, Guid? ChaveNuvem, byte[]? HashNuvem);
+
+    public async Task<FotoPerfil?> ObterAsync(Guid leitor, Guid titular, CancellationToken ct)
+    {
+        var foto = await db.Database.SqlQuery<FotoHibrida>($"""
+            SELECT f.TipoMime, f.Conteudo, f.ChaveNuvem, f.HashNuvem
             FROM usuarios.FotosPerfil f
             JOIN usuarios.Usuarios u ON u.UsuarioId = f.UsuarioId
             WHERE f.UsuarioId = {titular} AND u.StatusConta = 2 AND u.EmailConfirmado = 1
@@ -21,6 +25,9 @@ public sealed class FotosPerfil(ParallelMeDbContext db) : IFotoPerfil
                     WHERE leitor.UsuarioId = {leitor} AND titular.UsuarioId = {titular}
                         AND leitor.StatusParticipacao = 1 AND titular.StatusParticipacao = 1 AND v.StatusVida = 1))
             """).SingleOrDefaultAsync(ct);
+        return foto is null ? null : new(foto.TipoMime,
+            await ConteudoHibrido.LerAsync(foto.Conteudo, foto.ChaveNuvem, foto.HashNuvem, objetos, ct));
+    }
 
     public async Task<StatusFotoPerfil> SalvarAsync(Guid usuario, byte[] conteudo, CancellationToken ct)
     {
@@ -32,7 +39,7 @@ public sealed class FotosPerfil(ParallelMeDbContext db) : IFotoPerfil
             return NaoEncontrado;
         var rota = $"/api/usuarios/{usuario:D}/foto";
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE usuarios.FotosPerfil SET TipoMime = {mime}, Conteudo = {conteudo} WHERE UsuarioId = {usuario};
+            UPDATE usuarios.FotosPerfil SET TipoMime = {mime}, Conteudo = {conteudo}, ChaveNuvem = NULL, HashNuvem = NULL WHERE UsuarioId = {usuario};
             IF @@ROWCOUNT = 0
                 INSERT usuarios.FotosPerfil (UsuarioId, TipoMime, Conteudo) VALUES ({usuario}, {mime}, {conteudo});
             UPDATE usuarios.Usuarios SET FotoPerfilUrl = {rota}, DataAlteracao = SYSUTCDATETIME()

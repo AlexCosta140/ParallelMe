@@ -4,11 +4,12 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.Abstractions.Suporte;
 using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Armazenamento;
 using static ParallelMe.Application.Abstractions.Suporte.StatusAnexoChamado;
 
 namespace ParallelMe.Infrastructure.Repositories.Suporte;
 
-public sealed class AnexosChamado(ParallelMeDbContext db) : IAnexosChamado
+public sealed class AnexosChamado(ParallelMeDbContext db, IObjetosPrivados? objetos = null) : IAnexosChamado
 {
     private const int LimitePorContexto = 5;
     private const int TamanhoPagina = 30;
@@ -16,6 +17,8 @@ public sealed class AnexosChamado(ParallelMeDbContext db) : IAnexosChamado
 
     private sealed record UploadExistente(Guid ChamadoId, Guid EnviadoPorUsuarioId, Guid? MensagemChamadoId,
         string NomeArquivo, string? HashSHA256, bool Excluido, string? ContextoEnvio);
+
+    private sealed record AnexoHibrido(string NomeArquivo, byte[]? Conteudo, Guid? ChaveNuvem, byte[]? HashNuvem);
 
     private Task<bool> PodeAtenderAsync(Guid usuario, CancellationToken ct) =>
         db.Database.SqlQuery<int>($"""
@@ -60,8 +63,8 @@ public sealed class AnexosChamado(ParallelMeDbContext db) : IAnexosChamado
         if (atendente && !await PodeAtenderAsync(usuario, ct))
             return new(Proibido);
 
-        var arquivo = await db.Database.SqlQuery<ConteudoAnexoChamado>($"""
-            SELECT a.NomeArquivo, b.Conteudo
+        var arquivo = await db.Database.SqlQuery<AnexoHibrido>($"""
+            SELECT a.NomeArquivo, b.Conteudo, b.ChaveNuvem, b.HashNuvem
             FROM suporte.AnexosChamado a
             JOIN suporte.ConteudosAnexosChamado b ON b.AnexoChamadoId = a.AnexoChamadoId
             JOIN suporte.Chamados c ON c.ChamadoId = a.ChamadoId
@@ -73,7 +76,8 @@ public sealed class AnexosChamado(ParallelMeDbContext db) : IAnexosChamado
                     AND ({atendente} = 1 OR m.NotaInterna = 0)))
             """).SingleOrDefaultAsync(ct);
         await tx.CommitAsync(ct);
-        return arquivo is null ? new(NaoEncontrado) : new(Sucesso, arquivo);
+        return arquivo is null ? new(NaoEncontrado) : new(Sucesso, new(arquivo.NomeArquivo,
+            await ConteudoHibrido.LerAsync(arquivo.Conteudo, arquivo.ChaveNuvem, arquivo.HashNuvem, objetos, ct)));
     }
 
     public async Task<StatusAnexoChamado> EnviarAsync(Guid usuario, Guid chamado, Guid anexo, Guid? mensagem,

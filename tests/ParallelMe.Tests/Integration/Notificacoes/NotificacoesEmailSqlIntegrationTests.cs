@@ -149,6 +149,72 @@ public sealed class NotificacoesEmailSqlIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task PushEntregaUmaVezEExcluiTokenAoEncerrarSessao()
+    {
+        var conexao = Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+            ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+        var opcoes = new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options;
+        await using var db = new ParallelMeDbContext(opcoes);
+        Assert.Equal("ParallelMe_Test", await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());
+        var usuario = NovoUsuario();
+        var uid = usuario.UsuarioId;
+        var sessao = Sessao.Criar(uid, null, null, null, DateTime.UtcNow.AddMinutes(30));
+        var alerta = Guid.NewGuid();
+        var anterior = Guid.NewGuid();
+        var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Push:Habilitado"] = "true",
+            ["Push:ChaveCifragem"] = Convert.ToBase64String(Chave[..32])
+        }).Build();
+        var transporte = new PushTeste();
+        var push = new DispositivosPush(db, transporte, configuracao);
+        try
+        {
+            db.Add(usuario);
+            await db.SaveChangesAsync();
+            db.Add(sessao);
+            await db.SaveChangesAsync();
+            await InserirAlertaAsync(db, anterior, uid, DateTime.UtcNow.AddMinutes(-1));
+            var token = Guid.NewGuid().ToString("N");
+            var dispositivo = await push.RegistrarAsync(uid, sessao.SessaoId, token, default);
+            Assert.NotNull(dispositivo);
+            Assert.Equal(dispositivo, await push.RegistrarAsync(uid, sessao.SessaoId, token, default));
+            Assert.Equal(dispositivo, Assert.Single(await push.ListarAsync(uid, sessao.SessaoId, default)));
+            await InserirAlertaAsync(db, alerta, uid, DateTime.UtcNow.AddMilliseconds(100));
+            await push.ProcessarAsync(default);
+            await push.ProcessarAsync(default);
+            Assert.Equal((token, alerta), Assert.Single(transporte.Entregas));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE seguranca.Sessoes SET StatusSessao = 'ENCERRADA', DataEncerramento = SYSUTCDATETIME(), MotivoEncerramento = 'TESTE' WHERE SessaoId = {sessao.SessaoId}
+                """);
+            Assert.Empty(await push.ListarAsync(uid, sessao.SessaoId, default));
+            Assert.Empty(await db.Database.SqlQuery<int>($"""
+                SELECT 1 AS [Value] FROM notificacoes.FilaPush WHERE NotificacaoId = {alerta}
+                """).ToListAsync());
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE notificacoes.DispositivosPush WHERE UsuarioId = {uid};
+                DELETE notificacoes.Notificacoes WHERE UsuarioId = {uid};
+                DELETE seguranca.Sessoes WHERE UsuarioId = {uid};
+                DELETE usuarios.Credenciais WHERE UsuarioId = {uid};
+                DELETE usuarios.Usuarios WHERE UsuarioId = {uid};
+                """);
+        }
+    }
+
+    private sealed class PushTeste : ITransportePush
+    {
+        public List<(string Token, Guid Notificacao)> Entregas { get; } = [];
+        public Task<ResultadoPush> EnviarAsync(string token, Guid notificacao, CancellationToken ct)
+        {
+            Entregas.Add((token, notificacao));
+            return Task.FromResult(ResultadoPush.Enviado);
+        }
+    }
+
     private static Task InserirAlertaAsync(ParallelMeDbContext db, Guid id, Guid usuario, DateTime? criacao, bool arquivada = false)
         => db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT notificacoes.Notificacoes (NotificacaoId, UsuarioId, TipoNotificacaoId, Titulo, Mensagem,

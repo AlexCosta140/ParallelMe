@@ -254,6 +254,7 @@ public sealed class DesidentificacaoConta(ParallelMeDbContext db, IEncerramentoC
             FROM usuarios.Usuarios u WHERE u.UsuarioId = {usuario};
 
             DELETE usuarios.FotosPerfil WHERE UsuarioId = {usuario};
+            DELETE notificacoes.DispositivosPush WHERE UsuarioId = {usuario};
             DELETE usuarios.IdentidadesExternas WHERE UsuarioId = {usuario};
             DELETE usuarios.ConfirmacoesEmail WHERE UsuarioId = {usuario};
             DELETE usuarios.HistoricoSenhas WHERE UsuarioId = {usuario};
