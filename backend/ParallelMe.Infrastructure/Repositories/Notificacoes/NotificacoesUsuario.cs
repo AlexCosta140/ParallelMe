@@ -9,17 +9,37 @@ public sealed class NotificacoesUsuario(ParallelMeDbContext db) : INotificacoesU
 {
     private const int TamanhoPagina = 30;
 
+    private IQueryable<NotificacaoUsuario> Visiveis(Guid usuario) => db.Database.SqlQuery<NotificacaoUsuario>($"""
+        SELECT n.NotificacaoId, t.Codigo AS Tipo, n.Titulo, n.Mensagem, n.Prioridade,
+            n.EntidadeTipo, n.EntidadeId, n.Lida, n.DataLeitura, n.Arquivada, n.DataCriacao
+        FROM notificacoes.Notificacoes n JOIN notificacoes.Tipos t ON t.TipoNotificacaoId = n.TipoNotificacaoId
+        WHERE n.UsuarioId = {usuario} AND (n.DataExpiracao IS NULL OR n.DataExpiracao > SYSUTCDATETIME())
+        """);
+
     public async Task<IReadOnlyList<NotificacaoUsuario>> ListarAsync(Guid usuario, int pagina, bool somenteNaoLidas,
-        bool arquivadas, CancellationToken ct) =>
-        await db.Database.SqlQuery<NotificacaoUsuario>($"""
-            SELECT n.NotificacaoId, t.Codigo AS Tipo, n.Titulo, n.Mensagem, n.Prioridade,
-                n.EntidadeTipo, n.EntidadeId, n.Lida, n.DataLeitura, n.Arquivada, n.DataCriacao
-            FROM notificacoes.Notificacoes n JOIN notificacoes.Tipos t ON t.TipoNotificacaoId = n.TipoNotificacaoId
-            WHERE n.UsuarioId = {usuario} AND n.Arquivada = {arquivadas}
-                AND ({somenteNaoLidas} = 0 OR n.Lida = 0)
-                AND (n.DataExpiracao IS NULL OR n.DataExpiracao > SYSUTCDATETIME())
-            """).OrderByDescending(n => n.DataCriacao).ThenBy(n => n.NotificacaoId)
+        bool arquivadas, CancellationToken ct)
+        => await Visiveis(usuario).Where(n => n.Arquivada == arquivadas && (!somenteNaoLidas || !n.Lida))
+            .OrderByDescending(n => n.DataCriacao).ThenBy(n => n.NotificacaoId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+
+    public Task<NotificacaoUsuario?> ObterAsync(Guid usuario, Guid id, CancellationToken ct)
+        => Visiveis(usuario).SingleOrDefaultAsync(n => n.NotificacaoId == id, ct);
+
+    public Task<int> MarcarTodasLidasAsync(Guid usuario, DateTime? ate, CancellationToken ct)
+        => db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @agora datetime2(3) = SYSUTCDATETIME();
+            UPDATE notificacoes.Notificacoes SET Lida = 1, DataLeitura = COALESCE(DataLeitura, @agora)
+            WHERE UsuarioId = {usuario} AND Lida = 0 AND Arquivada = 0
+                AND (DataExpiracao IS NULL OR DataExpiracao > @agora)
+                AND DataCriacao <= COALESCE({ate}, @agora);
+            """, ct);
+
+    public async Task<bool> MarcarNaoLidaAsync(Guid usuario, Guid id, CancellationToken ct)
+        => await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE notificacoes.Notificacoes SET Lida = 0, DataLeitura = NULL
+            WHERE UsuarioId = {usuario} AND NotificacaoId = {id}
+                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME());
+            """, ct) == 1;
 
     public Task<int> ContarNaoLidasAsync(Guid usuario, CancellationToken ct) =>
         db.Database.SqlQuery<int>($"""
