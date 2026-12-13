@@ -101,6 +101,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ICategoriasConteudo, CategoriasConteudo>();
         services.AddScoped<ExpurgoAnexosHistoria>();
         services.AddScoped<ExpurgoVidas>();
+        services.AddScoped<ExpurgoConteudos>();
         services.AddScoped<IConversasVida, ConversasVida>();
         services.AddScoped<IExportacaoConversa, ConversasVida>();
         services.AddScoped<GestaoCompartilhamentos>();

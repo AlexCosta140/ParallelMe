@@ -49,6 +49,8 @@ if (builder.Configuration.GetValue("Missoes:ProcessarLembretes", true))
     builder.Services.AddHostedService<LembretesMissoesWorker>();
 if (builder.Configuration.GetValue<bool>("Vidas:ProcessarExpurgos"))
     builder.Services.AddHostedService<ExpurgoVidasWorker>();
+if (builder.Configuration.GetValue<bool>("Vidas:ProcessarExpurgoConteudos"))
+    builder.Services.AddHostedService<ExpurgoConteudosWorker>();
 if (builder.Configuration.GetValue("Armazenamento:ProcessarAlertas", true))
     builder.Services.AddHostedService<AlertasArmazenamentoWorker>();
 if (builder.Configuration.GetValue<bool>("Assinaturas:ProcessarEncerramentos"))
