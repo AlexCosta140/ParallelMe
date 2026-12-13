@@ -11,8 +11,9 @@ using ParallelMe.Infrastructure.Repositories.Seguranca;
 
 namespace ParallelMe.Infrastructure.Repositories.Privacidade;
 
-public sealed class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHasher hasher,
-    IUsuarioRepository usuarios, IAceitesPoliticas aceites, IDireitosTitular direitos, IConsultasComerciais comercial)
+public sealed partial class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHasher hasher,
+    IUsuarioRepository usuarios, IAceitesPoliticas aceites, IDireitosTitular direitos, IConsultasComerciais comercial,
+    IPreferenciasUsuarioRepository preferenciasConta)
     : IExportacoesDadosPessoais
 {
     private const int TamanhoPagina = 30;
@@ -114,6 +115,21 @@ public sealed class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHa
             SecaoDadosPessoais.Conversas => ("conversas", await ConversasAsync(usuario, pagina, ct)),
             SecaoDadosPessoais.Suporte => ("suporte", await SuporteAsync(usuario, pagina, ct)),
             SecaoDadosPessoais.Arquivos => ("arquivos", await ArquivosAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Chats => ("chats", await ChatsAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Comentarios => ("comentarios", await ComentariosAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Notificacoes => ("notificacoes", await NotificacoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.PreferenciasNotificacoes => ("preferencias-notificacoes", await PreferenciasNotificacoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.PreferenciasConta => ("preferencias-conta", await preferenciasConta.ObterAsync(usuario, ct) as object),
+            SecaoDadosPessoais.Onboarding => ("onboarding", await OnboardingAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Sessoes => ("sessoes", await SessoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.IdentidadesExternas => ("identidades-externas", await IdentidadesExternasAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Assinatura => ("assinatura", new { assinatura = await comercial.AssinaturaAsync(usuario, ct) }),
+            SecaoDadosPessoais.Creditos => ("creditos", new
+            {
+                saldo = await comercial.SaldoCreditosAsync(usuario, ct),
+                consumo = await comercial.ConsumoAsync(usuario, pagina, ct)
+            }),
+            SecaoDadosPessoais.Armazenamento => ("armazenamento", new { cota = await comercial.ArmazenamentoAsync(usuario, ct) }),
             _ => throw new ArgumentOutOfRangeException(nameof(secao))
         };
         await tx.CommitAsync(ct);

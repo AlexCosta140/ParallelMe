@@ -104,6 +104,35 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             {
                 Titulo = "Memória própria", Conteudo = "Memória que escrevi", Classificacao = 1
             }), HttpStatusCode.Created);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT usuarios.ProgressoOnboarding (UsuarioId, EtapaOnboardingId, Status, DataInicio)
+                SELECT TOP (1) {dono}, EtapaOnboardingId, 'EM_ANDAMENTO', SYSUTCDATETIME()
+                FROM usuarios.EtapasOnboarding WHERE Ativa = 1 ORDER BY EtapaOnboardingId;
+                INSERT usuarios.IdentidadesExternas (UsuarioId, Provedor, IdentificadorExterno)
+                VALUES ({dono}, 1, {dono.ToString("D")});
+                """);
+            var chat = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT vidas.ChatsVida (ChatId, VidaId, CriadoPor, Chave, HashPedido, Tipo)
+                VALUES ({chat}, {vida}, {dono}, {chat}, HASHBYTES('SHA2_256', 'teste'), 'DIRETO');
+                INSERT vidas.MensagensChatVida (ChatId, AutorId, Chave, Texto)
+                VALUES ({chat}, {dono}, NEWID(), N'Meu texto no chat'),
+                    ({chat}, {outro}, NEWID(), N'Texto do outro participante');
+
+                INSERT vidas.ComentariosConteudo (ComentarioId, HistoriaId, AutorId, Chave, Texto)
+                SELECT NEWID(), HistoriaId, {dono}, NEWID(), N'Meu comentário'
+                FROM vidas.Historias WHERE VidaId = {vida} AND CriadoPorUsuarioId = {dono};
+                INSERT vidas.ComentariosConteudo (ComentarioId, HistoriaId, AutorId, Chave, Texto)
+                SELECT NEWID(), HistoriaId, {outro}, NEWID(), N'Comentário do outro'
+                FROM vidas.Historias WHERE VidaId = {vida} AND CriadoPorUsuarioId = {dono};
+
+                INSERT notificacoes.Notificacoes (UsuarioId, TipoNotificacaoId, Titulo, Mensagem, Prioridade)
+                SELECT {dono}, TipoNotificacaoId, N'Meu alerta', N'Aviso da conta', 'NORMAL'
+                FROM notificacoes.Tipos WHERE Codigo = 'ARMAZENAMENTO_70';
+                INSERT notificacoes.PreferenciasUsuario (UsuarioId, TipoNotificacaoId, CanalNotificacaoId, Habilitada)
+                SELECT {dono}, t.TipoNotificacaoId, c.CanalNotificacaoId, 0
+                FROM notificacoes.Tipos t CROSS JOIN notificacoes.Canais c WHERE t.Codigo = 'ARMAZENAMENTO_70' AND c.Codigo = 'APP';
+                """);
             await Conferir(cliente.PostAsJsonAsync("/api/privacidade/solicitacoes",
                 new SolicitarDireitoRequest { Tipo = "PORTABILIDADE", Descricao = "Meu pedido" }), HttpStatusCode.Created);
 
@@ -147,6 +176,30 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             Assert.False(exportado.TryGetProperty("chaveObjeto", out _));
             await Conferir(outroDispositivo.GetAsync($"{rota}/conversas"), HttpStatusCode.NotFound);
 
+            Assert.Equal("Meu texto no chat", Assert.Single((await BaixarAsync(cliente, $"{rota}/chats")).EnumerateArray())
+                .GetProperty("texto").GetString());
+            Assert.Equal("Meu comentário", Assert.Single((await BaixarAsync(cliente, $"{rota}/comentarios")).EnumerateArray())
+                .GetProperty("texto").GetString());
+            Assert.Equal("Meu alerta", Assert.Single((await BaixarAsync(cliente, $"{rota}/notificacoes")).EnumerateArray())
+                .GetProperty("titulo").GetString());
+            var preferencia = Assert.Single((await BaixarAsync(cliente, $"{rota}/preferencias-notificacoes")).EnumerateArray());
+            Assert.Equal("APP", preferencia.GetProperty("canal").GetString());
+            Assert.False(preferencia.GetProperty("habilitada").GetBoolean());
+            Assert.Equal("pt-BR", (await BaixarAsync(cliente, $"{rota}/preferencias-conta")).GetProperty("idioma").GetString());
+            var progresso = Assert.Single((await BaixarAsync(cliente, $"{rota}/onboarding")).EnumerateArray());
+            Assert.Equal("EM_ANDAMENTO", progresso.GetProperty("status").GetString());
+            var minhasSessoes = (await BaixarAsync(cliente, $"{rota}/sessoes")).EnumerateArray().ToArray();
+            Assert.Equal(2, minhasSessoes.Length);
+            Assert.DoesNotContain(minhasSessoes, item => item.GetProperty("sessaoId").GetGuid() == sessaoTerceiro.SessaoId);
+            var vinculo = Assert.Single((await BaixarAsync(cliente, $"{rota}/identidades-externas")).EnumerateArray());
+            Assert.Equal("google", vinculo.GetProperty("provedor").GetString());
+            Assert.False(vinculo.TryGetProperty("identificadorExterno", out _));
+            Assert.Equal(JsonValueKind.Null, (await BaixarAsync(cliente, $"{rota}/assinatura")).GetProperty("assinatura").ValueKind);
+            Assert.Equal(JsonValueKind.Array, (await BaixarAsync(cliente, $"{rota}/creditos")).GetProperty("consumo").ValueKind);
+            Assert.Equal(JsonValueKind.Null, (await BaixarAsync(cliente, $"{rota}/armazenamento")).GetProperty("cota").ValueKind);
+            await Conferir(outroDispositivo.GetAsync($"{rota}/chats"), HttpStatusCode.NotFound);
+            await Conferir(terceiro.GetAsync($"{rota}/comentarios"), HttpStatusCode.NotFound);
+
             await Conferir(outroDispositivo.DeleteAsync(rota), HttpStatusCode.NoContent);
             await Conferir(cliente.GetAsync($"{rota}/historias"), HttpStatusCode.NotFound);
             Assert.Equal("REVOGADA", (await cliente.GetFromJsonAsync<ExportacaoDadosPessoais>(rota))!.Status);
@@ -171,6 +224,11 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                     JOIN privacidade.SolicitacoesPrivacidade s ON h.SolicitacaoPrivacidadeId = s.SolicitacaoPrivacidadeId
                     WHERE s.UsuarioId = {dono};
                 DELETE privacidade.SolicitacoesPrivacidade WHERE UsuarioId = {dono};
+                DELETE usuarios.ProgressoOnboarding WHERE UsuarioId = {dono};
+                DELETE usuarios.IdentidadesExternas WHERE UsuarioId = {dono};
+                DELETE notificacoes.PreferenciasUsuario WHERE UsuarioId = {dono};
+                DELETE notificacoes.Notificacoes WHERE UsuarioId = {dono};
+                DELETE vidas.ChatsVida WHERE VidaId = {vida};
                 DELETE armazenamento.Arquivos WHERE ArquivoId = {arquivo};
                 DELETE suporte.MensagensChamado WHERE ChamadoId = {chamado};
                 DELETE suporte.Chamados WHERE ChamadoId = {chamado};
