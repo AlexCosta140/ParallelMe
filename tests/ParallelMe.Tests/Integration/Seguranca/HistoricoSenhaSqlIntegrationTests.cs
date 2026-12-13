@@ -23,7 +23,7 @@ public sealed class HistoricoSenhaSqlIntegrationTests
     private const string Outra = "ExemploOutra9!abc";
     private static readonly PasswordHasher Hash = new();
     private static ParallelMeDbContext Contexto() => new(new DbContextOptionsBuilder<ParallelMeDbContext>()
-        .UseSqlServer(@"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;", o => o.CommandTimeout(30)).Options);
+        .UseSqlServer(Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL") ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;", o => o.CommandTimeout(30)).Options);
     private static async Task Abrir(ParallelMeDbContext db)
     {
         await db.Database.OpenConnectionAsync();
