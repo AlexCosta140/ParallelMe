@@ -24,6 +24,8 @@ public sealed class ProntidaoBanco(IServiceScopeFactory scopes) : IHealthCheck
                 AND COL_LENGTH(N'ia.ConversaCompartilhamentos', N'VersaoPublico') IS NOT NULL
                 AND OBJECT_ID(N'ia.ConversaCompartilhamentosRecebidosArquivados', N'U') IS NOT NULL
                 AND OBJECT_ID(N'ia.HistoricoPublicoCompartilhamento', N'U') IS NOT NULL
+                AND OBJECT_ID(N'notificacoes.PreferenciasCanal', N'IF') IS NOT NULL
+                AND OBJECT_ID(N'notificacoes.usp_AlterarPreferenciasCanal', N'P') IS NOT NULL
                 THEN 1 ELSE 0 END AS [Value]
             """).SingleAsync(cancellationToken);
         return compativel == 1 ? HealthCheckResult.Healthy() :

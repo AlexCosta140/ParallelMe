@@ -123,6 +123,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ContinuidadeOperacional>();
         services.AddScoped<RevisoesRetencaoConta>();
         services.AddScoped<INotificacoesUsuario, NotificacoesUsuario>();
+        services.AddScoped<PreferenciasCanais>();
         services.AddScoped<IMonitorEmailTransacional, MonitorEmailTransacional>();
         services.AddScoped<AlertasCotaEmail>();
         services.AddScoped<IAlertasCotaEmail>(sp => sp.GetRequiredService<AlertasCotaEmail>());
