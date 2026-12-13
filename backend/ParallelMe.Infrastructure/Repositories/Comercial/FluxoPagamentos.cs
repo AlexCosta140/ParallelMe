@@ -142,7 +142,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
     }
 
     private async Task<(ResultadoFinanceiro Resultado, Pedido? Pedido)> PrepararCheckoutAsync(
-        Guid usuario, CheckoutRequest dados, Guid? renovacao, Guid? alteracao, CancellationToken ct)
+        Guid usuario, CheckoutRequest dados, Guid? renovacao, Guid? alteracao, CancellationToken ct, ConfirmacaoAdicionaisRenovacao? adicionais = null)
     {
         var chave = $"{usuario:N}:{dados.Idempotencia:N}";
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -156,7 +156,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             var existente = await Pedidos().SingleAsync(p => p.TransacaoId == anterior && p.UsuarioId == usuario, ct);
             return existente.TipoOrigem == dados.Tipo && existente.ReferenciaInternaId == dados.ProdutoId &&
                 (renovacao is null || existente.AssinaturaId == renovacao) && existente.AlteracaoPlanoId == alteracao &&
-                await UpgradeAsync(anterior, ct) is null
+                await UpgradeAsync(anterior, ct) is null && await MesmaSelecaoAdicionaisAsync(existente, adicionais, ct)
                 ? (ResultadoFinanceiro.Sucesso, existente) : (ResultadoFinanceiro.Conflito, null);
         }
 
@@ -207,6 +207,15 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
 
         if (oferta is null || oferta.Moeda != "BRL")
             return (ResultadoFinanceiro.NaoEncontrado, null);
+        CotacaoRenovacaoAdicionais? cotacaoAdicionais = null;
+        if (adicionais is not null && renovacao is Guid assinatura)
+        {
+            cotacaoAdicionais = await new SelecaoAdicionaisRenovacao(db).ParaCheckoutAsync(usuario, assinatura, adicionais, ct);
+            if (cotacaoAdicionais is null || cotacaoAdicionais.PlanoId != oferta.Id ||
+                cotacaoAdicionais.ValorPlano != oferta.Valor || cotacaoAdicionais.Total > 9999999999.99m)
+                return (ResultadoFinanceiro.Conflito, null);
+            oferta = oferta with { Valor = cotacaoAdicionais.Total, Nome = "ParallelMe - renovação com adicionais" };
+        }
         Guid? provedor = null;
         if (oferta.Valor > 0)
         {
@@ -224,6 +233,14 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             VALUES ({id}, {usuario}, {provedor}, {assinaturaId}, {dados.Tipo}, {oferta.Id}, {chave}, {oferta.Valor},
                 {oferta.Moeda}, {oferta.Nome}, {agora}, {expira}, {alteracao});
             """, ct);
+
+        if (cotacaoAdicionais is not null && adicionais is not null)
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT assinaturas.AdicionaisPagosRenovacao (TransacaoId, Vagas, PacoteEspacoId, EspacoBytes,
+                    ValorPlano, ValorVagas, ValorEspaco, VersaoSelecao)
+                VALUES ({id}, {cotacaoAdicionais.Vagas}, {cotacaoAdicionais.PacoteEspacoId}, {cotacaoAdicionais.EspacoBytes},
+                    {cotacaoAdicionais.ValorPlano}, {cotacaoAdicionais.ValorVagas}, {cotacaoAdicionais.ValorEspaco}, {adicionais.Versao});
+                """, ct);
 
         if (dados.Tipo == "CREDITOS")
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -445,6 +462,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             INSERT armazenamento.CiclosArmazenamento (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo,
                 CotaPlanoBytes, CotaAdicionalBytes, EspacoUtilizadoBytes)
             SELECT {uid}, {ciclo.ToString("D")}, {inicio}, {fim}, c.EspacoBytes,
+                COALESCE((SELECT r.EspacoBytes FROM assinaturas.AdicionaisPagosRenovacao r
+                    WHERE r.TransacaoId = {pedido.TransacaoId}), 0) +
                 COALESCE((SELECT SUM(pac.EspacoBytes)
                           FROM armazenamento.AssinaturasEspaco ae
                           JOIN armazenamento.PacotesEspaco pac ON pac.PacoteEspacoId = ae.PacoteEspacoId
@@ -454,6 +473,9 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
                           WHERE UsuarioProprietarioId = {uid} AND StatusArquivo IN ('ATIVO','NA_LIXEIRA')), 0)
             FROM armazenamento.CotasPlano c JOIN assinaturas.Planos p ON p.CodigoPlano = c.CodigoPlano
             WHERE p.PlanoId = {plano} AND c.Ativa = 1;
+            IF @@ROWCOUNT <> 1 AND EXISTS (SELECT 1 FROM assinaturas.AdicionaisPagosRenovacao
+                WHERE TransacaoId = {pedido.TransacaoId} AND EspacoBytes > 0)
+                THROW 51049, 'Cota de armazenamento da renovação exige conciliação.', 1;
             """, ct);
 
         if (pedido.AlteracaoPlanoId is Guid id)
