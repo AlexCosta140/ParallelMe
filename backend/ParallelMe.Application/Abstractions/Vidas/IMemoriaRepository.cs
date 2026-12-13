@@ -9,6 +9,7 @@ public interface IMemoriaRepository
     Task<MemoriaResponse?> ObterAsync(Guid usuario, Guid vida, Guid memoria, CancellationToken ct);
     Task<IReadOnlyList<MemoriaVersaoResponse>?> HistoricoAsync(Guid usuario, Guid vida, Guid memoria,
         int pagina, CancellationToken ct);
+    Task<MemoriaVersaoResponse?> ObterVersaoAsync(Guid usuario, Guid vida, Guid memoria, int versao, CancellationToken ct);
     Task<(ResultadoGravacaoMemoria Resultado, Guid Id)> GravarAsync(Guid usuario, Guid vida,
         Guid? memoria, MemoriaRequest dados, CancellationToken ct);
     Task<IReadOnlyList<SugestaoMemoriaResponse>?> ListarSugestoesAsync(Guid usuario, Guid vida,

@@ -9,6 +9,7 @@ public interface IHistoriaRepository
     Task<HistoriaResponse?> ObterAsync(Guid usuario, Guid vida, Guid historia, CancellationToken ct);
     Task<IReadOnlyList<HistoriaVersaoResponse>?> HistoricoAsync(Guid usuario, Guid vida, Guid historia,
         int pagina, CancellationToken ct);
+    Task<HistoriaVersaoResponse?> ObterVersaoAsync(Guid usuario, Guid vida, Guid historia, int versao, CancellationToken ct);
     Task<(ResultadoGravacaoHistoria Resultado, Guid Id)> GravarAsync(Guid usuario, Guid vida,
         Guid? historia, HistoriaRequest dados, CancellationToken ct);
     Task<IReadOnlyList<AnexoHistoria>?> ListarAnexosAsync(Guid usuario, Guid vida, Guid historia, int pagina, CancellationToken ct);
