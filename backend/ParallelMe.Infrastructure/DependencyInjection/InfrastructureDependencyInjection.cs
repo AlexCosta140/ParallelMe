@@ -121,6 +121,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<TriagemSuporte>();
         services.AddScoped<MetasAtendimento>();
         services.AddScoped<OrganizacaoAtendimento>();
+        services.AddScoped<CentralAjuda>();
         services.AddScoped<IndicadoresAtendimento>();
         services.AddScoped<IAnexosChamado, AnexosChamado>();
         services.AddScoped<IEditorialSuporte, EditorialSuporte>();
