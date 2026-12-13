@@ -53,6 +53,7 @@ public sealed class ProntidaoBanco(IServiceScopeFactory scopes) : IHealthCheck
                 AND OBJECT_ID(N'suporte.ChamadosAcompanhados', N'U') IS NOT NULL
                 AND OBJECT_ID(N'vidas.ItensLinhaTempo', N'V') IS NOT NULL
                 AND OBJECT_ID(N'vidas.ConteudosLixeira', N'V') IS NOT NULL
+                AND OBJECT_ID(N'usuarios.LembretesMissoes', N'U') IS NOT NULL
                 THEN 1 ELSE 0 END AS [Value]
             """).SingleAsync(cancellationToken);
         return compativel == 1 ? HealthCheckResult.Healthy() :
