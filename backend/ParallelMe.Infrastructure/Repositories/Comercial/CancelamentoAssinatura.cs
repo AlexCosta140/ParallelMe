@@ -16,7 +16,7 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
     public sealed record EncerramentoPendente(Guid AssinaturaId, Guid UsuarioId);
 
     private static bool PrePaga(Assinatura assinatura) => !assinatura.RenovacaoAutomatica &&
-        assinatura.ProvedorPagamento is "MERCADO_PAGO" or "PROMOCIONAL";
+        assinatura.ProvedorPagamento is "MERCADO_PAGO" or "PROMOCIONAL" or "FAKE";
 
     public async Task<(ResultadoCancelamentoAssinatura Resultado, CancelamentoAssinaturaResponse? Assinatura)> AlterarAsync(
         Guid usuario, bool cancelar, CancellationToken ct)
@@ -75,15 +75,15 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
             SELECT TOP ({TamanhoLote}) a.AssinaturaId, a.UsuarioId
             FROM assinaturas.Assinaturas a
             CROSS JOIN assinaturas.PoliticaRenovacaoWeb politica
-            WHERE a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+            WHERE a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
                 AND ((a.StatusAssinatura = 'ATIVA' AND a.DataFimPeriodoAtual <= {agora}
-                    AND ((a.ProvedorPagamento = 'MERCADO_PAGO' AND a.CancelamentoAgendado = 0 AND politica.ToleranciaDias > 0)
+                    AND ((a.ProvedorPagamento IN ('MERCADO_PAGO','FAKE') AND a.CancelamentoAgendado = 0 AND politica.ToleranciaDias > 0)
                         OR EXISTS (SELECT 1 FROM assinaturas.AlteracoesAgendadas d
                             WHERE d.AssinaturaId = a.AssinaturaId AND d.CanalWeb = 1 AND d.StatusAlteracao = 'AGENDADA')
                         OR NOT EXISTS (SELECT 1 FROM pagamentos.Transacoes p
                             WHERE p.UsuarioId = a.UsuarioId AND p.TipoOrigem = 'ASSINATURA'
                             AND p.StatusTransacao IN ('CRIADA','AGUARDANDO_PAGAMENTO') AND p.DataExpiracao > {agora})))
-                    OR (a.StatusAssinatura = 'EM_ATRASO' AND a.ProvedorPagamento = 'MERCADO_PAGO'
+                    OR (a.StatusAssinatura = 'EM_ATRASO' AND a.ProvedorPagamento IN ('MERCADO_PAGO','FAKE')
                         AND a.DataFimToleranciaPagamento <= {agora}))
             ORDER BY COALESCE(a.DataFimToleranciaPagamento, a.DataFimPeriodoAtual), a.AssinaturaId
             """).ToListAsync(ct);
@@ -113,14 +113,14 @@ public sealed class CancelamentoAssinatura(ParallelMeDbContext db, TimeProvider?
         DateTime? tolerancia = assinatura.DataFimToleranciaPagamento;
         if (anterior == "EM_ATRASO")
         {
-            if (assinatura.ProvedorPagamento != "MERCADO_PAGO" || tolerancia is null || tolerancia > agora)
+            if (assinatura.ProvedorPagamento is not ("MERCADO_PAGO" or "FAKE") || tolerancia is null || tolerancia > agora)
                 return false;
             status = "SUSPENSA";
             evento = "FIM_TOLERANCIA_PAGAMENTO";
         }
         else if (anterior == "ATIVA")
         {
-            var dias = assinatura.ProvedorPagamento == "MERCADO_PAGO" && !assinatura.CancelamentoAgendado
+            var dias = (assinatura.ProvedorPagamento is "MERCADO_PAGO" or "FAKE") && !assinatura.CancelamentoAgendado
                 ? await db.Database.SqlQueryRaw<int>("SELECT CONVERT(int, ToleranciaDias) AS [Value] FROM assinaturas.PoliticaRenovacaoWeb WHERE PoliticaId = 1")
                     .SingleAsync(ct) : 0;
             if (dias > 0 || (!assinatura.CancelamentoAgendado && await DowngradesWeb.PendenteAsync(db, id, ct)))

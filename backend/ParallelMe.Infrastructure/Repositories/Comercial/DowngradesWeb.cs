@@ -165,7 +165,7 @@ public sealed class DowngradesWeb(ParallelMeDbContext db)
         JOIN assinaturas.Planos p ON p.CodigoPlano < atual.CodigoPlano AND p.ValorMensal <= atual.ValorMensal
         JOIN armazenamento.CotasPlano c ON c.CodigoPlano = p.CodigoPlano AND c.Ativa = 1
         WHERE a.AssinaturaId = {assinatura} AND a.UsuarioId = {usuario} AND a.StatusAssinatura = 'ATIVA'
-            AND a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+            AND a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
             AND a.CancelamentoAgendado = 0 AND a.DataFimPeriodoAtual > SYSUTCDATETIME()
             AND p.Ativo = 1 AND p.DisponivelParaVenda = 1 AND p.Moeda = 'BRL' AND atual.Moeda = p.Moeda
         """);

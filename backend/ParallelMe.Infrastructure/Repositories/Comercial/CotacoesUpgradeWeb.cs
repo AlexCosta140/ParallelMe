@@ -55,7 +55,7 @@ public sealed class CotacoesUpgradeWeb(ParallelMeDbContext db, TimeProvider relo
             ) f
             WHERE a.UsuarioId = {usuario} AND a.AssinaturaId = {assinatura} AND a.StatusAssinatura = 'ATIVA'
                 AND a.CancelamentoAgendado = 0 AND a.RenovacaoAutomatica = 0
-                AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+                AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
                 AND f.PlanoId = a.PlanoId AND f.DataFim = a.DataFimPeriodoAtual
                 AND f.Moeda = 'BRL' AND destino.Moeda = f.Moeda AND destino.ValorMensal > f.ValorCobrado
                 AND EXISTS (SELECT 1 FROM armazenamento.CotasPlano c WHERE c.CodigoPlano = destino.CodigoPlano AND c.Ativa = 1)

@@ -23,6 +23,9 @@ public sealed class EstornoRequest
 }
 
 public sealed record CheckoutResponse(Guid TransacaoId, string Status, decimal Valor, string Moeda,
-    string? UrlCheckout, DateTime? DataExpiracao);
+    string? UrlCheckout, DateTime? DataExpiracao)
+{
+    public bool Simulado { get; init; }
+}
 public sealed record EstornoResponse(Guid ReembolsoId, string Status, decimal Valor);
 public enum ResultadoFinanceiro { Sucesso, NaoEncontrado, Conflito, Proibido }
