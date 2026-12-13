@@ -42,16 +42,33 @@ public sealed partial class TransportePushFcm(HttpClient http, IConfiguration co
         using var resposta = await http.SendAsync(pedido, ct);
         if (resposta.IsSuccessStatusCode)
             return ResultadoPush.Enviado;
-        if (resposta.StatusCode == HttpStatusCode.NotFound)
-        {
-            using var json = await resposta.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct);
-            if (json?.RootElement.TryGetProperty("error", out var erro) == true &&
-                erro.TryGetProperty("details", out var detalhes) && detalhes.ValueKind == JsonValueKind.Array &&
-                detalhes.EnumerateArray().Any(d => d.TryGetProperty("errorCode", out var codigo) && codigo.GetString() == "UNREGISTERED"))
-                return ResultadoPush.TokenInvalido;
-        }
+        if (resposta.StatusCode == HttpStatusCode.NotFound && await TokenNaoRegistradoAsync(resposta, ct))
+            return ResultadoPush.TokenInvalido;
+
         return resposta.StatusCode == HttpStatusCode.TooManyRequests || (int)resposta.StatusCode >= 500
             ? ResultadoPush.TentarNovamente : ResultadoPush.Falha;
+    }
+
+    private static async Task<bool> TokenNaoRegistradoAsync(HttpResponseMessage resposta, CancellationToken ct)
+    {
+        try
+        {
+            using var json = await resposta.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct);
+            return json?.RootElement.ValueKind == JsonValueKind.Object &&
+                json.RootElement.TryGetProperty("error", out var erro) && erro.ValueKind == JsonValueKind.Object &&
+                erro.TryGetProperty("details", out var detalhes) && detalhes.ValueKind == JsonValueKind.Array &&
+                detalhes.EnumerateArray().Any(d => d.ValueKind == JsonValueKind.Object &&
+                    d.TryGetProperty("errorCode", out var codigo) && codigo.ValueKind == JsonValueKind.String &&
+                    codigo.GetString() == "UNREGISTERED");
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private async Task<string> TokenAsync(CancellationToken ct)
