@@ -133,6 +133,30 @@ public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais
     public Task<IActionResult> Avatares(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
         => Baixar(id, SecaoDadosPessoais.Avatares, pagina, ct);
 
+    [HttpGet("{id:guid}/missoes")]
+    public Task<IActionResult> Missoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Missoes, pagina, ct);
+
+    [HttpGet("{id:guid}/etapas-missoes")]
+    public Task<IActionResult> EtapasMissoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.EtapasMissoes, pagina, ct);
+
+    [HttpGet("{id:guid}/bifurcacoes")]
+    public Task<IActionResult> Bifurcacoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Bifurcacoes, pagina, ct);
+
+    [HttpGet("{id:guid}/alternativas")]
+    public Task<IActionResult> Alternativas(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Alternativas, pagina, ct);
+
+    [HttpGet("{id:guid}/colecoes")]
+    public Task<IActionResult> Colecoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Colecoes, pagina, ct);
+
+    [HttpGet("{id:guid}/itens-colecoes")]
+    public Task<IActionResult> ItensColecoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.ItensColecoes, pagina, ct);
+
     private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))

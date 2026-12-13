@@ -131,6 +131,12 @@ public sealed partial class ExportacoesDadosPessoais(ParallelMeDbContext db, IPa
             }),
             SecaoDadosPessoais.Armazenamento => ("armazenamento", new { cota = await comercial.ArmazenamentoAsync(usuario, ct) }),
             SecaoDadosPessoais.Avatares => ("avatares", await AvataresAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Missoes => ("missoes", await MissoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.EtapasMissoes => ("etapas-missoes", await EtapasMissoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Bifurcacoes => ("bifurcacoes", await BifurcacoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Alternativas => ("alternativas", await AlternativasAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Colecoes => ("colecoes", await ColecoesAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.ItensColecoes => ("itens-colecoes", await ItensColecoesAsync(usuario, pagina, ct)),
             _ => throw new ArgumentOutOfRangeException(nameof(secao))
         };
         await tx.CommitAsync(ct);
