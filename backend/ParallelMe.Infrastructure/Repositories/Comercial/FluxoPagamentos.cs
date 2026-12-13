@@ -155,7 +155,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         {
             var existente = await Pedidos().SingleAsync(p => p.TransacaoId == anterior && p.UsuarioId == usuario, ct);
             return existente.TipoOrigem == dados.Tipo && existente.ReferenciaInternaId == dados.ProdutoId &&
-                (renovacao is null || existente.AssinaturaId == renovacao) && existente.AlteracaoPlanoId == alteracao
+                (renovacao is null || existente.AssinaturaId == renovacao) && existente.AlteracaoPlanoId == alteracao &&
+                await UpgradeAsync(anterior, ct) is null
                 ? (ResultadoFinanceiro.Sucesso, existente) : (ResultadoFinanceiro.Conflito, null);
         }
 
@@ -345,7 +346,11 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         }
         else if (pedido.TipoOrigem == "ASSINATURA" && pedido.ReferenciaInternaId is Guid plano)
         {
-            await AplicarAssinaturaAsync(pedido, plano, referencia, agora, ct);
+            var upgrade = await UpgradeAsync(pedido.TransacaoId, ct);
+            if (upgrade is null)
+                await AplicarAssinaturaAsync(pedido, plano, referencia, agora, ct);
+            else
+                await AplicarUpgradeAsync(pedido, upgrade, plano, agora, ct);
         }
         else
         {

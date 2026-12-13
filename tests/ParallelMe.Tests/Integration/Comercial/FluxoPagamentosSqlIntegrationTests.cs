@@ -476,6 +476,58 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, semVaga,
                 new() { Valor = valorVaga, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
             Assert.Equal("RESOLVIDA", (await conciliacao.ObterAsync(semVaga, default))!.Estado);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE f SET StatusCiclo = 'ATIVO' FROM armazenamento.CiclosArmazenamento f
+                JOIN armazenamento.ComprasEspacoWeb c ON c.CicloArmazenamentoId = f.CicloArmazenamentoId
+                WHERE c.TransacaoId = {tardia};
+                """);
+            var cotacoesAtuais = new CotacoesUpgradeWeb(db, TimeProvider.System);
+            var valorUpgrade = (await cotacoesAtuais.ObterAsync(usuario, assinaturaId, anterior.PlanoId, default))!.ValorProporcional;
+            var checkoutSemAplicacao = (await fluxo.CriarCheckoutUpgradeAsync(usuario, assinaturaId, anterior.PlanoId,
+                valorUpgrade, Guid.NewGuid(), default)).Checkout!;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE assinaturas.Planos SET ValorMensal = 26 WHERE PlanoId = {anterior.PlanoId}");
+            remoto.Pagamentos[12012] = (checkoutSemAplicacao.TransacaoId, valorUpgrade);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12012, "upgrade-sem-aplicacao", Assinar(12012, "upgrade-sem-aplicacao"), default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE assinaturas.Planos SET ValorMensal = 25 WHERE PlanoId = {anterior.PlanoId}");
+            Assert.Null(await fluxo.ListarUpgradesSemAplicacaoAsync(Guid.NewGuid(), 1, default));
+            Assert.Contains((await fluxo.ListarUpgradesSemAplicacaoAsync(usuario, 1, default))!,
+                item => item.TransacaoId == checkoutSemAplicacao.TransacaoId && item.Estado == "SEM_APLICACAO");
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, checkoutSemAplicacao.TransacaoId,
+                new() { Valor = valorUpgrade, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.DoesNotContain((await fluxo.ListarUpgradesSemAplicacaoAsync(usuario, 1, default))!,
+                item => item.TransacaoId == checkoutSemAplicacao.TransacaoId);
+            valorUpgrade = (await cotacoesAtuais.ObterAsync(usuario, assinaturaId, anterior.PlanoId, default))!.ValorProporcional;
+            var chaveUpgrade = Guid.NewGuid();
+            Assert.Equal(ResultadoFinanceiro.Conflito, (await fluxo.CriarCheckoutUpgradeAsync(usuario, assinaturaId,
+                anterior.PlanoId, valorUpgrade + 1m, chaveUpgrade, default)).Resultado);
+            var upgrade = (await fluxo.CriarCheckoutUpgradeAsync(usuario, assinaturaId,
+                anterior.PlanoId, valorUpgrade, chaveUpgrade, default)).Checkout!.TransacaoId;
+            Assert.Equal(upgrade, (await fluxo.CriarCheckoutUpgradeAsync(usuario, assinaturaId,
+                anterior.PlanoId, valorUpgrade, chaveUpgrade, default)).Checkout!.TransacaoId);
+            Assert.Null(await fluxo.ObterUpgradeAsync(Guid.NewGuid(), assinaturaId, upgrade, default));
+            Assert.Equal("AGUARDANDO", (await fluxo.ObterUpgradeAsync(usuario, assinaturaId, upgrade, default))!.Estado);
+
+            remoto.Pagamentos[12011] = (upgrade, valorUpgrade);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12011, "upgrade", Assinar(12011, "upgrade"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12011, "upgrade-reenvio", Assinar(12011, "upgrade-reenvio"), default));
+            var aplicado = (await fluxo.ObterUpgradeAsync(usuario, assinaturaId, upgrade, default))!;
+            Assert.Contains((await fluxo.ListarUpgradesAsync(usuario, assinaturaId, 1, default))!, item => item == aplicado);
+            Assert.Equal("APLICADO", aplicado.Estado);
+            Assert.Equal("PAGA", aplicado.StatusPagamento);
+            Assert.Equal(cotacaoUpgrade.CicloId, aplicado.CicloId);
+            Assert.Equal(cotacaoUpgrade.FimDoCiclo.UtcDateTime, await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinaturaId)
+                .Select(a => a.DataFimPeriodoAtual).SingleAsync());
+            Assert.Equal(anterior.PlanoId, await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinaturaId)
+                .Select(a => a.PlanoId).SingleAsync());
+            Assert.Equal(ResultadoFinanceiro.Conflito, (await fluxo.EstornarAsync(usuario, checkoutMudanca.Checkout.TransacaoId,
+                new() { Valor = 15m, Idempotencia = Guid.NewGuid() }, default)).Resultado);
+
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, upgrade,
+                new() { Valor = valorUpgrade, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.NotNull((await fluxo.ObterUpgradeAsync(usuario, assinaturaId, upgrade, default))!.RevertidoEm);
+            Assert.Equal(planoMenor.PlanoId, await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinaturaId)
+                .Select(a => a.PlanoId).SingleAsync());
         }
         finally
         {

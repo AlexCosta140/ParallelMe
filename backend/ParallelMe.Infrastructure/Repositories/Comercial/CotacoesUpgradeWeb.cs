@@ -25,15 +25,18 @@ public sealed class CotacoesUpgradeWeb(ParallelMeDbContext db, TimeProvider relo
         return ofertas.Select(o => Calcular(o, agora)).ToList();
     }
 
-    public async Task<CotacaoUpgradeWeb?> ObterAsync(Guid usuario, Guid assinatura, Guid destino, CancellationToken ct)
+    public Task<CotacaoUpgradeWeb?> ObterAsync(Guid usuario, Guid assinatura, Guid destino, CancellationToken ct)
+        => ObterNoInstanteAsync(usuario, assinatura, destino, relogio.GetUtcNow(), null, ct);
+
+    internal async Task<CotacaoUpgradeWeb?> ObterNoInstanteAsync(Guid usuario, Guid assinatura, Guid destino,
+        DateTimeOffset agora, Guid? ignorarTransacao, CancellationToken ct)
     {
-        var agora = relogio.GetUtcNow();
-        var oferta = await Ofertas(usuario, assinatura, agora.UtcDateTime)
+        var oferta = await Ofertas(usuario, assinatura, agora.UtcDateTime, ignorarTransacao)
             .SingleOrDefaultAsync(o => o.PlanoDestinoId == destino, ct);
         return oferta is null ? null : Calcular(oferta, agora);
     }
 
-    private IQueryable<Oferta> Ofertas(Guid usuario, Guid assinatura, DateTime agora)
+    private IQueryable<Oferta> Ofertas(Guid usuario, Guid assinatura, DateTime agora, Guid? ignorarTransacao = null)
         => db.Database.SqlQuery<Oferta>($"""
             SELECT a.AssinaturaId, f.CicloAssinaturaId AS CicloId, destino.PlanoId AS PlanoDestinoId, destino.Nome,
                 f.ValorCobrado AS ValorPagoNoCiclo, destino.ValorMensal AS ValorMensalDestino, destino.Moeda,
@@ -42,7 +45,7 @@ public sealed class CotacoesUpgradeWeb(ParallelMeDbContext db, TimeProvider relo
             JOIN assinaturas.Planos atual ON atual.PlanoId = a.PlanoId
             JOIN assinaturas.Planos destino ON destino.CodigoPlano > atual.CodigoPlano AND destino.Ativo = 1
                 AND destino.DisponivelParaVenda = 1 AND destino.Moeda = atual.Moeda
-                AND destino.ValorMensal > atual.ValorMensal
+                AND destino.ValorMensal > atual.ValorMensal AND destino.QuantidadeVidasIncluidas >= atual.QuantidadeVidasIncluidas
             CROSS APPLY (
                 SELECT TOP (1) c.CicloAssinaturaId, c.DataInicio, c.DataFim, c.ValorCobrado, c.PlanoId, c.Moeda
                 FROM assinaturas.CiclosAssinatura c
@@ -56,6 +59,8 @@ public sealed class CotacoesUpgradeWeb(ParallelMeDbContext db, TimeProvider relo
                 AND f.PlanoId = a.PlanoId AND f.DataFim = a.DataFimPeriodoAtual
                 AND f.Moeda = 'BRL' AND destino.Moeda = f.Moeda AND destino.ValorMensal > f.ValorCobrado
                 AND EXISTS (SELECT 1 FROM armazenamento.CotasPlano c WHERE c.CodigoPlano = destino.CodigoPlano AND c.Ativa = 1)
+                AND NOT EXISTS (SELECT 1 FROM assinaturas.UpgradesWeb u JOIN pagamentos.Transacoes p ON p.TransacaoId = u.TransacaoId
+                    WHERE p.CicloAssinaturaId = f.CicloAssinaturaId AND u.Estado = 'APLICADO')
                 AND NOT EXISTS (SELECT 1 FROM assinaturas.AlteracoesAgendadas m
                     WHERE m.AssinaturaId = a.AssinaturaId AND m.StatusAlteracao = 'AGENDADA')
                 AND NOT EXISTS (SELECT 1 FROM pagamentos.Reembolsos r
@@ -63,6 +68,7 @@ public sealed class CotacoesUpgradeWeb(ParallelMeDbContext db, TimeProvider relo
                     WHERE origem.AssinaturaId = a.AssinaturaId AND r.StatusReembolso IN ('SOLICITADO','PROCESSANDO'))
                 AND NOT EXISTS (SELECT 1 FROM pagamentos.Transacoes t WHERE t.UsuarioId = {usuario}
                     AND t.TipoOrigem = 'ASSINATURA' AND t.StatusTransacao IN ('CRIADA','AGUARDANDO_PAGAMENTO')
+                    AND ({ignorarTransacao} IS NULL OR t.TransacaoId <> {ignorarTransacao})
                     AND t.DataExpiracao > {agora})
             """).Where(_ => new SegurancaVida(db).Elegiveis(usuario).Any());
 
