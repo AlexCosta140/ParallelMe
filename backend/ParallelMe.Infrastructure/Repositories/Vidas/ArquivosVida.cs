@@ -1,0 +1,43 @@
+using Microsoft.EntityFrameworkCore;
+using ParallelMe.Application.Abstractions.Vidas;
+using ParallelMe.Application.DTOs.Vidas;
+
+namespace ParallelMe.Infrastructure.Repositories.Vidas;
+
+public sealed partial class HistoriaRepository
+{
+    public async Task<List<ArquivoVida>?> ListarArquivosAsync(Guid usuario, Guid vida, Guid? historia, int pagina, CancellationToken ct)
+    {
+        if (!await Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct) ||
+            (historia.HasValue && !await Visiveis(usuario, vida).AnyAsync(h => h.HistoriaId == historia, ct)))
+            return null;
+
+        return await ArquivosVisiveis(usuario, vida).Where(a => !historia.HasValue || a.HistoriaId == historia)
+            .OrderByDescending(a => a.DataUpload).ThenBy(a => a.ArquivoId).ThenBy(a => a.HistoriaId)
+            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
+
+    public async Task<ConteudoAnexoHistoria?> BaixarArquivoAsync(Guid usuario, Guid vida, Guid arquivo, CancellationToken ct)
+    {
+        var historia = await ArquivosVisiveis(usuario, vida).Where(a => a.ArquivoId == arquivo)
+            .OrderBy(a => a.HistoriaId).Select(a => (Guid?)a.HistoriaId).FirstOrDefaultAsync(ct);
+        return historia is Guid id ? await BaixarAnexoAsync(usuario, vida, id, arquivo, ct) : null;
+    }
+
+    private IQueryable<ArquivoVida> ArquivosVisiveis(Guid usuario, Guid vida)
+        => db.Database.SqlQuery<ArquivoVida>($"""
+            SELECT a.ArquivoId, h.HistoriaId, h.Titulo AS Historia, a.NomeOriginal,
+                m.TipoMime, a.TamanhoBytes, a.DataUpload, v.Capa
+            FROM armazenamento.Arquivos a
+            JOIN armazenamento.ConteudosArquivos c ON c.ArquivoId = a.ArquivoId
+            JOIN (
+                SELECT ArquivoId, RegistroId, CONVERT(bit, MAX(CASE WHEN Finalidade = 'CAPA' THEN 1 ELSE 0 END)) AS Capa
+                FROM armazenamento.VinculosArquivos
+                WHERE VidaId = {vida} AND TipoRegistro = 'HISTORIA' AND Finalidade IN ('ANEXO','CAPA') AND DataDesvinculo IS NULL
+                GROUP BY ArquivoId, RegistroId
+            ) v ON v.ArquivoId = a.ArquivoId
+            JOIN vidas.Historias h ON h.HistoriaId = v.RegistroId AND h.VidaId = {vida}
+            CROSS APPLY armazenamento.ClassificarMidia(COALESCE(SUBSTRING(c.Conteudo, 1, 16), c.PrefixoMidia)) m
+            WHERE a.StatusArquivo = 'ATIVO' AND a.StatusVerificacao IN ('APROVADO','INDEFINIDO')
+            """).Where(a => Visiveis(usuario, vida).Any(h => h.HistoriaId == a.HistoriaId));
+}

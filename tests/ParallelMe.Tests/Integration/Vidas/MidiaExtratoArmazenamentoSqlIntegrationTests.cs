@@ -84,6 +84,32 @@ public sealed class MidiaExtratoArmazenamentoSqlIntegrationTests
             await Enviar(cliente, $"{anexos}/{foto}", png, "imagem.txt");
             await Enviar(cliente, $"{anexos}/{documento}", pdf, "documento.pdf");
 
+            var central = $"/api/vidas/{vida}/arquivos";
+            Assert.Equal(2, (await cliente.GetFromJsonAsync<ArquivoVida[]>($"{central}?historiaId={criada.HistoriaId}"))!.Length);
+            Assert.Empty((await outro.GetFromJsonAsync<ArquivoVida[]>(central))!);
+            await Conferir(outro.GetAsync($"{central}?historiaId={criada.HistoriaId}"), HttpStatusCode.NotFound);
+            await Conferir(outro.GetAsync($"{central}/{foto}"), HttpStatusCode.NotFound);
+            Assert.Equal(pdf, await cliente.GetByteArrayAsync($"{central}/{documento}"));
+
+            var vidaRota = $"/api/vidas/{vida}";
+            var capaRota = $"{vidaRota}/capa";
+            var vidaAtual = (await cliente.GetFromJsonAsync<VidaResponse>(vidaRota))!;
+            var definir = new { criada.HistoriaId, arquivoId = foto, vidaAtual.VersaoRegistro };
+            await Conferir(cliente.PutAsJsonAsync(capaRota, definir), HttpStatusCode.NotFound);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE vidas.Historias SET Visibilidade = 1 WHERE HistoriaId = {criada.HistoriaId}");
+            await Conferir(outro.PutAsJsonAsync(capaRota, definir), HttpStatusCode.Forbidden);
+            await Conferir(cliente.PutAsJsonAsync(capaRota, definir), HttpStatusCode.NoContent);
+            Assert.Equal(png, await outro.GetByteArrayAsync(capaRota));
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE vidas.Historias SET Visibilidade = 2 WHERE HistoriaId = {criada.HistoriaId}");
+            await Conferir(outro.GetAsync(capaRota), HttpStatusCode.NotFound);
+            var atualizada = (await cliente.GetFromJsonAsync<VidaResponse>(vidaRota))!;
+            Assert.Equal(capaRota, atualizada.ImagemCapaUrl);
+            using var removerCapa = new HttpRequestMessage(HttpMethod.Delete, capaRota);
+            var etiqueta = string.Concat('"', Convert.ToBase64String(atualizada.VersaoRegistro), '"');
+            removerCapa.Headers.IfMatch.Add(new EntityTagHeaderValue(etiqueta));
+            await Conferir(cliente.SendAsync(removerCapa), HttpStatusCode.NoContent);
+            Assert.Null((await cliente.GetFromJsonAsync<VidaResponse>(vidaRota))!.ImagemCapaUrl);
+
             Assert.Equal("image/png", await db.Database.SqlQuery<string>($"""
                 SELECT ContentType AS [Value] FROM armazenamento.Arquivos WHERE ArquivoId = {foto}
                 """).SingleAsync());

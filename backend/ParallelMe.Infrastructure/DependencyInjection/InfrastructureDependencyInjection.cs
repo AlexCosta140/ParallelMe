@@ -95,6 +95,8 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IObjetosPrivados, AzureBlobPrivado>();
         services.AddScoped<MigracaoObjetosPrivados>();
         services.AddScoped<IMidiaHistoria, HistoriaRepository>();
+        services.AddScoped<IArquivosVida, HistoriaRepository>();
+        services.AddScoped<ICapaVida, HistoriaRepository>();
         services.AddScoped<ICategoriasConteudo, CategoriasConteudo>();
         services.AddScoped<ExpurgoAnexosHistoria>();
         services.AddScoped<ExpurgoVidas>();
