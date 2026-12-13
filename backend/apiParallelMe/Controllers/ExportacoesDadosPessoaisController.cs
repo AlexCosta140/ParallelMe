@@ -157,6 +157,26 @@ public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais
     public Task<IActionResult> ItensColecoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
         => Baixar(id, SecaoDadosPessoais.ItensColecoes, pagina, ct);
 
+    [HttpGet("{id:guid}/historico-historias")]
+    public Task<IActionResult> HistoricoHistorias(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.HistoricoHistorias, pagina, ct);
+
+    [HttpGet("{id:guid}/historico-memorias")]
+    public Task<IActionResult> HistoricoMemorias(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.HistoricoMemorias, pagina, ct);
+
+    [HttpGet("{id:guid}/historico-bifurcacoes")]
+    public Task<IActionResult> HistoricoBifurcacoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.HistoricoBifurcacoes, pagina, ct);
+
+    [HttpGet("{id:guid}/historico-alternativas")]
+    public Task<IActionResult> HistoricoAlternativas(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.HistoricoAlternativas, pagina, ct);
+
+    [HttpGet("{id:guid}/marcos")]
+    public Task<IActionResult> Marcos(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Marcos, pagina, ct);
+
     private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))
