@@ -128,6 +128,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ComplexidadeSenha>();
         services.AddScoped<AvisosManutencao>();
         services.AddScoped<IncidentesPublicos>();
+        services.AddScoped<ComponentesStatus>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ContinuidadeOperacional>();
         services.AddScoped<RevisoesRetencaoConta>();
