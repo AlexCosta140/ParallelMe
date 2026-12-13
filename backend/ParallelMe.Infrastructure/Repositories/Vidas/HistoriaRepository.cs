@@ -57,17 +57,23 @@ public sealed partial class HistoriaRepository(ParallelMeDbContext db, IObjetosP
         if (!await visiveis.AnyAsync(ct))
             return null;
 
-        var versoes = db.Database.SqlQuery<HistoriaVersaoResponse>($"""
+        return await Versoes(usuario, vida, historia).OrderByDescending(v => v.Versao)
+            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
+
+    public Task<HistoriaVersaoResponse?> ObterVersaoAsync(Guid usuario, Guid vida, Guid historia, int versao, CancellationToken ct) =>
+        Versoes(usuario, vida, historia).SingleOrDefaultAsync(v => v.Versao == versao, ct);
+
+    private IQueryable<HistoriaVersaoResponse> Versoes(Guid usuario, Guid vida, Guid historia)
+    {
+        var visiveis = Visiveis(usuario, vida).Where(h => h.HistoriaId == historia);
+        return db.Database.SqlQuery<HistoriaVersaoResponse>($"""
             SELECT Versao, Titulo, Conteudo, CategoriaHistoriaId, DataAcontecimento,
                    Visibilidade, Classificacao, AlteradoPorUsuarioId, DataRegistro
             FROM vidas.HistoriasHistorico
             WHERE HistoriaId = {historia}
-            """);
-
-        return await versoes.Where(v => visiveis.Any(h =>
-                v.Visibilidade == Compartilhada || h.CriadoPorUsuarioId == usuario))
-            .OrderByDescending(v => v.Versao)
-            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+            """)
+            .Where(v => visiveis.Any(h => v.Visibilidade == Compartilhada || h.CriadoPorUsuarioId == usuario));
     }
 
     public async Task<(ResultadoGravacaoHistoria Resultado, Guid Id)> GravarAsync(

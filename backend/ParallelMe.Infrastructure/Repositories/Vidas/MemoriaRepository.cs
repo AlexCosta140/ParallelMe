@@ -61,17 +61,23 @@ public sealed class MemoriaRepository(ParallelMeDbContext db) : IMemoriaReposito
         if (!await visiveis.AnyAsync(ct))
             return null;
 
-        var versoes = db.Database.SqlQuery<MemoriaVersaoResponse>($"""
+        return await Versoes(usuario, vida, memoria).OrderByDescending(v => v.Versao)
+            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
+
+    public Task<MemoriaVersaoResponse?> ObterVersaoAsync(Guid usuario, Guid vida, Guid memoria, int versao, CancellationToken ct) =>
+        Versoes(usuario, vida, memoria).SingleOrDefaultAsync(v => v.Versao == versao, ct);
+
+    private IQueryable<MemoriaVersaoResponse> Versoes(Guid usuario, Guid vida, Guid memoria)
+    {
+        var visiveis = Visiveis(usuario, vida).Where(h => h.MemoriaId == memoria);
+        return db.Database.SqlQuery<MemoriaVersaoResponse>($"""
             SELECT Versao, Titulo, Conteudo, CategoriaId, Importancia, Origem,
                    Visibilidade, Classificacao, AlteradoPorUsuarioId, DataRegistro
             FROM memorias.MemoriaHistorico
             WHERE MemoriaId = {memoria}
-            """);
-
-        return await versoes.Where(v => visiveis.Any(h =>
-                v.Visibilidade == Compartilhada || h.CriadoPorUsuarioId == usuario))
-            .OrderByDescending(v => v.Versao)
-            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+            """)
+            .Where(v => visiveis.Any(h => v.Visibilidade == Compartilhada || h.CriadoPorUsuarioId == usuario));
     }
 
     public async Task<(ResultadoGravacaoMemoria Resultado, Guid Id)> GravarAsync(
