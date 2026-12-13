@@ -194,11 +194,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable
         var modeloId = usarModeloComplexo ? config.ModeloComplexoId!.Value : config.ModeloId;
         var codigoModelo = usarModeloComplexo ? config.CodigoModeloComplexo! : config.CodigoModelo;
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            EXEC ia.usp_ReservarCreditos @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                @CicloCreditoId = {config.CicloCreditoId}, @FuncaoId = {config.FuncaoId}, @ModeloId = {modeloId},
-                @VersaoConfiguracao = {config.VersaoConfiguracao}, @CreditosReservados = {config.Creditos.Value};
-            """, ct);
+        await CreditosIaSql.ReservarAsync(db, operacao, usuario, config.CicloCreditoId, config.FuncaoId, modeloId, config.VersaoConfiguracao, config.Creditos.Value, ct);
 
         var estilo = await db.Database.SqlQuery<EstiloConversa>($"""
             SELECT InstrucoesEstilo, EstiloPersonalizado FROM ia.PersonalidadeEfetiva({usuario}, {vida}, {conversa})

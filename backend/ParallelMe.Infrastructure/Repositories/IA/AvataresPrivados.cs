@@ -72,10 +72,8 @@ public sealed class AvataresPrivados(ParallelMeDbContext db, IFotoPerfil fotos, 
                 return (Indisponivel, null);
             config = configuracao;
 
+            await CreditosIaSql.ReservarAsync(db, operacao, usuario, config.CicloCreditoId, config.FuncaoId, config.ModeloId, config.VersaoConfiguracao, config.Creditos.Value, ct);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                EXEC ia.usp_ReservarCreditos @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                    @CicloCreditoId = {config.CicloCreditoId}, @FuncaoId = {config.FuncaoId}, @ModeloId = {config.ModeloId},
-                    @VersaoConfiguracao = {config.VersaoConfiguracao}, @CreditosReservados = {config.Creditos.Value};
                 INSERT ia.AvataresPrivados (OperacaoId, UsuarioId, VidaId, Estilo, Estado, ExpiraEm)
                 VALUES ({operacao}, {usuario}, {vida}, {estilo}, 'PROCESSANDO', {agora.AddMinutes(3)});
                 """, ct);
@@ -201,10 +199,7 @@ public sealed class AvataresPrivados(ParallelMeDbContext db, IFotoPerfil fotos, 
         if (!acesso || descartar || atual.ExpiraEm <= agora)
             imagem = null;
         if (atual.Estado == ProcessandoAvatar)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                EXEC ia.usp_FinalizarCreditosConversa @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                    @Concluido = {imagem is not null}, @Interrompido = {descartar};
-                """, ct);
+            await CreditosIaSql.FinalizarAsync(db, operacao, usuario, imagem is not null, null, null, descartar, ct);
 
         var estado = descartar ? DescartadoAvatar : imagem is null ? FalhouAvatar : DisponivelAvatar;
         var expira = agora.AddDays(7);

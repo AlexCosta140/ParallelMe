@@ -196,9 +196,8 @@ public sealed partial class GeracaoConversasSqlIntegrationTests
 
             var abandonada = Guid.NewGuid();
             var ciclo = saldo.CicloCreditoId!.Value;
+            await CreditosIaSql.ReservarAsync(db, abandonada, autor.UsuarioId, ciclo, funcao, modelo, 1, 5, default);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                EXEC ia.usp_ReservarCreditos @OperacaoId={abandonada}, @UsuarioId={autor.UsuarioId},
-                    @CicloCreditoId={ciclo}, @FuncaoId={funcao}, @ModeloId={modelo}, @VersaoConfiguracao=1, @CreditosReservados=5;
                 INSERT ia.Mensagens (ConversaId, CodigoOperacao, NumeroSequencial, Papel, Conteudo,
                     StatusMensagem, DataInicioProcessamento)
                 VALUES ({conversa}, {abandonada}, 5, 3, N'', 2, {agora.AddMinutes(-3)});

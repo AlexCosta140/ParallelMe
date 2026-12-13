@@ -54,8 +54,65 @@ public sealed class PreferenciasCanais(ParallelMeDbContext db)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var resultado = await db.Database.SqlQuery<AlteracaoPreferenciaCanal>($"""
-            EXEC notificacoes.usp_AlterarPreferenciasCanal @Usuario = {usuario}, @Canal = {canal},
-                @Tipo = {tipo}, @Categoria = {categoria}, @Habilitada = {habilitada}
+            DECLARE @Usuario uniqueidentifier = {usuario};
+            DECLARE @Canal varchar(20) = {canal};
+            DECLARE @Tipo varchar(80) = {tipo};
+            DECLARE @Categoria varchar(40) = {categoria};
+            DECLARE @Habilitada bit = {habilitada};
+
+            SET NOCOUNT ON;
+            IF @@TRANCOUNT = 0 THROW 51000, N'A alteração requer uma transação.', 1;
+            IF (@Tipo IS NULL AND @Categoria IS NULL) OR (@Tipo IS NOT NULL AND @Categoria IS NOT NULL)
+                THROW 51001, N'Informe um tipo ou uma categoria.', 1;
+
+            IF NOT EXISTS (SELECT 1 FROM usuarios.Usuarios WITH (UPDLOCK,HOLDLOCK)
+                WHERE UsuarioId = @Usuario AND StatusConta = 2 AND EmailConfirmado = 1)
+            BEGIN
+                SELECT -1 AS Resultado, 0 AS Alteradas;
+                RETURN;
+            END;
+
+            DECLARE @eventos TABLE (TipoId int PRIMARY KEY, CanalId tinyint, Disponivel bit, Obrigatorio bit);
+            INSERT @eventos (TipoId, CanalId, Disponivel, Obrigatorio)
+            SELECT TipoNotificacaoId, CanalNotificacaoId, Disponivel, Obrigatorio
+            FROM notificacoes.PreferenciasCanal(@Usuario, @Canal)
+            WHERE (@Tipo IS NULL OR Tipo = @Tipo) AND (@Categoria IS NULL OR Categoria = @Categoria);
+
+            IF NOT EXISTS (SELECT 1 FROM @eventos)
+            BEGIN
+                SELECT -1 AS Resultado, 0 AS Alteradas;
+                RETURN;
+            END;
+            IF @Tipo IS NOT NULL AND EXISTS (SELECT 1 FROM @eventos WHERE Disponivel = 0 OR Obrigatorio = 1)
+            BEGIN
+                SELECT -2 AS Resultado, 0 AS Alteradas;
+                RETURN;
+            END;
+
+            DELETE @eventos WHERE Disponivel = 0 OR Obrigatorio = 1;
+            DECLARE @alteradas int = 0;
+            IF @Habilitada IS NULL
+            BEGIN
+                DELETE p FROM notificacoes.PreferenciasUsuario p JOIN @eventos e
+                    ON e.TipoId = p.TipoNotificacaoId AND e.CanalId = p.CanalNotificacaoId
+                WHERE p.UsuarioId = @Usuario;
+                SET @alteradas = @@ROWCOUNT;
+            END
+            ELSE
+            BEGIN
+                UPDATE p SET Habilitada = @Habilitada, DataAlteracao = SYSUTCDATETIME()
+                FROM notificacoes.PreferenciasUsuario p JOIN @eventos e
+                    ON e.TipoId = p.TipoNotificacaoId AND e.CanalId = p.CanalNotificacaoId
+                WHERE p.UsuarioId = @Usuario AND p.Habilitada <> @Habilitada;
+                SET @alteradas = @@ROWCOUNT;
+
+                INSERT notificacoes.PreferenciasUsuario (UsuarioId, TipoNotificacaoId, CanalNotificacaoId, Habilitada)
+                SELECT @Usuario, e.TipoId, e.CanalId, @Habilitada FROM @eventos e
+                WHERE NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasUsuario p
+                    WHERE p.UsuarioId = @Usuario AND p.TipoNotificacaoId = e.TipoId AND p.CanalNotificacaoId = e.CanalId);
+                SET @alteradas += @@ROWCOUNT;
+            END;
+            SELECT 0 AS Resultado, @alteradas AS Alteradas;
             """).ToListAsync(ct);
         await tx.CommitAsync(ct);
         return resultado.Single();

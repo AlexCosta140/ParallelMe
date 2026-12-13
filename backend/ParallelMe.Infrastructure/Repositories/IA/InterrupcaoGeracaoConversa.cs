@@ -45,7 +45,7 @@ public sealed partial class GeracaoConversas
             WHERE ConversaId = {conversa} AND CodigoOperacao = {operacao} AND Papel = 3
             """).SingleOrDefaultAsync(ct);
 
-    private Task LiquidarAsync(Guid usuario, Guid conversa, Guid operacao, byte status, TextoGerado? texto,
+    private async Task LiquidarAsync(Guid usuario, Guid conversa, Guid operacao, byte status, TextoGerado? texto,
         CancellationToken ct)
     {
         var conteudo = status == 1 ? texto!.Conteudo : "";
@@ -53,16 +53,14 @@ public sealed partial class GeracaoConversas
         var saida = texto?.TokensSaida;
         var concluido = status == 1;
         var interrompido = status == 4;
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE ia.Mensagens SET StatusMensagem = {status}, DataConclusao = SYSUTCDATETIME(),
                 Conteudo = CASE WHEN Papel = 3 THEN {conteudo} ELSE Conteudo END,
                 TokensEntrada = CASE WHEN Papel = 3 THEN {entrada} ELSE NULL END,
                 TokensSaida = CASE WHEN Papel = 3 THEN {saida} ELSE NULL END
             WHERE ConversaId = {conversa} AND CodigoOperacao = {operacao} AND StatusMensagem = 2 AND Papel IN (2,3);
-
-            EXEC ia.usp_FinalizarCreditosConversa @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                @Concluido = {concluido}, @TokensEntrada = {entrada}, @TokensSaida = {saida}, @Interrompido = {interrompido};
             """, ct);
+        await CreditosIaSql.FinalizarAsync(db, operacao, usuario, concluido, entrada, saida, interrompido, ct);
     }
 
     private async Task<TextoGerado?> AguardarProvedorAsync(Guid id, Contexto contexto,

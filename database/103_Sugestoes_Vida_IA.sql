@@ -4,8 +4,8 @@ IF DB_NAME() NOT IN (N'ParallelMe_Dev', N'ParallelMe_Test', N'ParallelMe')
     THROW 51000, N'Selecione um banco do ParallelMe.', 1;
 IF @@TRANCOUNT <> 0
     THROW 51001, N'Execute fora de uma transação existente.', 1;
-IF OBJECT_ID(N'ia.usp_ReservarCreditos', N'P') IS NULL OR OBJECT_ID(N'ia.usp_FinalizarCreditosConversa', N'P') IS NULL
-    THROW 51002, N'Instale a reserva e a finalização de créditos de IA.', 1;
+IF OBJECT_ID(N'ia.Consumo', N'U') IS NULL
+    THROW 51002, N'Instale as tabelas de consumo de créditos de IA.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;
