@@ -173,7 +173,7 @@ public sealed class MidiaExtratoArmazenamentoSqlIntegrationTests
         return Assert.IsType<T>(await resposta.Content.ReadFromJsonAsync<T>());
     }
 
-    private static Usuario NovoUsuario()
+    internal static Usuario NovoUsuario()
     {
         var email = $"midia-armazenamento-{Guid.NewGuid():N}@parallelme.local";
         var hash = new PasswordHasher().GerarHash("AcessoAdministrativoTeste123!");
@@ -185,7 +185,7 @@ public sealed class MidiaExtratoArmazenamentoSqlIntegrationTests
         return usuario;
     }
 
-    private static void Autenticar(HttpClient cliente, Sessao sessao)
+    internal static void Autenticar(HttpClient cliente, Sessao sessao)
     {
         var jwt = new JwtSecurityToken(Issuer, Issuer, [
             new Claim("sub", sessao.UsuarioId.ToString()),
@@ -197,7 +197,7 @@ public sealed class MidiaExtratoArmazenamentoSqlIntegrationTests
         cliente.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
     }
 
-    private sealed class FabricaApi(string conexao, DbContextOptions<ParallelMeDbContext> opcoes) : WebApplicationFactory<Program>
+    internal sealed class FabricaApi(string conexao, DbContextOptions<ParallelMeDbContext> opcoes) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
