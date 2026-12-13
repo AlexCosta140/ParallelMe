@@ -15,11 +15,12 @@ public sealed class ParametrosSqlCollection { }
 [Collection("Parametros SQL exclusivos")]
 public sealed class ParametrosSistemaSqlIntegrationTests
 {
-    private const string ConnectionString = @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
+    private static string ConnectionString => Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+        ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;";
     private const string S = "SEGURANCA.SENHAS.";
     private const string Senha = "Exemplo7!abc";
-    private static ParallelMeDbContext CriarContexto(string connectionString = ConnectionString) =>
-        new(new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(connectionString).Options);
+    private static ParallelMeDbContext CriarContexto(string? connectionString = null) =>
+        new(new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(connectionString ?? ConnectionString).Options);
     private static ConfiguracoesSeguranca Config(ParallelMeDbContext db) =>
         new(new ParametroSistemaService(new ParametroSistemaRepository(db)));
     private static async Task Alterar(ParallelMeDbContext db, string chave, string? valor)

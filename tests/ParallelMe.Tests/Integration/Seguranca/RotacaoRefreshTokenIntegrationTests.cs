@@ -11,7 +11,8 @@ namespace ParallelMe.Tests.Integration.Seguranca;
 
 public class RotacaoRefreshTokenIntegrationTests
 {
-    private const string ConnectionString = @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;";
+    private static string ConnectionString => Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL")
+        ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;";
 
     
         
