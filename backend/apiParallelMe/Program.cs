@@ -45,6 +45,8 @@ if (simularIa || !string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey
     builder.Services.AddHostedService<GeracoesVencidasWorker>();
 if (builder.Configuration.GetValue("Armazenamento:ProcessarExpurgoAnexos", true))
     builder.Services.AddHostedService<ExpurgoAnexosHistoriaWorker>();
+if (builder.Configuration.GetValue("Missoes:ProcessarLembretes", true))
+    builder.Services.AddHostedService<LembretesMissoesWorker>();
 if (builder.Configuration.GetValue<bool>("Vidas:ProcessarExpurgos"))
     builder.Services.AddHostedService<ExpurgoVidasWorker>();
 if (builder.Configuration.GetValue("Armazenamento:ProcessarAlertas", true))

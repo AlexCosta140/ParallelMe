@@ -117,6 +117,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ColecoesPrivadas>();
         services.AddScoped<LinhaTempoVida>();
         services.AddScoped<LixeiraConteudos>();
+        services.AddScoped<LembretesMissoes>();
         services.AddScoped<IMemoriaRepository, MemoriaRepository>();
         services.AddScoped<ISuporteUsuario, SuporteUsuario>();
         services.AddScoped<IAtendimentoSuporte, AtendimentoSuporte>();
