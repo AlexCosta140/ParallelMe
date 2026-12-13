@@ -7,7 +7,7 @@ namespace ParallelMe.Infrastructure.Repositories.Comercial;
 
 public sealed record SelecaoRenovacao(int Vagas, int? PacoteEspacoId, DateTime? AlteradaEm, byte[]? Versao);
 public sealed record CotacaoRenovacaoAdicionais(Guid AssinaturaId, Guid PlanoId, decimal ValorPlano,
-    int Vagas, decimal ValorVagas, int? PacoteEspacoId, decimal ValorEspaco, DateTime? FimPeriodoAtual)
+    int Vagas, decimal ValorVagas, int? PacoteEspacoId, decimal ValorEspaco, long EspacoBytes, DateTime? FimPeriodoAtual)
 {
     public string Moeda => "BRL";
     public decimal Total => ValorPlano + ValorVagas + ValorEspaco;
@@ -35,6 +35,20 @@ public sealed class SelecaoAdicionaisRenovacao(ParallelMeDbContext db)
         var cotacao = atual.Disponivel ? await CotarAsync(atual, selecao.Vagas, selecao.PacoteEspacoId, ct) : null;
         await tx.CommitAsync(ct);
         return cotacao is null ? new(ResultadoFinanceiro.Conflito) : new(ResultadoFinanceiro.Sucesso, cotacao);
+    }
+
+    internal async Task<CotacaoRenovacaoAdicionais?> ParaCheckoutAsync(Guid usuario, Guid assinatura,
+        ConfirmacaoAdicionaisRenovacao confirmacao, CancellationToken ct)
+    {
+        var atual = await Assinaturas(usuario).SingleOrDefaultAsync(a => a.AssinaturaId == assinatura, ct);
+        if (atual is not { Disponivel: true })
+            return null;
+        var selecao = await SelecaoAsync(assinatura, ct);
+        if (selecao?.Versao is null || !selecao.Versao.AsSpan().SequenceEqual(confirmacao.Versao) ||
+            (selecao.Vagas == 0 && selecao.PacoteEspacoId is null))
+            return null;
+        var cotacao = await CotarAsync(atual, selecao.Vagas, selecao.PacoteEspacoId, ct);
+        return cotacao?.Total == confirmacao.ValorEsperado ? cotacao : null;
     }
 
     public async Task<ResultadoRenovacao<SelecaoRenovacao>> SalvarAsync(Guid usuario, Guid assinatura, int vagas,
@@ -99,6 +113,7 @@ public sealed class SelecaoAdicionaisRenovacao(ParallelMeDbContext db)
             SELECT {assinatura.AssinaturaId} AS AssinaturaId, p.PlanoId, p.ValorMensal AS ValorPlano,
                 {vagas} AS Vagas, COALESCE(v.ValorMensal, 0) * {vagas} AS ValorVagas,
                 CAST({pacote} AS int) AS PacoteEspacoId, COALESCE(e.ValorMensal, 0) AS ValorEspaco,
+                COALESCE(e.EspacoBytes, CONVERT(bigint, 0)) AS EspacoBytes,
                 CAST({assinatura.FimPeriodoAtual} AS datetime2(3)) AS FimPeriodoAtual
             FROM assinaturas.Planos p
             LEFT JOIN assinaturas.PrecosVagasWeb v ON v.PlanoId = p.PlanoId AND v.Habilitado = 1 AND v.ValorMensal > 0
@@ -106,6 +121,8 @@ public sealed class SelecaoAdicionaisRenovacao(ParallelMeDbContext db)
                 AND e.Ativo = 1 AND e.DisponivelParaVenda = 1 AND e.ValorMensal > 0
             WHERE p.PlanoId = {assinatura.PlanoId} AND p.Ativo = 1 AND p.DisponivelParaVenda = 1
                 AND p.ValorMensal IS NOT NULL AND p.Moeda = 'BRL'
-                AND ({vagas} = 0 OR v.PlanoId IS NOT NULL) AND ({pacote} IS NULL OR e.PacoteEspacoId IS NOT NULL)
+                AND ({vagas} = 0 OR v.PlanoId IS NOT NULL)
+                AND ({pacote} IS NULL OR (e.PacoteEspacoId IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM armazenamento.CotasPlano c WHERE c.CodigoPlano = p.CodigoPlano AND c.Ativa = 1)))
             """).SingleOrDefaultAsync(ct);
 }

@@ -96,11 +96,19 @@ public sealed class ComprasVagasWeb(ParallelMeDbContext db, TimeProvider relogio
 
     public Task<List<Guid>> ContasComExpiracaoAsync(CancellationToken ct)
         => db.Database.SqlQueryRaw<Guid>("""
-            SELECT TOP (30) t.UsuarioId AS [Value]
-            FROM assinaturas.ComprasVagasWeb c JOIN pagamentos.Transacoes t ON t.TransacaoId = c.TransacaoId
-            JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = c.CicloAssinaturaId
-            WHERE c.Estado = 'ATIVA' AND (c.ValidaAte <= SYSUTCDATETIME() OR f.StatusCiclo <> 'PAGO')
-            GROUP BY t.UsuarioId ORDER BY MIN(c.ValidaAte), t.UsuarioId
+            SELECT TOP (30) vencidas.UsuarioId AS [Value]
+            FROM (
+                SELECT t.UsuarioId, c.ValidaAte AS Fim
+                FROM assinaturas.ComprasVagasWeb c JOIN pagamentos.Transacoes t ON t.TransacaoId = c.TransacaoId
+                JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = c.CicloAssinaturaId
+                WHERE c.Estado = 'ATIVA' AND (c.ValidaAte <= SYSUTCDATETIME() OR f.StatusCiclo <> 'PAGO')
+                UNION ALL
+                SELECT t.UsuarioId, f.DataFim
+                FROM assinaturas.AdicionaisPagosRenovacao r JOIN pagamentos.Transacoes t ON t.TransacaoId = r.TransacaoId
+                JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = t.CicloAssinaturaId
+                WHERE r.Vagas > 0 AND r.CapacidadeReajustada = 0
+                    AND (f.DataFim <= SYSUTCDATETIME() OR f.StatusCiclo <> 'PAGO')
+            ) vencidas GROUP BY vencidas.UsuarioId ORDER BY MIN(vencidas.Fim), vencidas.UsuarioId
             """).ToListAsync(ct);
 
     public async Task ExpirarAsync(Guid usuario, CancellationToken ct)
@@ -116,6 +124,13 @@ public sealed class ComprasVagasWeb(ParallelMeDbContext db, TimeProvider relogio
             FROM assinaturas.ComprasVagasWeb c JOIN pagamentos.Transacoes t ON t.TransacaoId = c.TransacaoId
             JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = c.CicloAssinaturaId
             WHERE t.UsuarioId = {usuario} AND c.Estado = 'ATIVA' AND (c.ValidaAte <= {agora} OR f.StatusCiclo <> 'PAGO')
+            """, ct);
+        qtd += await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE r SET CapacidadeReajustada = 1
+            FROM assinaturas.AdicionaisPagosRenovacao r JOIN pagamentos.Transacoes t ON t.TransacaoId = r.TransacaoId
+            JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = t.CicloAssinaturaId
+            WHERE t.UsuarioId = {usuario} AND r.Vagas > 0 AND r.CapacidadeReajustada = 0
+                AND (f.DataFim <= {agora} OR f.StatusCiclo <> 'PAGO')
             """, ct);
         if (qtd > 0)
             await ReajustarVidasAsync(db, usuario, agora, ct);

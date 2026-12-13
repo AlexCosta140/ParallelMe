@@ -6,7 +6,12 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using ParallelMe.Domain.Entities.Seguranca;
+using static ParallelMe.Tests.Integration.Vidas.MidiaExtratoArmazenamentoSqlIntegrationTests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using ParallelMe.Application.DTOs.Comercial;
@@ -528,6 +533,58 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.NotNull((await fluxo.ObterUpgradeAsync(usuario, assinaturaId, upgrade, default))!.RevertidoEm);
             Assert.Equal(planoMenor.PlanoId, await db.Assinaturas.AsNoTracking().Where(a => a.AssinaturaId == assinaturaId)
                 .Select(a => a.PlanoId).SingleAsync());
+
+            var selecoes = new SelecaoAdicionaisRenovacao(db);
+            var selecionada = await selecoes.SalvarAsync(usuario, assinaturaId, 2, pacoteEspaco, null, default);
+            Assert.Equal(ResultadoFinanceiro.Sucesso, selecionada.Resultado);
+            var cotada = (await selecoes.CotarAsync(usuario, assinaturaId, default)).Dados!;
+            var sessao = Sessao.Criar(usuario, null, null, null, DateTime.UtcNow.AddMinutes(30));
+            db.Add(sessao);
+            await db.SaveChangesAsync();
+            using var fabricaBase = new FabricaApi(conexao, new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options);
+            using var fabrica = fabricaBase.WithWebHostBuilder(host => host.ConfigureTestServices(servicos =>
+            {
+                servicos.RemoveAll<MercadoPago>();
+                servicos.AddSingleton(new MercadoPago(http, config));
+            }));
+            using var clienteRenovacao = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+            Autenticar(clienteRenovacao, sessao);
+            var rotaAdicionais = $"/api/comercial/assinaturas/{assinaturaId}/renovacao/adicionais";
+            var confirmacao = new { idempotencia = Guid.NewGuid(), selecionada.Dados!.Versao, valorEsperado = cotada.Total };
+            using var divergente = await clienteRenovacao.PostAsJsonAsync(rotaAdicionais + "/checkout",
+                confirmacao with { valorEsperado = cotada.Total + 1 });
+            Assert.Equal(HttpStatusCode.Conflict, divergente.StatusCode);
+            using var retorno = await clienteRenovacao.PostAsJsonAsync(rotaAdicionais + "/checkout", confirmacao);
+            Assert.True(retorno.IsSuccessStatusCode, await retorno.Content.ReadAsStringAsync());
+            var checkoutAdicionais = (await retorno.Content.ReadFromJsonAsync<CheckoutResponse>())!;
+            var transacaoAdicionais = checkoutAdicionais.TransacaoId;
+            Assert.Equal(ResultadoFinanceiro.Conflito,
+                (await fluxo.RenovarAsync(usuario, assinaturaId, confirmacao.idempotencia, default)).Resultado);
+            using var repetida = await clienteRenovacao.PostAsJsonAsync(rotaAdicionais + "/checkout", confirmacao);
+            Assert.Equal(transacaoAdicionais, (await repetida.Content.ReadFromJsonAsync<CheckoutResponse>())!.TransacaoId);
+            remoto.Pagamentos[12013] = (transacaoAdicionais, cotada.Total);
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12013, "renova-adicionais", Assinar(12013, "renova-adicionais"), default));
+            Assert.True(await fluxo.ProcessarNotificacaoAsync(12013, "renova-adicionais-2", Assinar(12013, "renova-adicionais-2"), default));
+            var pago = (await clienteRenovacao.GetFromJsonAsync<AdicionaisRenovacaoPagos>($"{rotaAdicionais}/pagamentos/{transacaoAdicionais}"))!;
+            Assert.Equal("PAGA", pago.Status);
+            Assert.Equal(2, pago.Vagas);
+            Assert.Equal(2048L, pago.EspacoBytes);
+            var cicloPago = pago.CicloAssinaturaId!.Value;
+            Assert.Equal(2048L, await db.Database.SqlQuery<long>($"""
+                SELECT CotaAdicionalBytes AS [Value] FROM armazenamento.CiclosArmazenamento
+                WHERE UsuarioId = {usuario} AND IdentificadorCiclo = {cicloPago.ToString("D")}
+                """).SingleAsync());
+            var inicioPago = await db.Database.SqlQuery<DateTime>($"""
+                SELECT DataInicio AS [Value] FROM assinaturas.CiclosAssinatura WHERE CicloAssinaturaId = {cicloPago}
+                """).SingleAsync();
+            var capacidadeAdicionais = new CalculadorCapacidadeVida(db, new RelogioRenovacao(new DateTimeOffset(inicioPago, TimeSpan.Zero)));
+            Assert.Equal(planoMenor.QuantidadeVidasIncluidas + 2, (await capacidadeAdicionais.CalcularAsync(usuario, default)).LimiteTotal);
+            Assert.Equal("CONCLUIDO", (await fluxo.EstornarAsync(usuario, transacaoAdicionais,
+                new() { Valor = cotada.Total, Idempotencia = Guid.NewGuid() }, default)).Estorno!.Status);
+            Assert.Equal("ENCERRADO", await db.Database.SqlQuery<string>($"""
+                SELECT StatusCiclo AS [Value] FROM armazenamento.CiclosArmazenamento
+                WHERE UsuarioId = {usuario} AND IdentificadorCiclo = {cicloPago.ToString("D")}
+                """).SingleAsync());
         }
         finally
         {
@@ -543,7 +600,12 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 DELETE pagamentos.HistoricoTransacoes WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE armazenamento.ComprasEspacoWeb WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE armazenamento.MovimentacoesEspaco WHERE UsuarioId = {usuario};
+                DELETE assinaturas.SelecaoAdicionaisRenovacao WHERE AssinaturaId IN
+                    (SELECT AssinaturaId FROM assinaturas.Assinaturas WHERE UsuarioId = {usuario});
+                DELETE assinaturas.AdicionaisPagosRenovacao WHERE TransacaoId IN
+                    (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE armazenamento.PacotesEspaco WHERE Codigo = {codigoPacoteEspaco};
+                DELETE seguranca.Sessoes WHERE UsuarioId = {usuario};
                 DELETE assinaturas.ComprasVagasWeb WHERE TransacaoId IN (SELECT TransacaoId FROM pagamentos.Transacoes WHERE UsuarioId = {usuario});
                 DELETE assinaturas.PrecosVagasWeb WHERE PlanoId = {planoMenor.PlanoId};
                 DELETE pagamentos.Transacoes WHERE UsuarioId = {usuario};

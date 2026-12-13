@@ -50,10 +50,19 @@ public sealed class CalculadorCapacidadeVida(ParallelMeDbContext db, TimeProvide
         if (await adicionaisPotenciais.AnyAsync(x => x.DataInicioVigencia == null, ct)) return Indisponivel();
         var extras = await adicionaisPotenciais.CountAsync(x => x.DataInicioVigencia != null && x.DataInicioVigencia <= agora, ct);
         var web = await db.Database.SqlQuery<long>($"""
-            SELECT COALESCE(SUM(CONVERT(bigint, c.Vagas)), 0) AS [Value]
-            FROM assinaturas.ComprasVagasWeb c JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = c.CicloAssinaturaId
-            WHERE f.AssinaturaId = {a.AssinaturaId} AND f.StatusCiclo = 'PAGO'
-                AND c.Estado = 'ATIVA' AND c.ConfirmadaEm <= {agora} AND c.ValidaAte > {agora}
+            SELECT COALESCE(SUM(CONVERT(bigint, ativos.Vagas)), 0) AS [Value]
+            FROM (
+                SELECT c.Vagas FROM assinaturas.ComprasVagasWeb c
+                JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = c.CicloAssinaturaId
+                WHERE f.AssinaturaId = {a.AssinaturaId} AND f.StatusCiclo = 'PAGO'
+                    AND c.Estado = 'ATIVA' AND c.ConfirmadaEm <= {agora} AND c.ValidaAte > {agora}
+                UNION ALL
+                SELECT r.Vagas FROM assinaturas.AdicionaisPagosRenovacao r
+                JOIN pagamentos.Transacoes t ON t.TransacaoId = r.TransacaoId
+                JOIN assinaturas.CiclosAssinatura f ON f.CicloAssinaturaId = t.CicloAssinaturaId
+                WHERE f.AssinaturaId = {a.AssinaturaId} AND f.StatusCiclo = 'PAGO' AND t.StatusTransacao = 'PAGA'
+                    AND f.DataInicio <= {agora} AND f.DataFim > {agora}
+            ) ativos
             """).SingleAsync(ct);
         if (web + extras > int.MaxValue - incluidas.Value) return Indisponivel();
         return Resultado(incluidas.Value, extras + (int)web);
