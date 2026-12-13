@@ -14,6 +14,8 @@ public sealed class NotificacoesUsuario(ParallelMeDbContext db) : INotificacoesU
             n.EntidadeTipo, n.EntidadeId, n.Lida, n.DataLeitura, n.Arquivada, n.DataCriacao
         FROM notificacoes.Notificacoes n JOIN notificacoes.Tipos t ON t.TipoNotificacaoId = n.TipoNotificacaoId
         WHERE n.UsuarioId = {usuario} AND (n.DataExpiracao IS NULL OR n.DataExpiracao > SYSUTCDATETIME())
+            AND NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasCanal({usuario}, 'APP') p
+                WHERE p.TipoNotificacaoId = n.TipoNotificacaoId AND p.Efetiva = 0)
         """);
 
     public async Task<IReadOnlyList<NotificacaoUsuario>> ListarAsync(Guid usuario, int pagina, bool somenteNaoLidas,
@@ -31,6 +33,8 @@ public sealed class NotificacoesUsuario(ParallelMeDbContext db) : INotificacoesU
             UPDATE notificacoes.Notificacoes SET Lida = 1, DataLeitura = COALESCE(DataLeitura, @agora)
             WHERE UsuarioId = {usuario} AND Lida = 0 AND Arquivada = 0
                 AND (DataExpiracao IS NULL OR DataExpiracao > @agora)
+            AND NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasCanal({usuario}, 'APP') p
+                WHERE p.TipoNotificacaoId = notificacoes.Notificacoes.TipoNotificacaoId AND p.Efetiva = 0)
                 AND DataCriacao <= COALESCE({ate}, @agora);
             """, ct);
 
@@ -38,7 +42,9 @@ public sealed class NotificacoesUsuario(ParallelMeDbContext db) : INotificacoesU
         => await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE notificacoes.Notificacoes SET Lida = 0, DataLeitura = NULL
             WHERE UsuarioId = {usuario} AND NotificacaoId = {id}
-                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME());
+                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME())
+            AND NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasCanal({usuario}, 'APP') p
+                WHERE p.TipoNotificacaoId = notificacoes.Notificacoes.TipoNotificacaoId AND p.Efetiva = 0);
             """, ct) == 1;
 
     public Task<int> ContarNaoLidasAsync(Guid usuario, CancellationToken ct) =>
@@ -46,19 +52,25 @@ public sealed class NotificacoesUsuario(ParallelMeDbContext db) : INotificacoesU
             SELECT COUNT(*) AS [Value] FROM notificacoes.Notificacoes
             WHERE UsuarioId = {usuario} AND Arquivada = 0 AND Lida = 0
                 AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME())
+            AND NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasCanal({usuario}, 'APP') p
+                WHERE p.TipoNotificacaoId = notificacoes.Notificacoes.TipoNotificacaoId AND p.Efetiva = 0)
             """).SingleAsync(ct);
 
     public async Task<bool> MarcarLidaAsync(Guid usuario, Guid id, CancellationToken ct) =>
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE notificacoes.Notificacoes SET Lida = 1, DataLeitura = COALESCE(DataLeitura, SYSUTCDATETIME())
             WHERE UsuarioId = {usuario} AND NotificacaoId = {id}
-                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME());
+                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME())
+            AND NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasCanal({usuario}, 'APP') p
+                WHERE p.TipoNotificacaoId = notificacoes.Notificacoes.TipoNotificacaoId AND p.Efetiva = 0);
             """, ct) == 1;
 
     public async Task<bool> ArquivarAsync(Guid usuario, Guid id, bool arquivar, CancellationToken ct) =>
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE notificacoes.Notificacoes SET Arquivada = {arquivar}
             WHERE UsuarioId = {usuario} AND NotificacaoId = {id}
-                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME());
+                AND (DataExpiracao IS NULL OR DataExpiracao > SYSUTCDATETIME())
+            AND NOT EXISTS (SELECT 1 FROM notificacoes.PreferenciasCanal({usuario}, 'APP') p
+                WHERE p.TipoNotificacaoId = notificacoes.Notificacoes.TipoNotificacaoId AND p.Efetiva = 0);
             """, ct) == 1;
 }
