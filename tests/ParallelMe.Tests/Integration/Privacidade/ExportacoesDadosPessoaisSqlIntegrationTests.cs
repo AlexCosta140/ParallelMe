@@ -116,6 +116,25 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                 INSERT usuarios.IdentidadesExternas (UsuarioId, Provedor, IdentificadorExterno)
                 VALUES ({dono}, 1, {dono.ToString("D")});
                 """);
+            var colecao = Guid.NewGuid();
+            var bifurcacao = Guid.NewGuid();
+            var alternativa = Guid.NewGuid();
+            var missao = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT vidas.ColecoesPrivadas (ColecaoId, VidaId, UsuarioId, Nome)
+                VALUES ({colecao}, {vida}, {dono}, N'Coleção do titular'), (NEWID(), {vida}, {outro}, N'Coleção alheia');
+                INSERT vidas.ItensColecaoPrivada (ColecaoId, Tipo, ConteudoId, Ordem)
+                SELECT {colecao}, 'memoria', MemoriaId, 0 FROM memorias.Memorias
+                WHERE VidaId = {vida} AND CriadoPorUsuarioId = {dono};
+                INSERT vidas.Bifurcacoes (BifurcacaoId, VidaId, UsuarioId, Titulo, Decisao)
+                VALUES ({bifurcacao}, {vida}, {dono}, N'Simulação', N'Explorar outra ideia');
+                INSERT vidas.AlternativasBifurcacao (AlternativaId, BifurcacaoId, UsuarioId, Titulo, Consequencia, Classificacao)
+                VALUES ({alternativa}, {bifurcacao}, {dono}, N'Alternativa própria', N'Testar', 3);
+                INSERT usuarios.MissoesReais (MissaoId, UsuarioId, AlternativaOrigemId, Titulo, AcaoPlanejada)
+                VALUES ({missao}, {dono}, {alternativa}, N'Missão própria', N'Executar');
+                INSERT usuarios.EtapasMissao (EtapaId, MissaoId, Titulo, Ordem)
+                VALUES (NEWID(), {missao}, N'Primeira etapa', 0);
+                """);
             var chat = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT vidas.ChatsVida (ChatId, VidaId, CriadoPor, Chave, HashPedido, Tipo)
@@ -207,6 +226,20 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             Assert.Equal("DESCARTADO", consentimentoAvatar.GetProperty("estado").GetString());
             Assert.True(consentimentoAvatar.TryGetProperty("consentidoEm", out _));
             await Conferir(terceiro.GetAsync($"{rota}/avatares"), HttpStatusCode.NotFound);
+            foreach (var (secao, campo, esperado) in new[]
+            {
+                ("missoes", "titulo", "Missão própria"),
+                ("etapas-missoes", "titulo", "Primeira etapa"),
+                ("bifurcacoes", "titulo", "Simulação"),
+                ("alternativas", "titulo", "Alternativa própria"),
+                ("colecoes", "nome", "Coleção do titular"),
+                ("itens-colecoes", "tipo", "memoria")
+            })
+            {
+                var item = Assert.Single((await BaixarAsync(cliente, $"{rota}/{secao}")).EnumerateArray());
+                Assert.Equal(esperado, item.GetProperty(campo).GetString());
+                await Conferir(outroDispositivo.GetAsync($"{rota}/{secao}"), HttpStatusCode.NotFound);
+            }
             await Conferir(outroDispositivo.GetAsync($"{rota}/chats"), HttpStatusCode.NotFound);
             await Conferir(terceiro.GetAsync($"{rota}/comentarios"), HttpStatusCode.NotFound);
 
@@ -248,6 +281,11 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                 DELETE pagamentos.Transacoes WHERE TransacaoId = {pagamento};
                 DELETE memorias.MemoriaHistorico WHERE MemoriaId IN (SELECT MemoriaId FROM memorias.Memorias WHERE VidaId = {vida});
                 DELETE memorias.Memorias WHERE VidaId = {vida};
+                DELETE vidas.ColecoesPrivadas WHERE VidaId = {vida};
+                DELETE usuarios.MissoesReais WHERE UsuarioId IN ({dono}, {outro});
+                DELETE a FROM vidas.AlternativasBifurcacao a JOIN vidas.Bifurcacoes b ON b.BifurcacaoId = a.BifurcacaoId
+                WHERE b.VidaId = {vida};
+                DELETE vidas.Bifurcacoes WHERE VidaId = {vida};
                 DELETE vidas.HistoriasHistorico WHERE HistoriaId IN (SELECT HistoriaId FROM vidas.Historias WHERE VidaId = {vida});
                 DELETE vidas.Historias WHERE VidaId = {vida};
                 DELETE vidas.Participantes WHERE VidaId = {vida};

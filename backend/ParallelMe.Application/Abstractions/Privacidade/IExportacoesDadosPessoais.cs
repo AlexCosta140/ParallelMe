@@ -7,7 +7,7 @@ public sealed record CriarExportacaoDados([Required, StringLength(1024)] string 
 public sealed record ExportacaoDadosPessoais(Guid ExportacaoId, DateTime CriadaEm, DateTime ExpiraEm,
     DateTime? RevogadaEm, string Status, bool NestaSessao);
 
-public enum SecaoDadosPessoais { Perfil, AceitesConsentimentos, Historias, Memorias, Pagamentos, Solicitacoes, Conversas, Suporte, Arquivos, Chats, Comentarios, Notificacoes, PreferenciasNotificacoes, PreferenciasConta, Onboarding, Sessoes, IdentidadesExternas, Assinatura, Creditos, Armazenamento, Avatares }
+public enum SecaoDadosPessoais { Perfil, AceitesConsentimentos, Historias, Memorias, Pagamentos, Solicitacoes, Conversas, Suporte, Arquivos, Chats, Comentarios, Notificacoes, PreferenciasNotificacoes, PreferenciasConta, Onboarding, Sessoes, IdentidadesExternas, Assinatura, Creditos, Armazenamento, Avatares, Missoes, EtapasMissoes, Bifurcacoes, Alternativas, Colecoes, ItensColecoes }
 
 public sealed record PaginaDadosPessoais(Guid ExportacaoId, string Secao, int Pagina, object Dados);
 
