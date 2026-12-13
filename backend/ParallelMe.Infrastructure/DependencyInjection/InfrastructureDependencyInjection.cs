@@ -114,6 +114,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<DecisoesVida>();
         services.AddScoped<IDecisoesVida>(sp => sp.GetRequiredService<DecisoesVida>());
         services.AddScoped<EtapasMissao>();
+        services.AddScoped<ColecoesPrivadas>();
         services.AddScoped<IMemoriaRepository, MemoriaRepository>();
         services.AddScoped<ISuporteUsuario, SuporteUsuario>();
         services.AddScoped<IAtendimentoSuporte, AtendimentoSuporte>();
