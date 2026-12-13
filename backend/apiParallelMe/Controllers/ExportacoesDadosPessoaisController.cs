@@ -73,6 +73,18 @@ public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais
     public Task<IActionResult> Solicitacoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
         => Baixar(id, SecaoDadosPessoais.Solicitacoes, pagina, ct);
 
+    [HttpGet("{id:guid}/conversas")]
+    public Task<IActionResult> Conversas(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Conversas, pagina, ct);
+
+    [HttpGet("{id:guid}/suporte")]
+    public Task<IActionResult> Suporte(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Suporte, pagina, ct);
+
+    [HttpGet("{id:guid}/arquivos")]
+    public Task<IActionResult> Arquivos(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Arquivos, pagina, ct);
+
     private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))

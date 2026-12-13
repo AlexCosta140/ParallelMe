@@ -43,6 +43,9 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
         var outro = convidado.UsuarioId;
         var vida = Guid.NewGuid();
         var pagamento = Guid.NewGuid();
+        var conversa = Guid.NewGuid();
+        var chamado = Guid.NewGuid();
+        var arquivo = Guid.NewGuid();
         const string exportacoes = "/api/privacidade/exportacoes";
         const string senha = "AcessoAdministrativoTeste123!";
 
@@ -62,6 +65,23 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT vidas.Vidas (VidaId, Nome) VALUES ({vida}, N'Vida de teste');
                 INSERT vidas.Participantes (VidaId, UsuarioId, Papel) VALUES ({vida}, {dono}, 1), ({vida}, {outro}, 2);
+                INSERT ia.Conversas (ConversaId, VidaId, IniciadaPorUsuarioId)
+                VALUES ({conversa}, {vida}, {dono});
+                INSERT ia.Mensagens (ConversaId, UsuarioAutorId, NumeroSequencial, Papel, Conteudo)
+                VALUES ({conversa}, {dono}, 1, 2, N'Pergunta própria'), ({conversa}, NULL, 2, 1, N'Prompt interno');
+
+                INSERT suporte.Chamados (ChamadoId, UsuarioSolicitanteId, CategoriaSuporteId, StatusChamadoId, Assunto, DescricaoInicial)
+                SELECT {chamado}, {dono}, (SELECT MIN(CategoriaSuporteId) FROM suporte.Categorias),
+                    StatusChamadoId, N'Atendimento', N'Meu chamado'
+                FROM suporte.StatusChamado WHERE Codigo = 'ABERTO';
+                INSERT suporte.MensagensChamado (ChamadoId, AutorUsuarioId, TipoAutor, Mensagem, NotaInterna)
+                VALUES ({chamado}, {outro}, 'SUPORTE', N'Nota reservada', 1),
+                    ({chamado}, {outro}, 'SUPORTE', N'Resposta ao titular', 0);
+
+                INSERT armazenamento.Arquivos (ArquivoId, UsuarioProprietarioId, NomeOriginal, NomeArmazenado,
+                    ContentType, TamanhoBytes, ProvedorArmazenamento, ChaveObjeto, StatusArquivo, CriadoPorUsuarioId)
+                VALUES ({arquivo}, {dono}, N'documento.txt', N'objeto-interno', 'text/plain', 9, 'SQL_SERVER',
+                    N'chave-interna', 'ATIVO', {dono});
                 INSERT pagamentos.Transacoes (TransacaoId, UsuarioId, TipoOrigem, ChaveIdempotencia, Valor, ReferenciaClienteExterna)
                 VALUES ({pagamento}, {dono}, 'CREDITOS', {pagamento.ToString("D")}, 1.50, 'referencia-privada-provedor');
                 """);
@@ -116,6 +136,17 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             Assert.Equal("PORTABILIDADE", Assert.Single((await BaixarAsync(cliente, $"{rota}/solicitacoes")).EnumerateArray())
                 .GetProperty("tipoSolicitacao").GetString());
 
+            var mensagens = (await BaixarAsync(cliente, $"{rota}/conversas")).EnumerateArray();
+            Assert.Equal("Pergunta própria", Assert.Single(mensagens).GetProperty("conteudo").GetString());
+            var suporte = (await BaixarAsync(cliente, $"{rota}/suporte")).EnumerateArray().ToArray();
+            Assert.Equal(2, suporte.Length);
+            Assert.Contains(suporte, e => e.GetProperty("conteudo").GetString() == "Resposta ao titular");
+            Assert.DoesNotContain(suporte, e => e.GetProperty("conteudo").GetString() == "Nota reservada");
+            var exportado = Assert.Single((await BaixarAsync(cliente, $"{rota}/arquivos")).EnumerateArray());
+            Assert.Equal(arquivo, exportado.GetProperty("arquivoId").GetGuid());
+            Assert.False(exportado.TryGetProperty("chaveObjeto", out _));
+            await Conferir(outroDispositivo.GetAsync($"{rota}/conversas"), HttpStatusCode.NotFound);
+
             await Conferir(outroDispositivo.DeleteAsync(rota), HttpStatusCode.NoContent);
             await Conferir(cliente.GetAsync($"{rota}/historias"), HttpStatusCode.NotFound);
             Assert.Equal("REVOGADA", (await cliente.GetFromJsonAsync<ExportacaoDadosPessoais>(rota))!.Status);
@@ -140,6 +171,11 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                     JOIN privacidade.SolicitacoesPrivacidade s ON h.SolicitacaoPrivacidadeId = s.SolicitacaoPrivacidadeId
                     WHERE s.UsuarioId = {dono};
                 DELETE privacidade.SolicitacoesPrivacidade WHERE UsuarioId = {dono};
+                DELETE armazenamento.Arquivos WHERE ArquivoId = {arquivo};
+                DELETE suporte.MensagensChamado WHERE ChamadoId = {chamado};
+                DELETE suporte.Chamados WHERE ChamadoId = {chamado};
+                DELETE ia.Mensagens WHERE ConversaId = {conversa};
+                DELETE ia.Conversas WHERE ConversaId = {conversa};
                 DELETE pagamentos.Transacoes WHERE TransacaoId = {pagamento};
                 DELETE memorias.MemoriaHistorico WHERE MemoriaId IN (SELECT MemoriaId FROM memorias.Memorias WHERE VidaId = {vida});
                 DELETE memorias.Memorias WHERE VidaId = {vida};

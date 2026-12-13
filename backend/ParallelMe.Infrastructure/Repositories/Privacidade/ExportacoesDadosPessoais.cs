@@ -23,6 +23,13 @@ public sealed class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHa
     private sealed record MemoriaExportada(Guid MemoriaId, Guid VidaId, string Titulo, string Conteudo,
         byte Importancia, byte Origem, byte Visibilidade, DateTime DataCriacao, DateTime? DataAlteracao);
 
+    private sealed record MensagemExportada(Guid MensagemId, Guid ConversaId, Guid VidaId,
+        long NumeroSequencial, string Conteudo, DateTime DataCriacao);
+    private sealed record RegistroSuporteExportado(Guid ChamadoId, Guid? MensagemId, long NumeroProtocolo,
+        string Assunto, string Tipo, string Conteudo, DateTime DataCriacao);
+    private sealed record ArquivoExportado(Guid ArquivoId, string NomeOriginal, string ContentType,
+        long TamanhoBytes, string StatusArquivo, DateTime DataUpload);
+
     private IQueryable<ExportacaoDadosPessoais> DaConta(Guid usuario, Guid sessao) => db.Database.SqlQuery<ExportacaoDadosPessoais>($"""
         SELECT e.ExportacaoId, e.CriadaEm, e.ExpiraEm, e.RevogadaEm,
             CONVERT(varchar(12), CASE WHEN e.RevogadaEm IS NOT NULL THEN 'REVOGADA'
@@ -104,6 +111,9 @@ public sealed class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHa
             SecaoDadosPessoais.Memorias => ("memorias", await MemoriasAsync(usuario, pagina, ct)),
             SecaoDadosPessoais.Pagamentos => ("pagamentos", await comercial.PagamentosAsync(usuario, pagina, ct)),
             SecaoDadosPessoais.Solicitacoes => ("solicitacoes", await direitos.ListarAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Conversas => ("conversas", await ConversasAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Suporte => ("suporte", await SuporteAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.Arquivos => ("arquivos", await ArquivosAsync(usuario, pagina, ct)),
             _ => throw new ArgumentOutOfRangeException(nameof(secao))
         };
         await tx.CommitAsync(ct);
@@ -133,6 +143,42 @@ public sealed class ExportacoesDadosPessoais(ParallelMeDbContext db, IPasswordHa
             WHERE m.CriadoPorUsuarioId = {usuario} AND m.StatusMemoria = 1
                 AND (m.AlteradoPorUsuarioId IS NULL OR m.AlteradoPorUsuarioId = {usuario})
             ORDER BY m.DataCriacao DESC, m.MemoriaId
+            OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
+            """).ToListAsync(ct);
+
+    private async Task<IReadOnlyList<MensagemExportada>> ConversasAsync(Guid usuario, int pagina, CancellationToken ct)
+        => await db.Database.SqlQuery<MensagemExportada>($"""
+            SELECT m.MensagemId, c.ConversaId, c.VidaId, m.NumeroSequencial, m.Conteudo, m.DataCriacao
+            FROM ia.Mensagens m JOIN ia.Conversas c ON c.ConversaId = m.ConversaId
+            JOIN vidas.Vidas v ON v.VidaId = c.VidaId AND v.StatusVida = 1
+            WHERE m.UsuarioAutorId = {usuario} AND m.Papel = 2 AND m.StatusMensagem = 1
+                AND c.IniciadaPorUsuarioId = {usuario} AND c.StatusConversa IN (1,2)
+                AND EXISTS (SELECT 1 FROM vidas.Participantes p WHERE p.VidaId = v.VidaId
+                    AND p.UsuarioId = {usuario} AND p.StatusParticipacao = 1)
+            ORDER BY m.DataCriacao DESC, m.MensagemId
+            OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
+            """).ToListAsync(ct);
+
+    private async Task<IReadOnlyList<RegistroSuporteExportado>> SuporteAsync(Guid usuario, int pagina, CancellationToken ct)
+        => await db.Database.SqlQuery<RegistroSuporteExportado>($"""
+            SELECT c.ChamadoId, CAST(NULL AS uniqueidentifier) AS MensagemId, c.NumeroProtocolo, c.Assunto,
+                'ABERTURA' AS Tipo, c.DescricaoInicial AS Conteudo, c.DataCriacao
+            FROM suporte.Chamados c WHERE c.UsuarioSolicitanteId = {usuario}
+            UNION ALL
+            SELECT c.ChamadoId, m.MensagemChamadoId, c.NumeroProtocolo, c.Assunto, m.TipoAutor, m.Mensagem, m.DataCriacao
+            FROM suporte.Chamados c JOIN suporte.MensagensChamado m ON m.ChamadoId = c.ChamadoId
+            WHERE c.UsuarioSolicitanteId = {usuario} AND m.NotaInterna = 0
+            ORDER BY DataCriacao DESC, ChamadoId, MensagemId
+            OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
+            """).ToListAsync(ct);
+
+    private async Task<IReadOnlyList<ArquivoExportado>> ArquivosAsync(Guid usuario, int pagina, CancellationToken ct)
+        => await db.Database.SqlQuery<ArquivoExportado>($"""
+            SELECT ArquivoId, NomeOriginal, ContentType, TamanhoBytes, StatusArquivo, DataUpload
+            FROM armazenamento.Arquivos
+            WHERE UsuarioProprietarioId = {usuario} AND CriadoPorUsuarioId = {usuario}
+                AND StatusArquivo IN ('ATIVO','NA_LIXEIRA')
+            ORDER BY DataUpload DESC, ArquivoId
             OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
             """).ToListAsync(ct);
 }
