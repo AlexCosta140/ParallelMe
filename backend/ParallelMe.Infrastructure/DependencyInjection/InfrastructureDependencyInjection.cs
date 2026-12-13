@@ -90,6 +90,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ICategoriasPadraoVida, CategoriasPadraoVida>();
         services.AddScoped<IVidaRepository, VidaRepository>();
         services.AddScoped<IHistoriaRepository, HistoriaRepository>();
+        services.AddScoped<ComentariosConteudo>();
         services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
         services.AddScoped<IObjetosPrivados, AzureBlobPrivado>();
         services.AddScoped<MigracaoObjetosPrivados>();
