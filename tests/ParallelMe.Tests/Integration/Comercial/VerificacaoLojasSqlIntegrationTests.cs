@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ParallelMe.Application.DTOs.Comercial;
 using ParallelMe.Domain.Entities.Seguranca;
 using ParallelMe.Infrastructure.Data;
 using ParallelMe.Infrastructure.Repositories.Comercial;
@@ -43,14 +44,19 @@ public sealed class VerificacaoLojasSqlIntegrationTests
             ["AppStore:IdChave"] = "chave-teste",
             ["AppStore:ChavePrivada"] = chaveApple.ExportPkcs8PrivateKeyPem(),
             ["AppStore:ChaveVinculo"] = vinculo,
-            ["AppStore:Ambiente"] = "Sandbox"
+            ["AppStore:Ambiente"] = "Sandbox",
+            ["AppStore:AtivacaoHabilitada"] = "true"
         }).Build();
 
         var simulado = new LojasSimuladas(app);
+        var relogio = new RelogioAppStore();
         using var http = new HttpClient(simulado);
         using var fabricaBase = new FabricaApi(conexao, opcoes);
         using var fabrica = fabricaBase.WithWebHostBuilder(host => host.ConfigureTestServices(servicos =>
         {
+            servicos.RemoveAll<AssinaturasAppStore>();
+            servicos.AddScoped(s => new AssinaturasAppStore(s.GetRequiredService<ParallelMeDbContext>(),
+                s.GetRequiredService<VerificacaoAppStore>(), config, relogio));
             servicos.RemoveAll<VerificacaoGooglePlay>();
             servicos.RemoveAll<VerificacaoAppStore>();
             servicos.AddScoped(s => new VerificacaoGooglePlay(http, config, s.GetRequiredService<ParallelMeDbContext>()));
@@ -72,6 +78,7 @@ public sealed class VerificacaoLojasSqlIntegrationTests
             Autenticar(cliente, sessao);
             Autenticar(alheio, sessaoAlheia);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE assinaturas.Planos SET Ativo = 1, DisponivelParaVenda = 1 WHERE PlanoId = {plano.PlanoId};
                 INSERT assinaturas.ProdutosLojas (ProdutoLojaId, Loja, Aplicativo, Produto, PlanoBase, PlanoId, Ativo)
                 VALUES (NEWID(), 'GOOGLE_PLAY', {app}, 'parallelme', 'mensal', {plano.PlanoId}, 1),
                     (NEWID(), 'APP_STORE', {app}, 'parallelme.mensal', '', {plano.PlanoId}, 1);
@@ -106,11 +113,66 @@ public sealed class VerificacaoLojasSqlIntegrationTests
             Assert.False(await db.Database.SqlQuery<int>($"""
                 SELECT 1 AS [Value] FROM assinaturas.Assinaturas WHERE UsuarioId = {titular.UsuarioId}
                 """).AnyAsync());
+
+            simulado.RevogadaApple = false;
+            using var tentativaAlheia = await alheio.PostAsJsonAsync(apple + "/sincronizacoes", pedidoApple);
+            Assert.Equal(HttpStatusCode.NotFound, tentativaAlheia.StatusCode);
+            using var ativada = await cliente.PostAsJsonAsync(apple + "/sincronizacoes", pedidoApple);
+            Assert.True(ativada.IsSuccessStatusCode, await ativada.Content.ReadAsStringAsync());
+            var assinatura = (await ativada.Content.ReadFromJsonAsync<SituacaoAppStore>())!;
+            Assert.Equal("ATIVA", assinatura.Estado);
+            using var repetida = await cliente.PostAsJsonAsync(apple + "/sincronizacoes", pedidoApple);
+            Assert.Equal(assinatura.AssinaturaId, (await repetida.Content.ReadFromJsonAsync<SituacaoAppStore>())!.AssinaturaId);
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM assinaturas.CiclosAssinatura WHERE AssinaturaId = {assinatura.AssinaturaId}
+                """).SingleAsync());
+            Assert.Equal(assinatura.AssinaturaId,
+                (await cliente.GetFromJsonAsync<SituacaoAppStore>(apple + "/assinatura"))!.AssinaturaId);
+
+            var web = new FluxoPagamentos(db, new MercadoPago(http, config));
+            Assert.Equal(ResultadoFinanceiro.Conflito, (await web.CriarCheckoutAsync(titular.UsuarioId,
+                new CheckoutRequest { Tipo = "ASSINATURA", ProdutoId = plano.PlanoId, Idempotencia = Guid.NewGuid() },
+                default)).Resultado);
+
+            var fimOriginal = simulado.ExpiraEm;
+            simulado.CompraEm = fimOriginal.AddSeconds(-1);
+            simulado.ExpiraEm = fimOriginal.AddMonths(1);
+            simulado.TransacaoApple = "1234568";
+            relogio.Agora = fimOriginal.AddSeconds(1);
+            using var renovada = await cliente.PostAsJsonAsync(apple + "/sincronizacoes", pedidoApple);
+            Assert.True(renovada.IsSuccessStatusCode, await renovada.Content.ReadAsStringAsync());
+            Assert.Equal(2, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM assinaturas.CiclosAssinatura WHERE AssinaturaId = {assinatura.AssinaturaId}
+                """).SingleAsync());
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM ia.CiclosCreditos WHERE UsuarioId = {titular.UsuarioId} AND StatusCiclo = 'ATIVO'
+                """).SingleAsync());
+
+            using var ultima = await cliente.PostAsJsonAsync(apple + "/sincronizacoes", new { transacao = "1234568" });
+            Assert.Equal(HttpStatusCode.OK, ultima.StatusCode);
+            simulado.RevogadaApple = true;
+            using var cancelada = await cliente.PostAsJsonAsync(apple + "/sincronizacoes", pedidoApple);
+            Assert.Equal("ENCERRADA", (await cancelada.Content.ReadFromJsonAsync<SituacaoAppStore>())!.Estado);
+            Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM armazenamento.CiclosArmazenamento
+                WHERE UsuarioId = {titular.UsuarioId} AND StatusCiclo = 'ATIVO'
+                """).SingleAsync());
         }
         finally
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE ia.MovimentacoesCreditos WHERE UsuarioId = {titular.UsuarioId};
+                DELETE ia.CiclosCreditos WHERE UsuarioId = {titular.UsuarioId};
+                DELETE armazenamento.CiclosArmazenamento WHERE UsuarioId = {titular.UsuarioId};
+                DELETE assinaturas.HistoricoAssinaturas WHERE UsuarioId = {titular.UsuarioId};
+                DELETE v FROM assinaturas.VinculosAppStore v JOIN assinaturas.Assinaturas a ON a.AssinaturaId = v.AssinaturaId
+                WHERE a.UsuarioId = {titular.UsuarioId};
+                DELETE c FROM assinaturas.CiclosAssinatura c JOIN assinaturas.Assinaturas a ON a.AssinaturaId = c.AssinaturaId
+                WHERE a.UsuarioId = {titular.UsuarioId};
+                DELETE assinaturas.Assinaturas WHERE UsuarioId = {titular.UsuarioId};
                 DELETE assinaturas.ProdutosLojas WHERE Aplicativo = {app};
+                UPDATE assinaturas.Planos SET Ativo = {plano.Ativo}, DisponivelParaVenda = {plano.DisponivelParaVenda}
+                WHERE PlanoId = {plano.PlanoId};
                 DELETE seguranca.Sessoes WHERE UsuarioId IN ({titular.UsuarioId}, {terceiro.UsuarioId});
                 DELETE usuarios.Credenciais WHERE UsuarioId IN ({titular.UsuarioId}, {terceiro.UsuarioId});
                 DELETE usuarios.Usuarios WHERE UsuarioId IN ({titular.UsuarioId}, {terceiro.UsuarioId});
@@ -118,11 +180,20 @@ public sealed class VerificacaoLojasSqlIntegrationTests
         }
     }
 
+    private sealed class RelogioAppStore : TimeProvider
+    {
+        public DateTimeOffset? Agora { get; set; }
+        public override DateTimeOffset GetUtcNow() => Agora ?? DateTimeOffset.UtcNow;
+    }
+
     private sealed class LojasSimuladas(string aplicativo) : HttpMessageHandler
     {
         public string TitularGoogle { get; set; } = "";
         public Guid TitularApple { get; set; }
         public bool RevogadaApple { get; set; }
+        public string TransacaoApple { get; set; } = "1234567";
+        public DateTimeOffset CompraEm { get; set; } = DateTimeOffset.UtcNow.AddDays(-20);
+        public DateTimeOffset ExpiraEm { get; set; } = DateTimeOffset.UtcNow.AddDays(10);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -147,17 +218,20 @@ public sealed class VerificacaoLojasSqlIntegrationTests
                 });
             }
             Assert.Equal("api.storekit-sandbox.apple.com", uri.Host);
-            Assert.Equal("/inApps/v1/subscriptions/1234567", uri.AbsolutePath);
+            Assert.Contains(uri.AbsolutePath, new[] { "/inApps/v1/subscriptions/1234567", "/inApps/v1/subscriptions/1234568" });
             Assert.Equal(3, request.Headers.Authorization?.Parameter?.Split('.').Length);
             var dados = new Dictionary<string, object>
             {
-                ["transactionId"] = "1234567",
+                ["transactionId"] = TransacaoApple,
                 ["originalTransactionId"] = "1234567",
                 ["bundleId"] = aplicativo,
                 ["environment"] = "Sandbox",
                 ["productId"] = "parallelme.mensal",
                 ["appAccountToken"] = TitularApple,
-                ["expiresDate"] = expira.ToUnixTimeMilliseconds()
+                ["expiresDate"] = ExpiraEm.ToUnixTimeMilliseconds(),
+                ["purchaseDate"] = CompraEm.ToUnixTimeMilliseconds(),
+                ["price"] = 19900,
+                ["currency"] = "BRL"
             };
             if (RevogadaApple)
                 dados["revocationDate"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
