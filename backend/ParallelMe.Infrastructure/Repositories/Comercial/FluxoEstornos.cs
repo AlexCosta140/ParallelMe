@@ -122,7 +122,11 @@ public sealed partial class FluxoPagamentos
         if (valor > pedido.Valor - total || (pedido.TipoOrigem is ("ARMAZENAMENTO" or "VIDA_ADICIONAL") && valor != pedido.Valor))
             return (ResultadoFinanceiro.Conflito, null, null);
 
-        if (pedido.TipoOrigem == "ASSINATURA")
+        var upgrade = pedido.TipoOrigem == "ASSINATURA" ? await UpgradeAsync(transacao, ct) : null;
+        if (upgrade is not null && (upgrade.Estado == "AGUARDANDO" || valor != pedido.Valor))
+            return (ResultadoFinanceiro.Conflito, null, null);
+
+        if (pedido.TipoOrigem == "ASSINATURA" && upgrade is null)
         {
             // Para uma mensalidade, apenas o ciclo pago mais recente admite estorno integral.
             var ultimo = await db.Database.SqlQuery<Guid>($"""
@@ -131,7 +135,8 @@ public sealed partial class FluxoPagamentos
                 ORDER BY NumeroCiclo DESC
                 """).ToListAsync(ct);
             if (pedido.CicloAssinaturaId is null || ultimo.Count != 1 || ultimo[0] != pedido.CicloAssinaturaId ||
-                valor != pedido.Valor || await Pedidos().AnyAsync(p => p.UsuarioId == pedido.UsuarioId &&
+                valor != pedido.Valor || await TemUpgradeAplicadoAsync(pedido.CicloAssinaturaId.Value, ct) ||
+                await Pedidos().AnyAsync(p => p.UsuarioId == pedido.UsuarioId &&
                     p.TipoOrigem == "ASSINATURA" && (p.StatusTransacao == "CRIADA" || p.StatusTransacao == "AGUARDANDO_PAGAMENTO") &&
                     p.DataExpiracao > DateTime.UtcNow, ct))
                 return (ResultadoFinanceiro.Conflito, null, null);
@@ -185,7 +190,13 @@ public sealed partial class FluxoPagamentos
             else if (pedido.TipoOrigem == "ARMAZENAMENTO")
                 await ComprasEspacoWeb.EstornarAsync(db, pedido.UsuarioId, pedido.TransacaoId, agora, ct);
             else
-                await EstornarCicloAsync(pedido, agora, ct);
+            {
+                var upgrade = await UpgradeAsync(pedido.TransacaoId, ct);
+                if (upgrade is null)
+                    await EstornarCicloAsync(pedido, agora, ct);
+                else if (upgrade.Estado == "APLICADO")
+                    await ReverterUpgradeAsync(pedido, upgrade, agora, ct);
+            }
 
             var estado = total == pedido.Valor ? "ESTORNADA" : "ESTORNO_PARCIAL";
             await db.Database.ExecuteSqlInterpolatedAsync($"""
