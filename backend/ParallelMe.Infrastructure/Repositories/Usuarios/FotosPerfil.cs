@@ -70,7 +70,7 @@ public sealed class FotosPerfil(ParallelMeDbContext db, IObjetosPrivados? objeto
             WHERE UsuarioId = {usuario} AND StatusConta = 2 AND EmailConfirmado = 1
             """).AnyAsync(ct);
 
-    private static string? IdentificarTipo(ReadOnlySpan<byte> bytes)
+    internal static string? IdentificarTipo(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length >= 45 && bytes[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) &&
             BinaryPrimitives.ReadUInt32BigEndian(bytes[8..]) == 13 &&

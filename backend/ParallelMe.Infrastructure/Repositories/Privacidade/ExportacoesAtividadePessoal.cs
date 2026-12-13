@@ -88,4 +88,16 @@ public sealed partial class ExportacoesDadosPessoais
             ORDER BY DataVinculacao DESC, IdentidadeExternaId
             OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
             """).ToListAsync(ct);
+
+    private sealed record AvatarExportado(Guid OperacaoId, Guid VidaId, string Estilo, string Estado,
+        DateTimeOffset ConsentidoEm, DateTimeOffset ExpiraEm);
+
+    private async Task<IReadOnlyList<AvatarExportado>> AvataresAsync(Guid usuario, int pagina, CancellationToken ct)
+        => await db.Database.SqlQuery<AvatarExportado>($"""
+            SELECT OperacaoId, VidaId, Estilo, Estado, TODATETIMEOFFSET(ConsentidoEm, '+00:00') AS ConsentidoEm,
+                TODATETIMEOFFSET(ExpiraEm, '+00:00') AS ExpiraEm
+            FROM ia.AvataresPrivados WHERE UsuarioId = {usuario} AND ExpiraEm > SYSUTCDATETIME()
+            ORDER BY ConsentidoEm DESC, OperacaoId
+            OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
+            """).ToListAsync(ct);
 }
