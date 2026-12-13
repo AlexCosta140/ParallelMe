@@ -2,6 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using ParallelMe.Application.DTOs.Usuarios;
+using ParallelMe.Application.Services.Usuarios;
 using ParallelMe.Infrastructure.Repositories.Seguranca;
 
 namespace apiParallelMe.Controllers;
@@ -37,6 +39,22 @@ public sealed class IdentidadesExternasController(IdentidadesExternas identidade
         var resposta = await identidades.EntrarAsync(p, dados.DesafioId, dados.IdToken, dados.SegundoFator,
             HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
         return resposta.Sucesso ? Ok(resposta) : Unauthorized(resposta);
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("CadastroUsuario")]
+    [RequestSizeLimit(65536)]
+    [HttpPost("cadastro/{provedor}")]
+    public async Task<IActionResult> Cadastrar(string provedor, CadastroExterno dados,
+        [FromServices] CadastroUsuarioService cadastro, CancellationToken ct)
+    {
+        if (!TentarProvedor(provedor, out var p))
+            return NotFound();
+
+        var estado = await identidades.CadastrarAsync(p, dados.DesafioId, dados.IdToken, dados.Cadastro, cadastro, ct);
+        return estado is EstadoVinculo.Sucesso or EstadoVinculo.Conflito
+            ? Accepted(new CadastrarUsuarioResponse(CadastrarUsuarioResponse.MensagemPadrao))
+            : Unauthorized(new { codigo = "AUTENTICACAO_INVALIDA" });
     }
 
     [HttpGet]
@@ -117,6 +135,9 @@ public sealed class IdentidadesExternasController(IdentidadesExternas identidade
         var usuarioValido = Guid.TryParse(User.FindFirst("sub")?.Value, out usuario) && usuario != Guid.Empty;
         return Guid.TryParse(User.FindFirst("sid")?.Value, out sessao) && sessao != Guid.Empty && usuarioValido;
     }
+
+    public sealed record CadastroExterno(Guid DesafioId, [Required, StringLength(16384)] string IdToken,
+        [Required] CadastrarUsuarioRequest Cadastro);
 
     public sealed record LoginExterno(Guid DesafioId, [Required, StringLength(16384)] string IdToken,
         [StringLength(32)] string? SegundoFator);

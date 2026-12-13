@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.Abstractions.Seguranca;
 using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Application.DTOs.Seguranca;
+using ParallelMe.Application.DTOs.Usuarios;
+using ParallelMe.Application.Exceptions;
 using ParallelMe.Application.Services.Seguranca;
+using ParallelMe.Application.Services.Usuarios;
 using ParallelMe.Domain.Entities.Seguranca;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Infrastructure.Data;
@@ -66,6 +69,36 @@ public sealed class IdentidadesExternas(ParallelMeDbContext db, IValidadorIdenti
             DELETE seguranca.DesafiosIdentidadeExterna WHERE DesafioId = {id} AND UsuarioId = {usuario} AND SessaoId = {sessao}
                 AND UtilizadoEm IS NULL
             """, ct);
+
+    public async Task<EstadoVinculo> CadastrarAsync(ProvedorExterno provedor, Guid desafio, string idToken,
+        CadastrarUsuarioRequest dados, CadastroUsuarioService cadastro, CancellationToken ct)
+    {
+        var prova = await ObterProvaAsync(provedor, desafio, null, null, idToken, ct);
+        if (prova is null)
+            return EstadoVinculo.Invalido;
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            if (await PorSubject(provedor, prova.Subject, bloquear: true).AnyAsync(ct))
+                return EstadoVinculo.Conflito;
+            if (!await ConsumirAsync(provedor, desafio, null, null, prova.Nonce, ct))
+                return EstadoVinculo.Invalido;
+
+            var usuario = await cadastro.CriarContaAsync(dados, ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT usuarios.IdentidadesExternas (UsuarioId, Provedor, IdentificadorExterno)
+                VALUES ({usuario}, {(byte)provedor}, {prova.Subject})
+                """, ct);
+            await RegistrarEventoAsync(usuario, null, "IDENTIDADE_VINCULADA", provedor, ct);
+            await tx.CommitAsync(ct);
+            return EstadoVinculo.Sucesso;
+        }
+        catch (EmailJaCadastradoException)
+        {
+            return EstadoVinculo.Conflito;
+        }
+    }
 
     public async Task<EstadoVinculo> VincularAsync(Guid usuario, Guid sessao, ProvedorExterno provedor, Guid desafio,
         string idToken, string senha, CancellationToken ct)
