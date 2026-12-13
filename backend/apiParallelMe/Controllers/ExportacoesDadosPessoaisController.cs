@@ -85,6 +85,50 @@ public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais
     public Task<IActionResult> Arquivos(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
         => Baixar(id, SecaoDadosPessoais.Arquivos, pagina, ct);
 
+    [HttpGet("{id:guid}/chats")]
+    public Task<IActionResult> Chats(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Chats, pagina, ct);
+
+    [HttpGet("{id:guid}/comentarios")]
+    public Task<IActionResult> Comentarios(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Comentarios, pagina, ct);
+
+    [HttpGet("{id:guid}/notificacoes")]
+    public Task<IActionResult> Notificacoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Notificacoes, pagina, ct);
+
+    [HttpGet("{id:guid}/preferencias-notificacoes")]
+    public Task<IActionResult> PreferenciasNotificacoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.PreferenciasNotificacoes, pagina, ct);
+
+    [HttpGet("{id:guid}/preferencias-conta")]
+    public Task<IActionResult> PreferenciasConta(Guid id, CancellationToken ct)
+        => Baixar(id, SecaoDadosPessoais.PreferenciasConta, 1, ct);
+
+    [HttpGet("{id:guid}/onboarding")]
+    public Task<IActionResult> Onboarding(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Onboarding, pagina, ct);
+
+    [HttpGet("{id:guid}/sessoes")]
+    public Task<IActionResult> Sessoes(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Sessoes, pagina, ct);
+
+    [HttpGet("{id:guid}/identidades-externas")]
+    public Task<IActionResult> IdentidadesExternas(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.IdentidadesExternas, pagina, ct);
+
+    [HttpGet("{id:guid}/assinatura")]
+    public Task<IActionResult> Assinatura(Guid id, CancellationToken ct)
+        => Baixar(id, SecaoDadosPessoais.Assinatura, 1, ct);
+
+    [HttpGet("{id:guid}/creditos")]
+    public Task<IActionResult> Creditos(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Creditos, pagina, ct);
+
+    [HttpGet("{id:guid}/armazenamento")]
+    public Task<IActionResult> Armazenamento(Guid id, CancellationToken ct)
+        => Baixar(id, SecaoDadosPessoais.Armazenamento, 1, ct);
+
     private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))
