@@ -138,6 +138,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<FluxoPagamentos>();
         services.AddScoped<RenovacoesAssinatura>();
         services.AddScoped<DowngradesWeb>();
+        services.AddScoped<CotacoesUpgradeWeb>();
         services.AddScoped<ComprasEspacoWeb>();
         services.AddScoped<ComprasVagasWeb>();
         services.AddScoped<ConciliacaoAdicionais>();

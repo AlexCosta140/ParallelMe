@@ -305,6 +305,21 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 .Select(v => v.StatusVida).SingleAsync());
 
 
+            var meioDoCiclo = await db.Database.SqlQuery<DateTime>($"""
+                SELECT DATEADD(second, DATEDIFF(second, c.DataInicio, c.DataFim) / 2, c.DataInicio) AS [Value]
+                FROM assinaturas.CiclosAssinatura c JOIN pagamentos.Transacoes t ON t.CicloAssinaturaId = c.CicloAssinaturaId
+                WHERE t.TransacaoId = {checkoutMudanca.Checkout.TransacaoId}
+                """).SingleAsync();
+            var upgrades = new CotacoesUpgradeWeb(db, new RelogioRenovacao(new DateTimeOffset(meioDoCiclo, TimeSpan.Zero)));
+            var cotacaoUpgrade = Assert.Single((await upgrades.ListarAsync(usuario, assinaturaId, default))!);
+            Assert.Equal(anterior.PlanoId, cotacaoUpgrade.PlanoDestinoId);
+            Assert.Equal(5m, cotacaoUpgrade.ValorProporcional);
+            Assert.Equal(cotacaoUpgrade, await upgrades.ObterAsync(usuario, assinaturaId, anterior.PlanoId, default));
+            Assert.Null(await upgrades.ListarAsync(Guid.NewGuid(), assinaturaId, default));
+            Assert.Null(await upgrades.ObterAsync(usuario, assinaturaId, planoMenor.PlanoId, default));
+            Assert.Empty((await new CotacoesUpgradeWeb(db, new RelogioRenovacao(cotacaoUpgrade.FimDoCiclo))
+                .ListarAsync(usuario, assinaturaId, default))!);
+
             var espaco = new ComprasEspacoWeb(db);
             Assert.False(await espaco.PodeConsultarAsync(usuario, default));
             await db.Database.ExecuteSqlInterpolatedAsync($"""
