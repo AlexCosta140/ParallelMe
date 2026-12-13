@@ -20,6 +20,12 @@ internal sealed class ProvedorConversasSimulado(TimeSpan atraso, bool simularFal
         return new("Resposta simulada localmente pelo ParallelMe.", 0, 0, null,
             sugerirTitulo ? "Conversa de teste local" : null);
     }
+    public async Task<TextoGerado> GerarSugestaoVidaAsync(string modelo, int maxTokens, string cenario, CancellationToken ct)
+    {
+        var resultado = await GerarAsync(modelo, maxTokens, [], "", cenario, false, null, ct);
+        return resultado with { Conteudo = """{"nome":"Vida de teste local","descricao":"Uma proposta fictícia gerada na simulação local."}""" };
+    }
+
 }
 
 internal sealed record ConfiguracaoSimulacaoIa(bool Habilitada, TimeSpan Atraso, bool Falhar)

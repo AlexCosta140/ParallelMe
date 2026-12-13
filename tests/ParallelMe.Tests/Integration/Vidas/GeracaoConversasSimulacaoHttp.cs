@@ -42,6 +42,41 @@ public sealed partial class GeracaoConversasSqlIntegrationTests
         Assert.Equal(HttpStatusCode.BadGateway, falha.StatusCode);
     }
 
+    private static async Task ValidarSugestaoVidaHttpAsync(string conexao, Guid usuario, Guid outro)
+    {
+        const string rota = "/api/vidas/sugestoes-ia";
+        using var simulado = new ApiSimulada(conexao, usuario, falhar: false);
+        using var cliente = simulado.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var dados = new { operacaoId = Guid.NewGuid(), cenario = "Uma cidade costeira fictícia." };
+        var recurso = $"{rota}/{dados.operacaoId:D}";
+
+        using var resposta = await cliente.PostAsJsonAsync(rota, dados);
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var proposta = await resposta.Content.ReadFromJsonAsync<ParallelMe.Infrastructure.Repositories.IA.SugestaoVida>();
+        Assert.NotNull(proposta);
+        Assert.Equal("Vida de teste local", proposta.Nome);
+        Assert.True(proposta.Ficticia);
+        using var repetida = await cliente.PostAsJsonAsync(rota, dados);
+        Assert.Equal(HttpStatusCode.OK, repetida.StatusCode);
+        Assert.Equal(proposta, await repetida.Content.ReadFromJsonAsync<ParallelMe.Infrastructure.Repositories.IA.SugestaoVida>());
+
+        using var semAcesso = new ApiSimulada(conexao, outro, falhar: false);
+        using var clienteOutro = semAcesso.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var inacessivel = await clienteOutro.GetAsync(recurso);
+        Assert.Equal(HttpStatusCode.NotFound, inacessivel.StatusCode);
+
+        using var descarte = await cliente.DeleteAsync(recurso);
+        Assert.Equal(HttpStatusCode.NoContent, descarte.StatusCode);
+        var descartada = await cliente.GetFromJsonAsync<ParallelMe.Infrastructure.Repositories.IA.SugestaoVida>(recurso);
+        Assert.Equal("DESCARTADA", descartada?.Estado);
+        Assert.Null(descartada?.Nome);
+
+        using var comFalha = new ApiSimulada(conexao, usuario, falhar: true);
+        using var clienteFalha = comFalha.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var falha = await clienteFalha.PostAsJsonAsync(rota, new { operacaoId = Guid.NewGuid(), dados.cenario });
+        Assert.Equal(HttpStatusCode.BadGateway, falha.StatusCode);
+    }
+
     private sealed class ApiSimulada(string conexao, Guid usuario, bool falhar) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
