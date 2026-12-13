@@ -99,6 +99,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<ExpurgoAnexosHistoria>();
         services.AddScoped<ExpurgoVidas>();
         services.AddScoped<IConversasVida, ConversasVida>();
+        services.AddScoped<GestaoCompartilhamentos>();
         services.AddScoped<IPersonalidadesIa, PersonalidadesIa>();
         services.AddScoped<IProvedorConversas, OpenAiConversas>();
         services.AddScoped<IConsultaAdministrativaIa, ConsultaAdministrativaIa>();
