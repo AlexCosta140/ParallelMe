@@ -104,22 +104,33 @@ public class UsuarioRepository : IUsuarioRepository
                 return;
             }
 
+            if (_context.Database.CurrentTransaction is not null)
+            {
+                await SalvarCadastroAsync();
+                return;
+            }
+
             await using var tx = await _context.Database.BeginTransactionAsync(
                 validarPoliticas ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted, cancellationToken);
-            if (validarPoliticas)
-            {
-                var vigentes = await PoliticaPrivacidadeRepository.Vigentes(_context, DateTime.UtcNow)
-                    .Where(p => p.Obrigatoria).Select(p => p.PoliticaPrivacidadeId).ToListAsync(cancellationToken);
-                var idsVigentes = vigentes.ToHashSet();
-                if (novos.Any(n => aceites.Contains(n.UsuarioId) &&
-                    !idsVigentes.SetEquals(aceites[n.UsuarioId].Where(a => a.Aceito).Select(a => a.PoliticaPrivacidadeId))))
-                    throw new DadosInvalidosException("Os documentos obrigatórios mudaram. Consulte as versões vigentes e confirme os aceites.");
-            }
-            await _context.SaveChangesAsync(cancellationToken);
-            if (enfileirarEmail)
-                foreach (var usuario in novos)
-                    await _confirmacaoEmail!.EnfileirarCadastroAsync(usuario, cancellationToken);
+            await SalvarCadastroAsync();
             await tx.CommitAsync(cancellationToken);
+
+            async Task SalvarCadastroAsync()
+            {
+                if (validarPoliticas)
+                {
+                    var vigentes = await PoliticaPrivacidadeRepository.Vigentes(_context, DateTime.UtcNow)
+                        .Where(p => p.Obrigatoria).Select(p => p.PoliticaPrivacidadeId).ToListAsync(cancellationToken);
+                    var idsVigentes = vigentes.ToHashSet();
+                    if (novos.Any(n => aceites.Contains(n.UsuarioId) &&
+                        !idsVigentes.SetEquals(aceites[n.UsuarioId].Where(a => a.Aceito).Select(a => a.PoliticaPrivacidadeId))))
+                        throw new DadosInvalidosException("Os documentos obrigatórios mudaram. Consulte as versões vigentes e confirme os aceites.");
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+                if (enfileirarEmail)
+                    foreach (var usuario in novos)
+                        await _confirmacaoEmail!.EnfileirarCadastroAsync(usuario, cancellationToken);
+            }
         }
         catch (DbUpdateException ex) when (EhEmailDuplicado(ex))
         {
