@@ -341,6 +341,13 @@ public sealed partial class GeracaoConversasSqlIntegrationTests
                 SELECT COUNT(*) AS [Value] FROM memorias.Memorias WHERE MemoriaId = {aprovada.Id}
                     AND CriadoPorUsuarioId = {autor.UsuarioId} AND Visibilidade = 2 AND Origem = 2
                 """).SingleAsync());
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE ia.SaldosCreditosAdicionais SET CreditosDisponiveis = 6 WHERE UsuarioId = {autor.UsuarioId};
+                """);
+            await ValidarSugestaoVidaHttpAsync(conexao, autor.UsuarioId, convidado.UsuarioId);
+            Assert.Equal(3, (await catalogo.SaldoCreditosAsync(autor.UsuarioId, default)).CreditosAdicionais);
+            Assert.Single(await db.Vidas.AsNoTracking().Where(v => v.VidaId == vida).ToListAsync());
         }
         finally
         {
@@ -367,6 +374,7 @@ public sealed partial class GeracaoConversasSqlIntegrationTests
             await db.ParticipantesVida.Where(p => p.VidaId == vida).ExecuteDeleteAsync();
             await db.Vidas.Where(v => v.VidaId == vida).ExecuteDeleteAsync();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE ia.SugestoesVida WHERE UsuarioId = {autor.UsuarioId};
                 DELETE ia.MovimentacoesCreditos WHERE UsuarioId = {autor.UsuarioId};
                 DELETE ia.Consumo WHERE UsuarioId = {autor.UsuarioId};
                 DELETE ia.CiclosCreditos WHERE UsuarioId = {autor.UsuarioId};

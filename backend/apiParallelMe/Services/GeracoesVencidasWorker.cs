@@ -14,6 +14,7 @@ public sealed class GeracoesVencidasWorker(IServiceScopeFactory scopes, ILogger<
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var geracoes = scope.ServiceProvider.GetRequiredService<GeracaoConversas>();
+                await geracoes.ExpirarSugestoesVidaAsync(stoppingToken);
                 foreach (var pendente in await geracoes.ListarVencidasAsync(stoppingToken))
                 {
                     try { await geracoes.EncerrarVencidaAsync(pendente, stoppingToken); }
