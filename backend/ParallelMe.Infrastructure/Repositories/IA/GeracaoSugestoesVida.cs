@@ -129,10 +129,8 @@ public sealed partial class GeracaoConversas
             return (ResultadoGeracaoConversa.Indisponivel, null, null);
 
         var expira = DateTime.UtcNow.Add(ValidadeGeracao);
+        await CreditosIaSql.ReservarAsync(db, operacao, usuario, config.CicloCreditoId, config.FuncaoId, config.ModeloId, config.VersaoConfiguracao, config.Creditos.Value, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            EXEC ia.usp_ReservarCreditos @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                @CicloCreditoId = {config.CicloCreditoId}, @FuncaoId = {config.FuncaoId}, @ModeloId = {config.ModeloId},
-                @VersaoConfiguracao = {config.VersaoConfiguracao}, @CreditosReservados = {config.Creditos.Value};
 
             INSERT ia.SugestoesVida (OperacaoId, UsuarioId, HashPedido, Estado, ExpiraEm)
             VALUES ({operacao}, {usuario}, {hash}, 'PROCESSANDO', {expira});
@@ -161,11 +159,7 @@ public sealed partial class GeracaoConversas
             proposta = null;
 
         if (sugestao.Estado == ProcessandoVida)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                EXEC ia.usp_FinalizarCreditosConversa @OperacaoId = {operacao}, @UsuarioId = {usuario},
-                    @Concluido = {proposta is not null}, @TokensEntrada = {resposta?.TokensEntrada}, @TokensSaida = {resposta?.TokensSaida},
-                    @Interrompido = {descartar};
-                """, ct);
+            await CreditosIaSql.FinalizarAsync(db, operacao, usuario, proposta is not null, resposta?.TokensEntrada, resposta?.TokensSaida, descartar, ct);
 
         var estado = descartar ? DescartadaVida : proposta is null ? FalhouVida : DisponivelVida;
         var expira = agora.Add(RetencaoSugestaoVida);

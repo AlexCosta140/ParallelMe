@@ -1,3 +1,4 @@
+using ParallelMe.Infrastructure.Repositories.IA;
 using ParallelMe.Infrastructure.Repositories.Vidas;
 using ParallelMe.Domain.Entities.Vidas;
 using System.Globalization;
@@ -144,10 +145,7 @@ public sealed class FluxoPagamentosSqlIntegrationTests
                 UPDATE ia.CiclosCreditos SET CreditosConcedidos = 50, CreditosRestantes = 50 WHERE CicloCreditoId = {ciclo};
                 """);
             var funcao = await db.Database.SqlQueryRaw<Guid>("SELECT TOP (1) FuncaoId AS [Value] FROM ia.Funcoes").FirstAsync();
-            var erroSaldo = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                EXEC ia.usp_ReservarCreditos @OperacaoId={Guid.NewGuid()}, @UsuarioId={usuario},
-                    @CicloCreditoId={ciclo}, @FuncaoId={funcao}, @ModeloId={modeloIa}, @VersaoConfiguracao=1, @CreditosReservados=1
-                """));
+            var erroSaldo = await Assert.ThrowsAsync<SqlException>(() => CreditosIaSql.ReservarAsync(db, Guid.NewGuid(), usuario, ciclo, funcao, modeloIa, 1, 1, default));
             Assert.Equal(50015, erroSaldo.Number);
 
             Assert.Equal(ResultadoFinanceiro.Conflito,

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ParallelMe.Infrastructure.Data;
+using ParallelMe.Infrastructure.Repositories.Vidas;
 using static ParallelMe.Tests.Integration.Vidas.MidiaExtratoArmazenamentoSqlIntegrationTests;
 
 namespace ParallelMe.Tests.Integration.Vidas;
@@ -22,20 +23,23 @@ public sealed class ExpurgoConteudosSqlIntegrationTests
         await db.SaveChangesAsync();
         var dono = autor.UsuarioId;
 
+        var vencida = Guid.NewGuid();
+        var recuperavel = Guid.NewGuid();
+        var memoria = Guid.NewGuid();
+        var exclusivo = Guid.NewGuid();
+        var compartilhado = Guid.NewGuid();
+        var objeto = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @vida uniqueidentifier = NEWID(), @vencida uniqueidentifier = NEWID(),
-                @recuperavel uniqueidentifier = NEWID(), @memoria uniqueidentifier = NEWID(),
-                @exclusivo uniqueidentifier = NEWID(), @compartilhado uniqueidentifier = NEWID(),
-                @objeto uniqueidentifier = NEWID(), @agora datetime2(3) = SYSUTCDATETIME();
+            DECLARE @vida uniqueidentifier = NEWID(), @agora datetime2(3) = SYSUTCDATETIME();
 
             INSERT vidas.Vidas (VidaId, Nome) VALUES (@vida, N'Vida de expurgo');
             INSERT vidas.Historias (HistoriaId, VidaId, CriadoPorUsuarioId, Titulo, Conteudo,
                 StatusHistoria, DataExclusao, ExclusaoDefinitivaPrevistaEm)
-            VALUES (@vencida, @vida, {dono}, N'História vencida', N'Vencida', 2, DATEADD(day, -2, @agora), DATEADD(day, -1, @agora)),
-                   (@recuperavel, @vida, {dono}, N'História recuperável', N'Recuperável', 2, @agora, DATEADD(day, 1, @agora));
+            VALUES ({vencida}, @vida, {dono}, N'História vencida', N'Vencida', 2, DATEADD(day, -2, @agora), DATEADD(day, -1, @agora)),
+                   ({recuperavel}, @vida, {dono}, N'História recuperável', N'Recuperável', 2, @agora, DATEADD(day, 1, @agora));
             INSERT memorias.Memorias (MemoriaId, VidaId, CriadoPorUsuarioId, Titulo, Conteudo,
                 StatusMemoria, DataExclusao, ExclusaoDefinitivaPrevistaEm)
-            VALUES (@memoria, @vida, {dono}, N'Memória vencida', N'Vencida', 2, DATEADD(day, -2, @agora), DATEADD(day, -1, @agora));
+            VALUES ({memoria}, @vida, {dono}, N'Memória vencida', N'Vencida', 2, DATEADD(day, -2, @agora), DATEADD(day, -1, @agora));
 
             INSERT armazenamento.CiclosArmazenamento (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo,
                 CotaPlanoBytes, EspacoUtilizadoBytes)
@@ -45,31 +49,35 @@ public sealed class ExpurgoConteudosSqlIntegrationTests
                 ContentType, TamanhoBytes, ProvedorArmazenamento, ChaveObjeto, StatusArquivo, StatusVerificacao, CriadoPorUsuarioId)
             SELECT f.Id, {dono}, N'teste.bin', CONVERT(varchar(36), f.Id), 'application/octet-stream', f.Bytes,
                 'SQL_SERVER', CONVERT(varchar(36), f.Id), 'ATIVO', 'INDEFINIDO', {dono}
-            FROM (VALUES (@exclusivo, 10), (@compartilhado, 20)) f(Id, Bytes);
+            FROM (VALUES ({exclusivo}, 10), ({compartilhado}, 20)) f(Id, Bytes);
 
             INSERT armazenamento.ConteudosArquivos (ArquivoId, ChaveNuvem, HashNuvem, PrefixoMidia)
-            VALUES (@exclusivo, @objeto, CONVERT(binary(32), 0x01), CONVERT(varbinary(16), 0x01));
-            INSERT armazenamento.ConteudosArquivos (ArquivoId, Conteudo) VALUES (@compartilhado, 0x01);
+            VALUES ({exclusivo}, {objeto}, CONVERT(binary(32), 0x01), CONVERT(varbinary(16), 0x01));
+            INSERT armazenamento.ConteudosArquivos (ArquivoId, Conteudo) VALUES ({compartilhado}, 0x01);
 
             INSERT armazenamento.VinculosArquivos (ArquivoId, VidaId, TipoRegistro, RegistroId, Finalidade, VinculadoPorUsuarioId)
-            VALUES (@exclusivo, @vida, 'HISTORIA', @vencida, 'ANEXO', {dono}),
-                   (@compartilhado, @vida, 'HISTORIA', @vencida, 'ANEXO', {dono}),
-                   (@compartilhado, @vida, 'HISTORIA', @recuperavel, 'ANEXO', {dono});
+            VALUES ({exclusivo}, @vida, 'HISTORIA', {vencida}, 'ANEXO', {dono}),
+                   ({compartilhado}, @vida, 'HISTORIA', {vencida}, 'ANEXO', {dono}),
+                   ({compartilhado}, @vida, 'HISTORIA', {recuperavel}, 'ANEXO', {dono});
 
-            EXEC vidas.usp_ExpurgarConteudosLixeira;
-            EXEC vidas.usp_ExpurgarConteudosLixeira;
+            """);
 
-            IF EXISTS (SELECT 1 FROM vidas.Historias WHERE HistoriaId = @vencida)
-                OR EXISTS (SELECT 1 FROM memorias.Memorias WHERE MemoriaId = @memoria)
+        var expurgo = new ExpurgoConteudos(db);
+        await expurgo.ProcessarAsync(default);
+        await expurgo.ProcessarAsync(default);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            IF EXISTS (SELECT 1 FROM vidas.Historias WHERE HistoriaId = {vencida})
+                OR EXISTS (SELECT 1 FROM memorias.Memorias WHERE MemoriaId = {memoria})
                 THROW 51901, N'Conteúdo vencido não expurgado.', 1;
-            IF NOT EXISTS (SELECT 1 FROM vidas.Historias WHERE HistoriaId = @recuperavel)
-                OR NOT EXISTS (SELECT 1 FROM armazenamento.ConteudosArquivos WHERE ArquivoId = @compartilhado)
+            IF NOT EXISTS (SELECT 1 FROM vidas.Historias WHERE HistoriaId = {recuperavel})
+                OR NOT EXISTS (SELECT 1 FROM armazenamento.ConteudosArquivos WHERE ArquivoId = {compartilhado})
                 THROW 51902, N'Conteúdo recuperável ou arquivo compartilhado removido.', 1;
-            IF EXISTS (SELECT 1 FROM armazenamento.ConteudosArquivos WHERE ArquivoId = @exclusivo)
-                OR NOT EXISTS (SELECT 1 FROM armazenamento.ExclusoesNuvem WHERE ChaveNuvem = @objeto)
+            IF EXISTS (SELECT 1 FROM armazenamento.ConteudosArquivos WHERE ArquivoId = {exclusivo})
+                OR NOT EXISTS (SELECT 1 FROM armazenamento.ExclusoesNuvem WHERE ChaveNuvem = {objeto})
                 THROW 51903, N'Arquivo exclusivo não encaminhado para exclusão.', 1;
             IF NOT EXISTS (SELECT 1 FROM armazenamento.CiclosArmazenamento WHERE UsuarioId = {dono} AND EspacoUtilizadoBytes = 20)
-                OR (SELECT COUNT(*) FROM armazenamento.MovimentacoesEspaco WHERE ArquivoId = @exclusivo AND TipoMovimentacao = 'EXPURGO') <> 1
+                OR (SELECT COUNT(*) FROM armazenamento.MovimentacoesEspaco WHERE ArquivoId = {exclusivo} AND TipoMovimentacao = 'EXPURGO') <> 1
                 THROW 51904, N'Cota ou extrato incorreto após expurgos repetidos.', 1;
             """);
         await transacao.RollbackAsync();

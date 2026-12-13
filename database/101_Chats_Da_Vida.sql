@@ -4,7 +4,7 @@ IF DB_NAME() NOT IN (N'ParallelMe_Dev', N'ParallelMe_Test', N'ParallelMe')
     THROW 51000, N'Selecione um banco do ParallelMe.', 1;
 IF @@TRANCOUNT <> 0
     THROW 51001, N'Execute fora de uma transação existente.', 1;
-IF OBJECT_ID(N'vidas.usp_ExpurgarVida', N'P') IS NULL
+IF OBJECT_ID(N'vidas.ExpurgosVida', N'U') IS NULL
     THROW 51002, N'Aplique os scripts anteriores de vidas.', 1;
 
 BEGIN TRY
