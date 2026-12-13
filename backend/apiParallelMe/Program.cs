@@ -335,6 +335,17 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("LeituraInicializacaoPublica", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
     options.AddPolicy("LoginUsuario", context =>
     {
         var ip = context.Connection.RemoteIpAddress?.ToString()
