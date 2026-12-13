@@ -24,6 +24,7 @@ using ParallelMe.Infrastructure.Security;
 
 namespace ParallelMe.Tests.Integration.Privacidade;
 
+[Collection("Armazenamento SQL exclusivo")]
 public sealed class DesidentificacaoContaSqlIntegrationTests
 {
     private const string Issuer = "ParallelMe.Tests";

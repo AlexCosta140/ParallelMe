@@ -4,7 +4,7 @@ using static ParallelMe.Tests.Integration.Vidas.MidiaExtratoArmazenamentoSqlInte
 
 namespace ParallelMe.Tests.Integration.Vidas;
 
-[Collection("Expurgo de conteúdos SQL")]
+[Collection("Armazenamento SQL exclusivo")]
 public sealed class ExpurgoConteudosSqlIntegrationTests
 {
     [Fact]
@@ -76,5 +76,5 @@ public sealed class ExpurgoConteudosSqlIntegrationTests
     }
 }
 
-[CollectionDefinition("Expurgo de conteúdos SQL", DisableParallelization = true)]
-public sealed class ExpurgoConteudosSqlCollection { }
+[CollectionDefinition("Armazenamento SQL exclusivo", DisableParallelization = true)]
+public sealed class ArmazenamentoSqlCollection { }
