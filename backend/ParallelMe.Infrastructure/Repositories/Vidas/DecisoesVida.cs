@@ -7,7 +7,7 @@ using ParallelMe.Infrastructure.Data;
 
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
-public sealed class DecisoesVida(ParallelMeDbContext db) : IDecisoesVida
+public sealed partial class DecisoesVida(ParallelMeDbContext db) : IDecisoesVida
 {
     private const int TamanhoPagina = 30;
     private const byte Pendente = 1;
@@ -18,7 +18,7 @@ public sealed class DecisoesVida(ParallelMeDbContext db) : IDecisoesVida
 
     private IQueryable<BifurcacaoResponse> Bifurcacoes(Guid usuario, Guid vida) =>
         db.Database.SqlQuery<BifurcacaoResponse>($"""
-            SELECT BifurcacaoId, Titulo, Decisao, Classificacao, DataCriacao
+            SELECT BifurcacaoId, Titulo, Decisao, Classificacao, DataCriacao, VersaoRegistro
             FROM vidas.Bifurcacoes WHERE VidaId = {vida} AND UsuarioId = {usuario}
             """).Where(b => Seguranca.VidasAcessiveis(usuario, vida).Any());
 
@@ -68,7 +68,7 @@ public sealed class DecisoesVida(ParallelMeDbContext db) : IDecisoesVida
     {
         var origem = Bifurcacoes(usuario, vida).Where(b => b.BifurcacaoId == bifurcacao);
         return db.Database.SqlQuery<AlternativaResponse>($"""
-            SELECT AlternativaId, Titulo, Consequencia, Classificacao, DataCriacao
+            SELECT AlternativaId, Titulo, Consequencia, Classificacao, DataCriacao, VersaoRegistro
             FROM vidas.AlternativasBifurcacao WHERE BifurcacaoId = {bifurcacao} AND UsuarioId = {usuario}
             """).Where(a => origem.Any());
     }

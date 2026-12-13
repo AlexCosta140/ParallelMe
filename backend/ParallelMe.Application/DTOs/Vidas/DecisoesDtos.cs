@@ -45,9 +45,9 @@ public sealed class AlterarStatusMissaoRequest
 }
 
 public sealed record BifurcacaoResponse(Guid BifurcacaoId, string Titulo, string Decisao,
-    byte Classificacao, DateTime DataCriacao);
+    byte Classificacao, DateTime DataCriacao, byte[] VersaoRegistro);
 public sealed record AlternativaResponse(Guid AlternativaId, string Titulo, string Consequencia,
-    byte Classificacao, DateTime DataCriacao);
+    byte Classificacao, DateTime DataCriacao, byte[] VersaoRegistro);
 public sealed record MissaoResponse(Guid MissaoId, Guid? AlternativaOrigemId, string Titulo,
     string AcaoPlanejada, DateOnly? Prazo, byte StatusMissao, DateTime DataCriacao,
     DateTime? DataConclusao, byte[] VersaoRegistro);
