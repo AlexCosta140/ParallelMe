@@ -130,6 +130,19 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                 VALUES ({bifurcacao}, {vida}, {dono}, N'Simulação', N'Explorar outra ideia');
                 INSERT vidas.AlternativasBifurcacao (AlternativaId, BifurcacaoId, UsuarioId, Titulo, Consequencia, Classificacao)
                 VALUES ({alternativa}, {bifurcacao}, {dono}, N'Alternativa própria', N'Testar', 3);
+                INSERT vidas.MarcosPessoais (MarcoId, VidaId, UsuarioId, Titulo, DataMarco)
+                VALUES (NEWID(), {vida}, {dono}, N'Marco próprio', CONVERT(date, SYSUTCDATETIME())),
+                    (NEWID(), {vida}, {outro}, N'Marco alheio', CONVERT(date, SYSUTCDATETIME()));
+                INSERT vidas.HistoriasHistorico (HistoriaId, Versao, Titulo, Conteudo, Visibilidade, Classificacao, AlteradoPorUsuarioId)
+                SELECT HistoriaId, 1, N'História anterior', N'Conteúdo', 2, 1, CriadoPorUsuarioId FROM vidas.Historias WHERE VidaId = {vida};
+                INSERT memorias.MemoriaHistorico (MemoriaId, Versao, Titulo, Conteudo, Visibilidade, Importancia, Origem,
+                    Classificacao, AlteradoPorUsuarioId)
+                SELECT MemoriaId, 1, N'Memória anterior', N'Conteúdo', 2, 2, 1, 1, CriadoPorUsuarioId
+                FROM memorias.Memorias WHERE VidaId = {vida};
+                INSERT vidas.RevisoesBifurcacao (BifurcacaoId, Titulo, Decisao)
+                VALUES ({bifurcacao}, N'Bifurcação anterior', N'Experiência');
+                INSERT vidas.RevisoesAlternativa (AlternativaId, Titulo, Consequencia, Classificacao)
+                VALUES ({alternativa}, N'Alternativa anterior', N'Possibilidade', 3);
                 INSERT usuarios.MissoesReais (MissaoId, UsuarioId, AlternativaOrigemId, Titulo, AcaoPlanejada)
                 VALUES ({missao}, {dono}, {alternativa}, N'Missão própria', N'Executar');
                 INSERT usuarios.EtapasMissao (EtapaId, MissaoId, Titulo, Ordem)
@@ -233,6 +246,11 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                 ("bifurcacoes", "titulo", "Simulação"),
                 ("alternativas", "titulo", "Alternativa própria"),
                 ("colecoes", "nome", "Coleção do titular"),
+                ("marcos", "titulo", "Marco próprio"),
+                ("historico-historias", "titulo", "História anterior"),
+                ("historico-memorias", "titulo", "Memória anterior"),
+                ("historico-bifurcacoes", "titulo", "Bifurcação anterior"),
+                ("historico-alternativas", "titulo", "Alternativa anterior"),
                 ("itens-colecoes", "tipo", "memoria")
             })
             {
@@ -282,6 +300,7 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
                 DELETE memorias.MemoriaHistorico WHERE MemoriaId IN (SELECT MemoriaId FROM memorias.Memorias WHERE VidaId = {vida});
                 DELETE memorias.Memorias WHERE VidaId = {vida};
                 DELETE vidas.ColecoesPrivadas WHERE VidaId = {vida};
+                DELETE vidas.MarcosPessoais WHERE VidaId = {vida};
                 DELETE usuarios.MissoesReais WHERE UsuarioId IN ({dono}, {outro});
                 DELETE a FROM vidas.AlternativasBifurcacao a JOIN vidas.Bifurcacoes b ON b.BifurcacaoId = a.BifurcacaoId
                 WHERE b.VidaId = {vida};
