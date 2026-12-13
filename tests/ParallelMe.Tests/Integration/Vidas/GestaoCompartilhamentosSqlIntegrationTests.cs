@@ -84,6 +84,21 @@ public sealed class GestaoCompartilhamentosSqlIntegrationTests
             Assert.Equal(compartilhamento, Assert.Single((await recebedor.GetFromJsonAsync<CompartilhamentoRecebido[]>($"{caixa}/recebidos"))!).CompartilhamentoId);
             Assert.Equal(new ResumoRecebidos(1, 0), await recebedor.GetFromJsonAsync<ResumoRecebidos>($"{caixa}/recebidos/resumo"));
 
+            var exportacao = $"{prefixo}/{conversa}/exportacao?compartilhamentoId={compartilhamento}";
+            var texto = await recebedor.GetStringAsync(exportacao);
+            Assert.Contains("Antes da cópia", texto);
+            Assert.Equal(modo == 1, texto.Contains("Depois da cópia", StringComparison.Ordinal));
+            var markdown = await recebedor.GetStringAsync($"{exportacao}&formato=md&de=1&ate=1");
+            Assert.Contains("    Antes da cópia", markdown);
+            Assert.DoesNotContain("Depois da cópia", markdown);
+            using var respostaPdf = await recebedor.GetAsync($"{exportacao}&formato=pdf");
+            Assert.Equal(HttpStatusCode.OK, respostaPdf.StatusCode);
+            Assert.Equal("application/pdf", respostaPdf.Content.Headers.ContentType!.MediaType);
+            using var bytesPdf = new MemoryStream(await respostaPdf.Content.ReadAsByteArrayAsync());
+            using var pdf = PdfSharp.Pdf.IO.PdfReader.Open(bytesPdf, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            Assert.Equal(1, pdf.PageCount);
+            await Conferir(outro.GetAsync(exportacao), HttpStatusCode.NotFound);
+
             await Conferir(recebedor.PutAsync($"{recebido}/arquivo", null), HttpStatusCode.NoContent);
             await Conferir(recebedor.PutAsync($"{recebido}/arquivo", null), HttpStatusCode.NoContent);
             Assert.NotNull((await recebedor.GetFromJsonAsync<CompartilhamentoRecebido>(recebido))!.ArquivadoEm);
@@ -102,6 +117,7 @@ public sealed class GestaoCompartilhamentosSqlIntegrationTests
             var reduzido = await Alterar(remetente.PostAsJsonAsync(remocao, new { adicionado.VersaoPublico }));
             await Conferir(recebedor.GetAsync(recebido), HttpStatusCode.NotFound);
             await Conferir(recebedor.GetAsync(rotaMensagens), HttpStatusCode.NotFound);
+            await Conferir(recebedor.GetAsync(exportacao), HttpStatusCode.NotFound);
             Assert.NotNull(Assert.Single((await remetente.GetFromJsonAsync<DestinatarioCompartilhamento[]>($"{enviado}/destinatarios?incluirRemovidos=true"))!,
                 d => d.UsuarioId == primeiro.UsuarioId).RemovidoEm);
 

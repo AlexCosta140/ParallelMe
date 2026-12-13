@@ -96,11 +96,13 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<MigracaoObjetosPrivados>();
         services.AddScoped<IMidiaHistoria, HistoriaRepository>();
         services.AddScoped<IArquivosVida, HistoriaRepository>();
+        services.AddScoped<ChatsVida>();
         services.AddScoped<ICapaVida, HistoriaRepository>();
         services.AddScoped<ICategoriasConteudo, CategoriasConteudo>();
         services.AddScoped<ExpurgoAnexosHistoria>();
         services.AddScoped<ExpurgoVidas>();
         services.AddScoped<IConversasVida, ConversasVida>();
+        services.AddScoped<IExportacaoConversa, ConversasVida>();
         services.AddScoped<GestaoCompartilhamentos>();
         services.AddScoped<IPersonalidadesIa, PersonalidadesIa>();
         services.AddScoped<IProvedorConversas, OpenAiConversas>();
