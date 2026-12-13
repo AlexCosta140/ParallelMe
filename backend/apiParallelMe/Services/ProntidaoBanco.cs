@@ -13,7 +13,8 @@ public sealed class ProntidaoBanco(IServiceScopeFactory scopes) : IHealthCheck
         var compativel = await banco.Database.SqlQueryRaw<int>("""
             SELECT CASE WHEN COL_LENGTH(N'pagamentos.Transacoes', N'AlteracaoPlanoId') IS NOT NULL
                 AND COL_LENGTH(N'assinaturas.AlteracoesAgendadas', N'CanalWeb') IS NOT NULL
-                AND OBJECT_ID(N'vidas.usp_ExpurgarVida', N'P') IS NOT NULL
+                AND OBJECT_ID(N'vidas.ExpurgosVida', N'U') IS NOT NULL
+                AND OBJECT_ID(N'vidas.ExpurgosVidaObjetos', N'U') IS NOT NULL
                 AND OBJECT_ID(N'armazenamento.ComprasEspacoWeb', N'U') IS NOT NULL
                 AND OBJECT_ID(N'assinaturas.ComprasVagasWeb', N'U') IS NOT NULL
                 AND OBJECT_ID(N'pagamentos.SituacaoConciliacoesAdicionais', N'V') IS NOT NULL
@@ -25,7 +26,7 @@ public sealed class ProntidaoBanco(IServiceScopeFactory scopes) : IHealthCheck
                 AND OBJECT_ID(N'ia.ConversaCompartilhamentosRecebidosArquivados', N'U') IS NOT NULL
                 AND OBJECT_ID(N'ia.HistoricoPublicoCompartilhamento', N'U') IS NOT NULL
                 AND OBJECT_ID(N'notificacoes.PreferenciasCanal', N'IF') IS NOT NULL
-                AND OBJECT_ID(N'notificacoes.usp_AlterarPreferenciasCanal', N'P') IS NOT NULL
+                AND OBJECT_ID(N'notificacoes.HistoricoPreferenciasUsuario', N'U') IS NOT NULL
                 AND OBJECT_ID(N'vidas.CapasVida', N'U') IS NOT NULL
                 AND OBJECT_ID(N'vidas.MembrosChatVidaAtuais', N'V') IS NOT NULL
                 AND OBJECT_ID(N'vidas.MensagensChatVida', N'U') IS NOT NULL
