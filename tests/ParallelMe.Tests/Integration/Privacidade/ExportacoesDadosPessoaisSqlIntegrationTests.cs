@@ -46,6 +46,8 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
         var conversa = Guid.NewGuid();
         var chamado = Guid.NewGuid();
         var arquivo = Guid.NewGuid();
+        var avatar = Guid.NewGuid();
+        var avatarAlheio = Guid.NewGuid();
         const string exportacoes = "/api/privacidade/exportacoes";
         const string senha = "AcessoAdministrativoTeste123!";
 
@@ -65,6 +67,9 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT vidas.Vidas (VidaId, Nome) VALUES ({vida}, N'Vida de teste');
                 INSERT vidas.Participantes (VidaId, UsuarioId, Papel) VALUES ({vida}, {dono}, 1), ({vida}, {outro}, 2);
+                INSERT ia.AvataresPrivados (OperacaoId, UsuarioId, VidaId, Estilo, Estado, ExpiraEm)
+                VALUES ({avatar}, {dono}, {vida}, 'AQUARELA', 'DESCARTADO', DATEADD(day, 1, SYSUTCDATETIME())),
+                    ({avatarAlheio}, {outro}, {vida}, 'AQUARELA', 'DESCARTADO', DATEADD(day, 1, SYSUTCDATETIME()));
                 INSERT ia.Conversas (ConversaId, VidaId, IniciadaPorUsuarioId)
                 VALUES ({conversa}, {vida}, {dono});
                 INSERT ia.Mensagens (ConversaId, UsuarioAutorId, NumeroSequencial, Papel, Conteudo)
@@ -197,6 +202,11 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
             Assert.Equal(JsonValueKind.Null, (await BaixarAsync(cliente, $"{rota}/assinatura")).GetProperty("assinatura").ValueKind);
             Assert.Equal(JsonValueKind.Array, (await BaixarAsync(cliente, $"{rota}/creditos")).GetProperty("consumo").ValueKind);
             Assert.Equal(JsonValueKind.Null, (await BaixarAsync(cliente, $"{rota}/armazenamento")).GetProperty("cota").ValueKind);
+            var consentimentoAvatar = Assert.Single((await BaixarAsync(cliente, $"{rota}/avatares")).EnumerateArray());
+            Assert.Equal(avatar, consentimentoAvatar.GetProperty("operacaoId").GetGuid());
+            Assert.Equal("DESCARTADO", consentimentoAvatar.GetProperty("estado").GetString());
+            Assert.True(consentimentoAvatar.TryGetProperty("consentidoEm", out _));
+            await Conferir(terceiro.GetAsync($"{rota}/avatares"), HttpStatusCode.NotFound);
             await Conferir(outroDispositivo.GetAsync($"{rota}/chats"), HttpStatusCode.NotFound);
             await Conferir(terceiro.GetAsync($"{rota}/comentarios"), HttpStatusCode.NotFound);
 
@@ -220,6 +230,7 @@ public sealed class ExportacoesDadosPessoaisSqlIntegrationTests
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE privacidade.ExportacoesDadosPessoais WHERE UsuarioId IN ({dono}, {outro});
+                DELETE ia.AvataresPrivados WHERE UsuarioId IN ({dono}, {outro});
                 DELETE h FROM privacidade.HistoricoSolicitacoesPrivacidade h
                     JOIN privacidade.SolicitacoesPrivacidade s ON h.SolicitacaoPrivacidadeId = s.SolicitacaoPrivacidadeId
                     WHERE s.UsuarioId = {dono};

@@ -129,6 +129,10 @@ public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais
     public Task<IActionResult> Armazenamento(Guid id, CancellationToken ct)
         => Baixar(id, SecaoDadosPessoais.Armazenamento, 1, ct);
 
+    [HttpGet("{id:guid}/avatares")]
+    public Task<IActionResult> Avatares(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.Avatares, pagina, ct);
+
     private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))

@@ -106,6 +106,8 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<GestaoCompartilhamentos>();
         services.AddScoped<IPersonalidadesIa, PersonalidadesIa>();
         services.AddScoped<IProvedorConversas, OpenAiConversas>();
+        services.AddScoped<IProvedorAvatares, ProvedorAvatares>();
+        services.AddScoped<AvataresPrivados>();
         services.AddScoped<IConsultaAdministrativaIa, ConsultaAdministrativaIa>();
         services.AddScoped<GeracaoConversas>();
         services.AddScoped<IGeracaoConversas>(sp => sp.GetRequiredService<GeracaoConversas>());

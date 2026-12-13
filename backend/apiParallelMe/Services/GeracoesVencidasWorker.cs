@@ -23,6 +23,7 @@ public sealed class GeracoesVencidasWorker(IServiceScopeFactory scopes, ILogger<
                         logger.LogWarning(ex, "Falha ao liberar a reserva da operação {OperacaoId}.", pendente.OperacaoId);
                     }
                 }
+                await scope.ServiceProvider.GetRequiredService<AvataresPrivados>().ExpirarAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

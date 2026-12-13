@@ -39,7 +39,9 @@ public sealed partial class ConsultaAdministrativaIa
             SELECT m.ModeloId, m.ProvedorId, m.CodigoModelo FROM ia.Modelos m
             JOIN ia.Provedores p ON p.ProvedorId = m.ProvedorId
             WHERE p.Codigo = {dados.Provedor.Trim()} AND m.CodigoModelo = {dados.Modelo.Trim()}
-                AND p.Ativo = 1 AND m.Ativo = 1 AND m.SuportaTexto = 1
+                AND p.Ativo = 1 AND m.Ativo = 1
+                AND (({funcao} = N'AVATAR' AND p.Codigo = N'OPENAI' AND m.SuportaImagem = 1)
+                    OR ({funcao} <> N'AVATAR' AND m.SuportaTexto = 1))
             """).SingleOrDefaultAsync(ct);
         if (modelo is null)
             return (ResultadoEdicaoIa.Invalido, 0);
