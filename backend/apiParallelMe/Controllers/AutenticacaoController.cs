@@ -1,8 +1,10 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using ParallelMe.Application.Abstractions.Seguranca;
 using ParallelMe.Application.DTOs.Seguranca;
+using ParallelMe.Application.Services.Seguranca;
 
 namespace apiParallelMe.Controllers;
 
@@ -51,6 +53,15 @@ public class AutenticacaoController : ControllerBase
 
         return Ok(resultado);
     }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginUsuario")]
+    [HttpPost("login/segundo-fator")]
+    public Task<IActionResult> AutenticarComSegundoFator(LoginSegundoFator request, CancellationToken ct)
+        => Autenticar(new(request.Email, request.Senha, request.Codigo), ct);
+
+    public sealed record LoginSegundoFator([Required, StringLength(320)] string Email,
+        [Required, StringLength(128)] string Senha, [Required, RegularExpression("^(?:[0-9]{6}|[0-9a-fA-F]{32})$")] string Codigo);
 
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]
@@ -133,39 +144,59 @@ public class AutenticacaoController : ControllerBase
         });
     }
 
-    // Rotas reservadas para implementação posterior.
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]
     [HttpPost("recuperar-senha")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult RecuperarSenha() => FuncionalidadePendente();
+    public async Task<IActionResult> RecuperarSenha([FromBody] RecuperarSenhaRequest dados,
+        [FromServices] IRecuperacaoSenha recuperacao, CancellationToken ct)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        var ip = HttpContext.Connection.RemoteIpAddress;
+        await recuperacao.SolicitarAsync(dados.Email, ip?.ToString() ?? "", ct);
+        return Accepted(new { mensagem = "Se a conta puder ser recuperada, você receberá as instruções por e-mail." });
+    }
 
     [AllowAnonymous]
     [EnableRateLimiting("LoginUsuario")]
     [HttpPost("redefinir-senha")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult RedefinirSenha() => FuncionalidadePendente();
-
-    [Authorize]
-    [HttpPost("alterar-senha")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult AlterarSenha() => FuncionalidadePendente();
-
-    [Authorize(Policy = "TrocaSenhaObrigatoria")]
-    [HttpPost("trocar-senha-obrigatoria")]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public IActionResult TrocarSenhaObrigatoria() => FuncionalidadePendente();
-
-    private IActionResult FuncionalidadePendente()
+    public async Task<IActionResult> RedefinirSenha([FromBody] RedefinirSenhaRequest dados,
+        [FromServices] IRecuperacaoSenha recuperacao, CancellationToken ct)
     {
         Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Pragma"] = "no-cache";
-
-        return StatusCode(StatusCodes.Status501NotImplemented, new
-        {
-            Sucesso = false,
-            Codigo = "FUNCIONALIDADE_NAO_IMPLEMENTADA",
-            Mensagem = "Funcionalidade ainda não implementada."
-        });
+        return await recuperacao.RedefinirAsync(dados.Token, dados.NovaSenha, ct)
+            ? NoContent()
+            : BadRequest(new { codigo = "RECUPERACAO_SENHA_INVALIDA" });
     }
+
+    [Authorize]
+    [EnableRateLimiting("LoginUsuario")]
+    [HttpPost("alterar-senha")]
+    public Task<IActionResult> AlterarSenha(
+        [FromBody] AlterarSenhaRequest request,
+        [FromServices] AlteracaoSenhaService servico,
+        CancellationToken ct) => ExecutarAlteracao(request, servico, false, ct);
+
+    [Authorize(Policy = "TrocaSenhaObrigatoria")]
+    [EnableRateLimiting("LoginUsuario")]
+    [HttpPost("trocar-senha-obrigatoria")]
+    public Task<IActionResult> TrocarSenhaObrigatoria(
+        [FromBody] AlterarSenhaRequest request,
+        [FromServices] AlteracaoSenhaService servico,
+        CancellationToken ct) => ExecutarAlteracao(request, servico, true, ct);
+
+    private async Task<IActionResult> ExecutarAlteracao(
+        AlterarSenhaRequest request, AlteracaoSenhaService servico, bool obrigatoria, CancellationToken ct)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+
+        if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var usuarioId) ||
+            !Guid.TryParse(User.FindFirst("sid")?.Value, out var sessaoId) ||
+            usuarioId == Guid.Empty || sessaoId == Guid.Empty ||
+            !await servico.AlterarAsync(usuarioId, sessaoId, obrigatoria,
+                request.SenhaAtual, request.NovaSenha, ct))
+            return Unauthorized();
+
+        return NoContent();
+    }
+
 }

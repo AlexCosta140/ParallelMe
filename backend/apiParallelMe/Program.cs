@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using System.Threading.RateLimiting;
 using apiParallelMe.Configuracoes;
 using apiParallelMe.Middlewares;
@@ -5,11 +6,13 @@ using apiParallelMe.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParallelMe.Application.Abstractions.Seguranca;
 using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Application.DependencyInjection;
 using ParallelMe.Domain.Entities.Usuarios;
 using ParallelMe.Infrastructure.DependencyInjection;
+using ParallelMe.Infrastructure.Repositories.IA;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,10 +22,54 @@ var builder = WebApplication.CreateBuilder(args);
 // --------------------------------------------------
 
 builder.Services.AddControllers();
+builder.Services.AddHealthChecks()
+    .AddCheck<ProntidaoBanco>("sql-server", tags: ["prontidao"], timeout: TimeSpan.FromSeconds(3));
 
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
+var simularIa = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada");
+builder.Services.RemoveAll<IProvedorConversas>();
+builder.Services.AddScoped<IProvedorConversas>(services =>
+{
+    var simulacao = services.GetRequiredService<ConfiguracaoSimulacaoIa>();
+    return simulacao.Habilitada
+        ? new ProvedorConversasSimulado(simulacao.Atraso, simulacao.Falhar)
+        : ActivatorUtilities.CreateInstance<OpenAiConversas>(services);
+});
+builder.Services.AddSingleton(services => ConfiguracaoSimulacaoIa.Ler(
+    services.GetRequiredService<IConfiguration>(), services.GetRequiredService<IHostEnvironment>()));
+
+if (simularIa || !string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
+    builder.Configuration.GetValue<bool>("OpenAI:ProcessarReservasVencidas"))
+    builder.Services.AddHostedService<GeracoesVencidasWorker>();
+if (builder.Configuration.GetValue("Armazenamento:ProcessarExpurgoAnexos", true))
+    builder.Services.AddHostedService<ExpurgoAnexosHistoriaWorker>();
+if (builder.Configuration.GetValue("Missoes:ProcessarLembretes", true))
+    builder.Services.AddHostedService<LembretesMissoesWorker>();
+if (builder.Configuration.GetValue<bool>("Vidas:ProcessarExpurgos"))
+    builder.Services.AddHostedService<ExpurgoVidasWorker>();
+if (builder.Configuration.GetValue<bool>("Vidas:ProcessarExpurgoConteudos"))
+    builder.Services.AddHostedService<ExpurgoConteudosWorker>();
+if (builder.Configuration.GetValue("Armazenamento:ProcessarAlertas", true))
+    builder.Services.AddHostedService<AlertasArmazenamentoWorker>();
+if (builder.Configuration.GetValue<bool>("Assinaturas:ProcessarEncerramentos"))
+    builder.Services.AddHostedService<EncerramentoAssinaturasWorker>();
+if (!string.IsNullOrWhiteSpace(builder.Configuration["ConfirmacaoEmail:Smtp:Host"]))
+    builder.Services.AddHostedService<ConfirmacaoEmailWorker>();
+
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Armazenamento:Nuvem:ContainerUrl"]))
+    builder.Services.AddHostedService<ObjetosPrivadosWorker>();
+builder.Services.AddHttpClient("PushFcm");
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(nameof(ValidadorIdentidadeExterna), cliente => cliente.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ParallelMe.Infrastructure.Repositories.Seguranca.IValidadorIdentidadeExterna, ValidadorIdentidadeExterna>();
+builder.Services.AddSingleton<ParallelMe.Infrastructure.Repositories.Notificacoes.ITransportePush>(sp =>
+    new ParallelMe.Infrastructure.Repositories.Notificacoes.TransportePushFcm(
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient("PushFcm"), builder.Configuration));
+if (builder.Configuration.GetValue<bool>("Push:Habilitado"))
+    builder.Services.AddHostedService<EntregaPushWorker>();
 
 builder.Services.AddOpenApi();
 
@@ -288,6 +335,17 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("LeituraInicializacaoPublica", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
     options.AddPolicy("LoginUsuario", context =>
     {
         var ip = context.Connection.RemoteIpAddress?.ToString()
@@ -303,6 +361,39 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             });
     });
+
+    options.AddPolicy("ReautenticacaoSensivel", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    options.AddPolicy("GeracaoConversa", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 12,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    options.AddPolicy("EscritaChatVida", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "IP-NAO-IDENTIFICADO",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -328,6 +419,7 @@ builder.Services.AddRateLimiter(options =>
 // --------------------------------------------------
 
 var app = builder.Build();
+_ = app.Services.GetRequiredService<ConfiguracaoSimulacaoIa>();
 
 app.Use(async (context, next) =>
 {
@@ -354,11 +446,17 @@ app.UseHttpsRedirection();
 
 app.UseRouting();
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
 
+app.UseRateLimiter();
+
 app.UseAuthorization();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = registro => registro.Tags.Contains("prontidao")
+}).AllowAnonymous();
 
 app.MapControllers();
 

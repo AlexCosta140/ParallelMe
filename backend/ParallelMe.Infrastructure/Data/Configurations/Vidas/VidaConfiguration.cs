@@ -11,6 +11,7 @@ public sealed class VidaConfiguration : IEntityTypeConfiguration<Vida>
     {
         b.ToTable("Vidas", "vidas", t =>
         {
+            t.UseSqlOutputClause(false);
             t.HasCheckConstraint("CK_Vidas_Nome", "LEN(LTRIM(RTRIM(Nome))) > 0");
             t.HasCheckConstraint("CK_Vidas_Inativacao", "(StatusVida = 1 AND DataInativacao IS NULL) OR (StatusVida = 2 AND DataInativacao IS NOT NULL) OR StatusVida IN (3,4)");
             t.HasCheckConstraint("CK_Vidas_Status", "StatusVida IN (1,2,3,4)");

@@ -8,7 +8,7 @@ namespace ParallelMe.Tests.Integration.Usuarios;
 [Collection("Perfil SQL exclusivo")]
 public sealed class PreferenciasUsuarioSqlIntegrationTests
 {
-    private static ParallelMeDbContext Abrir() => new(new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(@"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;",o=>o.CommandTimeout(30)).Options);
+    private static ParallelMeDbContext Abrir() => new(new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL") ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;",o=>o.CommandTimeout(30)).Options);
     private static async Task Executar(Func<ParallelMeDbContext,Guid,Guid,Task> teste)
     {
         await using var db=Abrir(); await db.Database.OpenConnectionAsync(); Assert.Equal("ParallelMe_Test",db.Database.GetDbConnection().Database);

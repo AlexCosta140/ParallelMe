@@ -8,7 +8,7 @@ public class SessaoConfiguration : IEntityTypeConfiguration<Sessao>
 {
     public void Configure(EntityTypeBuilder<Sessao> builder)
     {
-        builder.ToTable("Sessoes", "seguranca");
+        builder.ToTable("Sessoes", "seguranca", tabela => tabela.UseSqlOutputClause(false));
 
         builder.HasKey(x => x.SessaoId)
             .HasName("PK_SegSessoes");

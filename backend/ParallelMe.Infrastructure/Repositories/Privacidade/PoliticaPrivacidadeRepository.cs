@@ -21,21 +21,18 @@ public class PoliticaPrivacidadeRepository
             DateTime dataReferenciaUtc,
             CancellationToken cancellationToken = default)
     {
-        return await _context.PoliticasPrivacidade
-            .AsNoTracking()
-            .Where(p =>
-                p.Ativa &&
-                p.Obrigatoria &&
-                p.DataPublicacao != null &&
-                p.DataPublicacao <= dataReferenciaUtc &&
-                (p.DataInicioVigencia == null ||
-                 p.DataInicioVigencia <= dataReferenciaUtc) &&
-                (p.DataFimVigencia == null ||
-                 p.DataFimVigencia > dataReferenciaUtc))
+        return await Vigentes(_context, dataReferenciaUtc)
+            .Where(p => p.Obrigatoria)
             .OrderBy(p => p.TipoPolitica)
             .ThenBy(p => p.Codigo)
             .ToListAsync(cancellationToken);
     }
+
+    internal static IQueryable<PoliticaPrivacidade> Vigentes(ParallelMeDbContext context, DateTime referenciaUtc)
+        => context.PoliticasPrivacidade.AsNoTracking().Where(p =>
+            p.Ativa && p.DataPublicacao != null && p.DataPublicacao <= referenciaUtc &&
+            (p.DataInicioVigencia == null || p.DataInicioVigencia <= referenciaUtc) &&
+            (p.DataFimVigencia == null || p.DataFimVigencia > referenciaUtc));
 
     public async Task AdicionarAceiteAsync(
         AceitePolitica aceite,

@@ -179,6 +179,21 @@ public class AutenticacaoHttpIntegrationTests
         VerificarHeadersDeSeguranca(resposta);
     }
 
+    [Theory]
+    [InlineData("/api/comercial/assinatura")]
+    [InlineData("/api/comercial/creditos/saldo")]
+    [InlineData("/api/comercial/creditos/consumo")]
+    [InlineData("/api/comercial/armazenamento/cota")]
+    [InlineData("/api/comercial/pagamentos")]
+    [InlineData("/api/comercial/pagamentos/00000000-0000-0000-0000-000000000001")]
+    public async Task ConsultasComerciaisPrivadasExigemAutenticacao(string rota)
+    {
+        await using var factory = new ApiParallelMeFactory(new AutenticacaoServiceHttpFake());
+        using var client = CriarClient(factory);
+        var resposta = await client.GetAsync(rota);
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
     [Fact]
     public async Task Autorizacao_SemToken_DeveRetornar401()
     {

@@ -13,12 +13,16 @@ public sealed class CategoriaVidaService(ICategoriaVidaRepository repo) : ICateg
   if (operacao is OperacaoCategoria.Criar or OperacaoCategoria.Editar)
   {
    if (dados is null) throw new DadosInvalidosException("Informe os dados da categoria.");
-   var nome = Limpar(dados.Nome, 80);
-   var cor = Limpar(dados.Cor, 20);
-   if (nome is null || (cor != null && !Regex.IsMatch(cor, @"\A#[0-9a-fA-F]{6}\z"))) throw new DadosInvalidosException("Nome ou cor inválidos.");
-   dados = dados with { Nome = nome, Descricao = Limpar(dados.Descricao, 500), Icone = Limpar(dados.Icone, 100), Cor = cor?.ToUpperInvariant() };
+   dados = Normalizar(dados);
   }
   return repo.AplicarAsync(usuarioId, id, operacao, dados, ct);
+ }
+ public static CategoriaVidaRequest Normalizar(CategoriaVidaRequest dados)
+ {
+  var nome = Limpar(dados.Nome, 80);
+  var cor = Limpar(dados.Cor, 20);
+  if (nome is null || (cor != null && !Regex.IsMatch(cor, @"\A#[0-9a-fA-F]{6}\z"))) throw new DadosInvalidosException("Nome ou cor inválidos.");
+  return dados with { Nome = nome, Descricao = Limpar(dados.Descricao, 500), Icone = Limpar(dados.Icone, 100), Cor = cor?.ToUpperInvariant() };
  }
  private static void Validar(Guid id)
  {
