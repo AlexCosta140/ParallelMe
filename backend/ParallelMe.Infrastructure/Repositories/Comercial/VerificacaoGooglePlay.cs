@@ -16,7 +16,7 @@ public sealed record VinculoGooglePlay(string Aplicativo, string ObfuscatedAccou
 public sealed record CompraGooglePlayVerificada(string Produto, string PlanoBase, string Plano, string Estado,
     DateTimeOffset ExpiraEm, bool Ativa, bool Teste);
 
-public sealed class VerificacaoGooglePlay(HttpClient http, IConfiguration config, ParallelMeDbContext db)
+public sealed class VerificacaoGooglePlay(HttpClient http, IConfiguration config, ParallelMeDbContext db, bool integracaoExternaPermitida = true)
 {
     private const string Escopo = "https://www.googleapis.com/auth/androidpublisher";
     private const string OAuth = "https://oauth2.googleapis.com/token";
@@ -107,6 +107,8 @@ public sealed class VerificacaoGooglePlay(HttpClient http, IConfiguration config
 
     private Credenciais Configuracao()
     {
+        if (!integracaoExternaPermitida)
+            throw Indisponivel();
         var aplicativo = config["GooglePlay:Aplicativo"];
         var email = config["GooglePlay:ContaServico"];
         var pem = config["GooglePlay:ChavePrivada"];

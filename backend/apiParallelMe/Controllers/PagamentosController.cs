@@ -24,6 +24,17 @@ public sealed class PagamentosController(FluxoPagamentos pagamentos) : Controlle
         return resultado == ResultadoFinanceiro.Sucesso ? Ok(checkout) : Responder(resultado);
     }
 
+    [HttpPost("comercial/pagamentos/{id:guid}/simulacao")]
+    public async Task<IActionResult> Simular(Guid id, SimularPagamento dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        var resultado = await pagamentos.SimularAsync(usuario, id, dados.Aprovar!.Value, ct);
+        return resultado == ResultadoFinanceiro.Sucesso ? NoContent() : Responder(resultado);
+    }
+
+    public sealed record SimularPagamento([System.ComponentModel.DataAnnotations.Required] bool? Aprovar);
+
     [HttpPost("admin/pagamentos/{id:guid}/estornos")]
     public async Task<IActionResult> Estornar(Guid id, EstornoRequest dados, CancellationToken ct)
     {

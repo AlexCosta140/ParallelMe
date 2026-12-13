@@ -33,11 +33,11 @@ public sealed class RenovacoesAssinatura(ParallelMeDbContext db, TimeProvider re
                         AND t.TipoOrigem = 'ASSINATURA' AND t.StatusTransacao IN ('CRIADA','AGUARDANDO_PAGAMENTO')
                         AND t.DataExpiracao > {relogio.GetUtcNow().UtcDateTime})
                     AND (a.StatusAssinatura = 'ATIVA' OR (a.StatusAssinatura IN ('EM_ATRASO','SUSPENSA')
-                        AND a.ProvedorPagamento = 'MERCADO_PAGO' AND a.DataFimToleranciaPagamento IS NOT NULL))
+                        AND a.ProvedorPagamento IN ('MERCADO_PAGO','FAKE') AND a.DataFimToleranciaPagamento IS NOT NULL))
                     THEN 1 ELSE 0 END) AS CheckoutDisponivel
             FROM assinaturas.Assinaturas a JOIN assinaturas.Planos p ON p.PlanoId = a.PlanoId
             WHERE a.AssinaturaId = {id} AND a.UsuarioId = {usuario} AND a.RenovacaoAutomatica = 0
-                AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+                AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
             """).SingleOrDefaultAsync(ct);
 
     public async Task<List<CicloRenovacao>?> CiclosAsync(Guid usuario, Guid id, int pagina, CancellationToken ct)
@@ -100,7 +100,7 @@ public sealed class RenovacoesAssinatura(ParallelMeDbContext db, TimeProvider re
                 COUNT(CASE WHEN StatusAssinatura = 'SUSPENSA' THEN 1 END) AS Suspensas,
                 COUNT(CASE WHEN StatusAssinatura = 'EM_ATRASO' AND DataFimToleranciaPagamento <= {relogio.GetUtcNow().UtcDateTime}
                     THEN 1 END) AS ToleranciasVencidas
-            FROM assinaturas.Assinaturas WHERE ProvedorPagamento = 'MERCADO_PAGO' AND RenovacaoAutomatica = 0
+            FROM assinaturas.Assinaturas WHERE ProvedorPagamento IN ('MERCADO_PAGO','FAKE') AND RenovacaoAutomatica = 0
                 AND DataFimToleranciaPagamento IS NOT NULL
             """).SingleAsync(ct), ct);
 
@@ -109,13 +109,13 @@ public sealed class RenovacoesAssinatura(ParallelMeDbContext db, TimeProvider re
             c.ValorCobrado AS Valor, c.Moeda, c.StatusCiclo AS Status, c.DataPagamento AS PagoEm
         FROM assinaturas.CiclosAssinatura c JOIN assinaturas.Assinaturas a ON a.AssinaturaId = c.AssinaturaId
         WHERE a.AssinaturaId = {id} AND a.UsuarioId = {usuario} AND a.RenovacaoAutomatica = 0
-            AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+            AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
         """);
 
     private IQueryable<CasoRenovacao> Casos() => db.Database.SqlQueryRaw<CasoRenovacao>("""
         SELECT AssinaturaId, UsuarioId, PlanoId, StatusAssinatura AS Status,
             DataFimPeriodoAtual AS FimPeriodoPago, DataFimToleranciaPagamento AS FimTolerancia
-        FROM assinaturas.Assinaturas WHERE ProvedorPagamento = 'MERCADO_PAGO' AND RenovacaoAutomatica = 0
+        FROM assinaturas.Assinaturas WHERE ProvedorPagamento IN ('MERCADO_PAGO','FAKE') AND RenovacaoAutomatica = 0
             AND StatusAssinatura IN ('EM_ATRASO','SUSPENSA') AND DataFimToleranciaPagamento IS NOT NULL
         """);
 

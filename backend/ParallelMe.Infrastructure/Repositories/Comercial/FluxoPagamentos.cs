@@ -7,7 +7,7 @@ using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace ParallelMe.Infrastructure.Repositories.Comercial;
 
-public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago mercadoPago)
+public sealed partial class FluxoPagamentos(ParallelMeDbContext db, GatewayPagamento mercadoPago)
 {
     private sealed record Oferta(Guid Id, string Nome, decimal Valor, string Moeda, long Creditos);
     private sealed record Pedido(Guid TransacaoId, Guid UsuarioId, Guid? ProvedorPagamentoId, string TipoOrigem,
@@ -21,7 +21,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         public bool PodeRegularizar => StatusAssinatura == "ATIVA" ||
             (RenovacaoWeb && !CancelamentoAgendado &&
                 DataFimToleranciaPagamento.HasValue && StatusAssinatura is ("EM_ATRASO" or "SUSPENSA"));
-        public bool RenovacaoWeb => !RenovacaoAutomatica && ProvedorPagamento is ("MERCADO_PAGO" or "PROMOCIONAL");
+        public bool RenovacaoWeb => !RenovacaoAutomatica && ProvedorPagamento is ("MERCADO_PAGO" or "PROMOCIONAL" or "FAKE");
     }
 
     private IQueryable<Pedido> Pedidos() => db.Database.SqlQueryRaw<Pedido>("""
@@ -32,7 +32,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         """);
 
     private IQueryable<Guid> Provedores(string ambiente, bool vendas) => db.Database.SqlQuery<Guid>($"""
-        SELECT ProvedorPagamentoId AS [Value] FROM pagamentos.Provedores WHERE Codigo = 'MERCADO_PAGO'
+        SELECT ProvedorPagamentoId AS [Value] FROM pagamentos.Provedores WHERE Codigo = {mercadoPago.Codigo}
             AND Ambiente = {ambiente} AND Ativo = 1 AND ({vendas} = 0 OR DisponivelParaNovasTransacoes = 1)
         """);
 
@@ -120,6 +120,10 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
     private async Task<(ResultadoFinanceiro Resultado, CheckoutResponse? Checkout)> PublicarCheckoutAsync(
         Guid usuario, Pedido pedido, CancellationToken ct)
     {
+        if (pedido.Valor > 0 && pedido.ProvedorPagamentoId !=
+            await Provedores(mercadoPago.Ambiente, false).Select(id => (Guid?)id).SingleOrDefaultAsync(ct))
+            return (ResultadoFinanceiro.Conflito, null);
+
         if (pedido.StatusTransacao == "CRIADA" && pedido.Valor > 0)
         {
             if (pedido.DataExpiracao is not DateTime expira || expira <= DateTime.UtcNow)
@@ -138,7 +142,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
 
         return (ResultadoFinanceiro.Sucesso, new(pedido.TransacaoId, pedido.StatusTransacao, pedido.Valor, pedido.Moeda,
             pedido.StatusTransacao == "AGUARDANDO_PAGAMENTO" && pedido.DataExpiracao > DateTime.UtcNow ? pedido.UrlCheckout : null,
-            pedido.DataExpiracao.HasValue ? DateTime.SpecifyKind(pedido.DataExpiracao.Value, DateTimeKind.Utc) : null));
+            pedido.DataExpiracao.HasValue ? DateTime.SpecifyKind(pedido.DataExpiracao.Value, DateTimeKind.Utc) : null) { Simulado = mercadoPago is GatewayPagamentoFake });
     }
 
     private async Task<(ResultadoFinanceiro Resultado, Pedido? Pedido)> PrepararCheckoutAsync(
@@ -247,7 +251,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT ia.ComprasCreditos (CompraCreditoId, UsuarioId, PacoteCreditoId, QuantidadeCreditos,
                     ValorCobrado, Moeda, ProvedorPagamento)
-                VALUES ({id}, {usuario}, {oferta.Id}, {oferta.Creditos}, {oferta.Valor}, {oferta.Moeda}, 'MERCADO_PAGO');
+                VALUES ({id}, {usuario}, {oferta.Id}, {oferta.Creditos}, {oferta.Valor}, {oferta.Moeda}, {mercadoPago.Codigo});
                 """, ct);
         var pedido = await Pedidos().SingleAsync(p => p.TransacaoId == id, ct);
 
@@ -413,7 +417,7 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
         DateTime? cancelamentoEfetivo = manterCancelamento ? fim : null;
         var numero = (atual?.Numero ?? 0) + 1;
         var uid = pedido.UsuarioId;
-        var nomeProvedor = referencia is null ? "PROMOCIONAL" : "MERCADO_PAGO";
+        var nomeProvedor = referencia is null ? "PROMOCIONAL" : mercadoPago.Codigo;
         var evento = pedido.AlteracaoPlanoId.HasValue ? "DOWNGRADE_APLICADO" : atual switch
         {
             null => "CONTRATACAO",

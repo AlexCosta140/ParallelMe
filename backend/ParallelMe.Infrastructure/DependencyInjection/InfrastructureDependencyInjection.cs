@@ -143,14 +143,16 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<IConsultasComerciais, ConsultasComerciais>();
         services.AddScoped<IExtratoArmazenamento, ExtratoArmazenamento>();
         services.AddScoped<ICatalogoComercialAdministrativo, CatalogoComercialAdministrativo>();
-        services.AddScoped<MercadoPago>();
+        services.AddScoped<GatewayPagamento, GatewayPagamentoFake>();
         services.AddScoped<FluxoPagamentos>();
         services.AddScoped<RenovacoesAssinatura>();
         services.AddScoped<AdicionaisContratados>();
         services.AddScoped<SelecaoAdicionaisRenovacao>();
         services.AddScoped<CatalogoLojas>();
-        services.AddScoped<VerificacaoGooglePlay>();
-        services.AddScoped<VerificacaoAppStore>();
+        services.AddScoped(sp => new VerificacaoGooglePlay(sp.GetRequiredService<HttpClient>(),
+            sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ParallelMeDbContext>(), integracaoExternaPermitida: false));
+        services.AddScoped(sp => new VerificacaoAppStore(sp.GetRequiredService<HttpClient>(),
+            sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ParallelMeDbContext>(), integracaoExternaPermitida: false));
         services.AddScoped<AssinaturasAppStore>();
         services.AddScoped<DowngradesWeb>();
         services.AddScoped<CotacoesUpgradeWeb>();

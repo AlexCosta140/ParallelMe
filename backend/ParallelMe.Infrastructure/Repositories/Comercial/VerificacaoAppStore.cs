@@ -18,7 +18,7 @@ internal sealed record EvidenciaAppStore(string Aplicativo, string Ambiente, str
     string Produto, string Plano, DateTimeOffset? Inicio, DateTimeOffset Fim, long? PrecoMil, string? Moeda,
     bool Ativa, bool Revogada);
 
-public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, ParallelMeDbContext db)
+public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, ParallelMeDbContext db, bool integracaoExternaPermitida = true)
 {
     private sealed record Credenciais(string Aplicativo, string Emissor, string IdChave, string ChavePrivada,
         string Ambiente, string Host, byte[] ChaveVinculo);
@@ -138,6 +138,8 @@ public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, 
 
     private Credenciais Configuracao()
     {
+        if (!integracaoExternaPermitida)
+            throw Indisponivel();
         var app = config["AppStore:Aplicativo"];
         var emissor = config["AppStore:Emissor"];
         var id = config["AppStore:IdChave"];

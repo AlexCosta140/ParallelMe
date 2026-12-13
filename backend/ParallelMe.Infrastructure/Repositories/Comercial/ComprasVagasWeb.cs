@@ -32,7 +32,7 @@ public sealed class ComprasVagasWeb(ParallelMeDbContext db, TimeProvider relogio
             JOIN assinaturas.CiclosAssinatura f ON f.AssinaturaId = a.AssinaturaId
             JOIN assinaturas.PrecosVagasWeb p ON p.PlanoId = f.PlanoId AND p.Habilitado = 1
             WHERE a.UsuarioId = {usuario} AND a.StatusAssinatura = 'ATIVA' AND a.CancelamentoAgendado = 0
-                AND a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+                AND a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
                 AND f.StatusCiclo = 'PAGO' AND f.Moeda = 'BRL' AND f.DataInicio <= {agora} AND f.DataFim > {agora}
             """).SingleOrDefaultAsync(ct);
 

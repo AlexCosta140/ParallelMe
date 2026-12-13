@@ -544,8 +544,8 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             using var fabricaBase = new FabricaApi(conexao, new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(conexao).Options);
             using var fabrica = fabricaBase.WithWebHostBuilder(host => host.ConfigureTestServices(servicos =>
             {
-                servicos.RemoveAll<MercadoPago>();
-                servicos.AddSingleton(new MercadoPago(http, config));
+                servicos.RemoveAll<GatewayPagamento>();
+                servicos.AddSingleton<GatewayPagamento>(new MercadoPago(http, config));
             }));
             using var clienteRenovacao = fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
             Autenticar(clienteRenovacao, sessao);
@@ -584,6 +584,58 @@ public sealed class FluxoPagamentosSqlIntegrationTests
             Assert.Equal("ENCERRADO", await db.Database.SqlQuery<string>($"""
                 SELECT StatusCiclo AS [Value] FROM armazenamento.CiclosArmazenamento
                 WHERE UsuarioId = {usuario} AND IdentificadorCiclo = {cicloPago.ToString("D")}
+                """).SingleAsync());
+
+            using var clienteFake = fabricaBase.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+            Autenticar(clienteFake, sessao);
+            var compraFake = new { tipo = "CREDITOS", produtoId = pacote, idempotencia = Guid.NewGuid() };
+            using var criadaFake = await clienteFake.PostAsJsonAsync("/api/comercial/checkout", compraFake);
+            Assert.True(criadaFake.IsSuccessStatusCode, await criadaFake.Content.ReadAsStringAsync());
+            var checkoutFake = (await criadaFake.Content.ReadFromJsonAsync<CheckoutResponse>())!;
+            Assert.True(checkoutFake.Simulado);
+            Assert.Null(checkoutFake.UrlCheckout);
+            Assert.Equal("AGUARDANDO_PAGAMENTO", checkoutFake.Status);
+
+            var rotaFake = $"/api/comercial/pagamentos/{checkoutFake.TransacaoId}/simulacao";
+            using var confirmada = await clienteFake.PostAsJsonAsync(rotaFake, new { aprovar = true });
+            Assert.True(confirmada.IsSuccessStatusCode, await confirmada.Content.ReadAsStringAsync());
+            using var repeticaoFake = await clienteFake.PostAsJsonAsync(rotaFake, new { aprovar = true });
+            Assert.Equal(HttpStatusCode.NoContent, repeticaoFake.StatusCode);
+            using var recusadaDepois = await clienteFake.PostAsJsonAsync(rotaFake, new { aprovar = false });
+            Assert.Equal(HttpStatusCode.Conflict, recusadaDepois.StatusCode);
+            Assert.Equal("FAKE", await db.Database.SqlQuery<string>($"""
+                SELECT p.Codigo AS [Value] FROM pagamentos.Transacoes t JOIN pagamentos.Provedores p
+                    ON p.ProvedorPagamentoId = t.ProvedorPagamentoId
+                WHERE t.TransacaoId = {checkoutFake.TransacaoId} AND t.StatusTransacao = 'PAGA'
+                """).SingleAsync());
+
+            var estornoFake = new { idempotencia = Guid.NewGuid(), valor = checkoutFake.Valor };
+            using var estornadaFake = await clienteFake.PostAsJsonAsync(
+                $"/api/admin/pagamentos/{checkoutFake.TransacaoId}/estornos", estornoFake);
+            Assert.True(estornadaFake.IsSuccessStatusCode, await estornadaFake.Content.ReadAsStringAsync());
+            Assert.Equal("CONCLUIDO", (await estornadaFake.Content.ReadFromJsonAsync<EstornoResponse>())!.Status);
+
+            using var outraCompra = await clienteFake.PostAsJsonAsync("/api/comercial/checkout",
+                compraFake with { idempotencia = Guid.NewGuid() });
+            var outroCheckout = (await outraCompra.Content.ReadFromJsonAsync<CheckoutResponse>())!;
+            var outraRota = $"/api/comercial/pagamentos/{outroCheckout.TransacaoId}/simulacao";
+            using var recusa = await clienteFake.PostAsJsonAsync(outraRota, new { aprovar = false });
+            Assert.Equal(HttpStatusCode.NoContent, recusa.StatusCode);
+            using var aposRecusa = await clienteFake.PostAsJsonAsync(outraRota, new { aprovar = true });
+            Assert.Equal(HttpStatusCode.Conflict, aposRecusa.StatusCode);
+
+            var rotaRenovacaoFake = $"/api/comercial/assinaturas/{assinaturaId}/renovacao/checkout";
+            using var renovacaoFake = await clienteFake.PostAsJsonAsync(rotaRenovacaoFake, new { idempotencia = Guid.NewGuid() });
+            Assert.True(renovacaoFake.IsSuccessStatusCode, await renovacaoFake.Content.ReadAsStringAsync());
+            var cicloFake = (await renovacaoFake.Content.ReadFromJsonAsync<CheckoutResponse>())!;
+            Assert.True(cicloFake.Simulado);
+            using var renovadaFake = await clienteFake.PostAsJsonAsync(
+                $"/api/comercial/pagamentos/{cicloFake.TransacaoId}/simulacao", new { aprovar = true });
+            Assert.Equal(HttpStatusCode.NoContent, renovadaFake.StatusCode);
+            Assert.Equal("FAKE", await db.Database.SqlQuery<string>($"""
+                SELECT a.ProvedorPagamento AS [Value] FROM assinaturas.Assinaturas a
+                JOIN pagamentos.Transacoes t ON t.AssinaturaId = a.AssinaturaId
+                WHERE t.TransacaoId = {cicloFake.TransacaoId} AND t.StatusTransacao = 'PAGA'
                 """).SingleAsync());
         }
         finally

@@ -9,20 +9,22 @@ using ParallelMe.Application.Exceptions;
 
 namespace ParallelMe.Infrastructure.Repositories.Comercial;
 
-public sealed class MercadoPago(HttpClient http, IConfiguration config)
+public sealed class MercadoPago(HttpClient http, IConfiguration config) : GatewayPagamento
 {
     private const string Secao = "MercadoPago:";
     private string Configuracao(string chave) => config[Secao + chave] is { Length: > 0 } valor
         ? valor : throw new ParametroSistemaIndisponivelException("Mercado Pago não configurado.");
 
-    public string Ambiente => Configuracao("Ambiente") switch
+    public override string Codigo => "MERCADO_PAGO";
+
+    public override string Ambiente => Configuracao("Ambiente") switch
     {
         "TESTE" => "TESTE",
         "PRODUCAO" => "PRODUCAO",
         _ => throw new ParametroSistemaIndisponivelException("Ambiente de pagamento inválido.")
     };
 
-    internal async Task<string> CriarPreferenciaAsync(Guid id, string nome, decimal valor, string moeda,
+    internal override async Task<string?> CriarPreferenciaAsync(Guid id, string nome, decimal valor, string moeda,
         DateTime expira, CancellationToken ct)
     {
         var retorno = UrlConfigurada("UrlRetorno");
@@ -45,7 +47,7 @@ public sealed class MercadoPago(HttpClient http, IConfiguration config)
         return uri.AbsoluteUri;
     }
 
-    internal async Task<PagamentoMercadoPago> ConsultarAsync(long id, CancellationToken ct)
+    internal override async Task<PagamentoMercadoPago> ConsultarAsync(long id, CancellationToken ct)
     {
         using var resposta = await EnviarAsync(HttpMethod.Get, $"v1/payments/{id}", null, null, ct);
         var p = resposta.RootElement;
@@ -59,13 +61,13 @@ public sealed class MercadoPago(HttpClient http, IConfiguration config)
             p.GetProperty("transaction_amount").GetDecimal(), p.GetProperty("currency_id").GetString() ?? "");
     }
 
-    internal async Task<EstornoMercadoPago> EstornarAsync(long id, Guid operacao, decimal valor, CancellationToken ct)
+    internal override async Task<EstornoMercadoPago> EstornarAsync(long id, Guid operacao, decimal valor, CancellationToken ct)
     {
         using var resposta = await EnviarAsync(HttpMethod.Post, $"v1/payments/{id}/refunds", new { amount = valor }, operacao, ct);
         return LerEstorno(resposta.RootElement, id);
     }
 
-    internal async Task<EstornoMercadoPago> ConsultarEstornoAsync(long id, long estorno, CancellationToken ct)
+    internal override async Task<EstornoMercadoPago> ConsultarEstornoAsync(long id, long estorno, CancellationToken ct)
     {
         using var resposta = await EnviarAsync(HttpMethod.Get, $"v1/payments/{id}/refunds/{estorno}", null, null, ct);
         return LerEstorno(resposta.RootElement, id);
@@ -79,7 +81,7 @@ public sealed class MercadoPago(HttpClient http, IConfiguration config)
             json.GetProperty("amount").GetDecimal());
     }
 
-    internal bool ValidarNotificacao(long pagamento, string requestId, string assinatura)
+    internal override bool ValidarNotificacao(long pagamento, string requestId, string assinatura)
     {
         var partes = assinatura.Split(',', StringSplitOptions.TrimEntries);
         var tempos = partes.Where(p => p.StartsWith("ts=", StringComparison.Ordinal)).ToArray();

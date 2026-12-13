@@ -94,12 +94,12 @@ public sealed class SelecaoAdicionaisRenovacao(ParallelMeDbContext db)
             SELECT a.AssinaturaId, a.PlanoId, a.DataFimPeriodoAtual AS FimPeriodoAtual,
                 CONVERT(bit, CASE WHEN a.CancelamentoAgendado = 0
                     AND (a.StatusAssinatura = 'ATIVA' OR (a.StatusAssinatura IN ('EM_ATRASO','SUSPENSA')
-                        AND a.ProvedorPagamento = 'MERCADO_PAGO' AND a.DataFimToleranciaPagamento IS NOT NULL))
+                        AND a.ProvedorPagamento IN ('MERCADO_PAGO','FAKE') AND a.DataFimToleranciaPagamento IS NOT NULL))
                     AND NOT EXISTS (SELECT 1 FROM assinaturas.AlteracoesAgendadas d WHERE d.AssinaturaId = a.AssinaturaId
                         AND d.CanalWeb = 1 AND d.StatusAlteracao = 'AGENDADA')
                     THEN 1 ELSE 0 END) AS Disponivel
             FROM assinaturas.Assinaturas a WHERE a.UsuarioId = {usuario}
-                AND a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL')
+                AND a.RenovacaoAutomatica = 0 AND a.ProvedorPagamento IN ('MERCADO_PAGO','PROMOCIONAL','FAKE')
             """).Where(_ => elegiveis.Any());
     }
 
