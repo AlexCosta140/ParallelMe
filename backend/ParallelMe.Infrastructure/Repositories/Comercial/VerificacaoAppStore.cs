@@ -14,11 +14,16 @@ namespace ParallelMe.Infrastructure.Repositories.Comercial;
 public sealed record VinculoAppStore(string Aplicativo, Guid AppAccountToken);
 public sealed record CompraAppStoreVerificada(string Produto, string Plano, int Estado, DateTimeOffset ExpiraEm, bool Ativa, string Ambiente);
 
+internal sealed record EvidenciaAppStore(string Aplicativo, string Ambiente, string Original, string Transacao,
+    string Produto, string Plano, DateTimeOffset? Inicio, DateTimeOffset Fim, long? PrecoMil, string? Moeda,
+    bool Ativa, bool Revogada);
+
 public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, ParallelMeDbContext db)
 {
     private sealed record Credenciais(string Aplicativo, string Emissor, string IdChave, string ChavePrivada,
         string Ambiente, string Host, byte[] ChaveVinculo);
-    private sealed record Transacao(string Produto, int Estado, DateTimeOffset ExpiraEm, bool Revogada);
+    private sealed record Transacao(string Original, string Id, string Produto, int Estado, DateTimeOffset ExpiraEm,
+        bool Revogada, DateTimeOffset? CompraEm, long? PrecoMil, string? Moeda);
 
     public VinculoAppStore Vinculo(Guid usuario)
     {
@@ -28,6 +33,13 @@ public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, 
 
     public async Task<(ResultadoFinanceiro Resultado, CompraAppStoreVerificada? Compra)> VerificarAsync(
         Guid usuario, string transacao, CancellationToken ct)
+    {
+        var (resultado, compra, _) = await ConsultarAsync(usuario, transacao, ct);
+        return (resultado, compra);
+    }
+
+    internal async Task<(ResultadoFinanceiro Resultado, CompraAppStoreVerificada? Compra, EvidenciaAppStore? Evidencia)>
+        ConsultarAsync(Guid usuario, string transacao, CancellationToken ct)
     {
         var dados = Configuracao();
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -39,7 +51,7 @@ public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, 
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(dados));
             using var resposta = await http.SendAsync(req, limite.Token);
             if (resposta.StatusCode == HttpStatusCode.NotFound)
-                return (ResultadoFinanceiro.NaoEncontrado, null);
+                return (ResultadoFinanceiro.NaoEncontrado, null, null);
             if (!resposta.IsSuccessStatusCode)
                 throw Indisponivel();
 
@@ -54,9 +66,9 @@ public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, 
                 .SelectMany(g => g.GetProperty("lastTransactions").EnumerateArray())
                 .Select(item => Ler(item, dados, transacao, token)).OfType<Transacao>().ToList();
             if (candidatas.Count == 0)
-                return (ResultadoFinanceiro.NaoEncontrado, null);
+                return (ResultadoFinanceiro.NaoEncontrado, null, null);
             if (candidatas.Count != 1)
-                return (ResultadoFinanceiro.Conflito, null);
+                return (ResultadoFinanceiro.Conflito, null, null);
 
             var compra = candidatas[0];
             var plano = await db.Database.SqlQuery<string>($"""
@@ -66,9 +78,11 @@ public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, 
                     AND l.PlanoBase = ''
                 """).SingleOrDefaultAsync(ct);
             if (plano is null)
-                return (ResultadoFinanceiro.NaoEncontrado, null);
+                return (ResultadoFinanceiro.NaoEncontrado, null, null);
             var ativa = !compra.Revogada && compra.Estado == 1 && compra.ExpiraEm > DateTimeOffset.UtcNow;
-            return (ResultadoFinanceiro.Sucesso, new(compra.Produto, plano, compra.Estado, compra.ExpiraEm, ativa, dados.Ambiente));
+            return (ResultadoFinanceiro.Sucesso, new(compra.Produto, plano, compra.Estado, compra.ExpiraEm, ativa, dados.Ambiente),
+                new(dados.Aplicativo, dados.Ambiente, compra.Original, compra.Id, compra.Produto, plano, compra.CompraEm,
+                    compra.ExpiraEm, compra.PrecoMil, compra.Moeda, ativa, compra.Revogada));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is (HttpRequestException or OperationCanceledException
             or JsonException or CryptographicException or ArgumentException or InvalidOperationException or FormatException
@@ -92,13 +106,20 @@ public sealed class VerificacaoAppStore(HttpClient http, IConfiguration config, 
         using var doc = JsonDocument.Parse(Convert.FromBase64String(corpo));
         var t = doc.RootElement;
 
-        if (Texto(t, "bundleId") != dados.Aplicativo || Texto(t, "environment") != dados.Ambiente ||
-            (Texto(t, "transactionId") != solicitada && Texto(t, "originalTransactionId") != solicitada) ||
+        var id = Texto(t, "transactionId");
+        var original = Texto(t, "originalTransactionId");
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(original) ||
+            Texto(t, "bundleId") != dados.Aplicativo || Texto(t, "environment") != dados.Ambiente ||
+            (id != solicitada && original != solicitada) ||
             !Guid.TryParse(Texto(t, "appAccountToken"), out var titular) || titular != token ||
             Texto(t, "productId") is not { } produto || !t.TryGetProperty("expiresDate", out var expira) ||
             !expira.TryGetInt64(out var milissegundos) || !item.TryGetProperty("status", out var status) || !status.TryGetInt32(out var estado))
             return null;
-        return new(produto, estado, DateTimeOffset.FromUnixTimeMilliseconds(milissegundos), t.TryGetProperty("revocationDate", out _));
+        DateTimeOffset? inicio = t.TryGetProperty("purchaseDate", out var compra) && compra.TryGetInt64(out var ms)
+            ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+        long? valor = t.TryGetProperty("price", out var preco) && preco.TryGetInt64(out var p) ? p : null;
+        return new(original, id, produto, estado, DateTimeOffset.FromUnixTimeMilliseconds(milissegundos),
+            estado == 5 || t.TryGetProperty("revocationDate", out _), inicio, valor, Texto(t, "currency"));
     }
 
     private static string Token(Credenciais dados)

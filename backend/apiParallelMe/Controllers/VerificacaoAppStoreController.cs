@@ -11,7 +11,7 @@ namespace apiParallelMe.Controllers;
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/comercial/lojas/app-store")]
-public sealed class VerificacaoAppStoreController(VerificacaoAppStore verificacao) : ControllerBase
+public sealed class VerificacaoAppStoreController(VerificacaoAppStore verificacao, AssinaturasAppStore assinaturas) : ControllerBase
 {
     [HttpGet("vinculo")]
     public IActionResult Vinculo() =>
@@ -30,6 +30,30 @@ public sealed class VerificacaoAppStoreController(VerificacaoAppStore verificaca
             ResultadoFinanceiro.NaoEncontrado => NotFound(),
             _ => Conflict(new { codigo = "APP_STORE_COMPRA_INCOMPATIVEL" })
         };
+    }
+
+    [HttpPost("sincronizacoes")]
+    [EnableRateLimiting("GeracaoConversa")]
+    public async Task<IActionResult> Sincronizar(CompraAppStore dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        var resultado = await assinaturas.SincronizarAsync(usuario, dados.Transacao, ct);
+        return resultado.Resultado switch
+        {
+            ResultadoFinanceiro.Sucesso => Ok(resultado.Dados),
+            ResultadoFinanceiro.NaoEncontrado => NotFound(),
+            _ => Conflict(new { codigo = "APP_STORE_ASSINATURA_INCOMPATIVEL" })
+        };
+    }
+
+    [HttpGet("assinatura")]
+    public async Task<IActionResult> Assinatura(CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        var atual = await assinaturas.ObterAsync(usuario, ct);
+        return atual is null ? NotFound() : Ok(atual);
     }
 
     private bool Identificar(out Guid usuario) =>

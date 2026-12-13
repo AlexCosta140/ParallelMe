@@ -37,6 +37,15 @@ public sealed class EncerramentoAssinaturasWorker(IServiceScopeFactory scopes,
                         logger.LogWarning(ex, "Falha ao expirar vagas da conta {UsuarioId}.", usuario);
                     }
                 }
+                var appStore = scope.ServiceProvider.GetRequiredService<AssinaturasAppStore>();
+                foreach (var vencida in await appStore.VencidasAsync(stoppingToken))
+                {
+                    try { await appStore.ExpirarAsync(vencida, stoppingToken); }
+                    catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                    {
+                        logger.LogWarning(ex, "Falha ao encerrar assinatura da App Store {AssinaturaId}.", vencida.AssinaturaId);
+                    }
+                }
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

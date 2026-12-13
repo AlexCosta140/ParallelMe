@@ -173,7 +173,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             assinaturaId = atual?.AssinaturaId;
             if (renovacao.HasValue && (atual is null || atual.AssinaturaId != renovacao || !atual.RenovacaoWeb))
                 return (ResultadoFinanceiro.Conflito, null);
-            if (atual is not null && (atual.CancelamentoAgendado || !atual.PodeRegularizar))
+            if (atual is not null && (atual.CancelamentoAgendado || !atual.PodeRegularizar ||
+                atual.ProvedorPagamento is "APP_STORE" or "GOOGLE_PLAY"))
                 return (ResultadoFinanceiro.Conflito, null);
             if (alteracao is Guid mudanca)
             {
@@ -387,6 +388,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
     private async Task AplicarAssinaturaAsync(Pedido pedido, Guid plano, string? referencia, DateTime agora, CancellationToken ct)
     {
         var atual = await AssinaturaAtual(pedido.UsuarioId, ct);
+        if (atual?.ProvedorPagamento is "APP_STORE" or "GOOGLE_PLAY")
+            throw new ParametroSistemaIndisponivelException("A assinatura da loja exige conciliação antes de aplicar o pagamento Web.");
         if (pedido.AlteracaoPlanoId is Guid mudanca)
         {
             var downgrade = await DowngradesWeb.Solicitacoes(db).SingleOrDefaultAsync(d => d.Id == mudanca, ct);
@@ -444,39 +447,8 @@ public sealed partial class FluxoPagamentos(ParallelMeDbContext db, MercadoPago 
             UPDATE pagamentos.Transacoes SET AssinaturaId = {assinatura}, CicloAssinaturaId = {ciclo}
             WHERE TransacaoId = {pedido.TransacaoId};
 
-            INSERT ia.CiclosCreditos (UsuarioId, IdentificadorCiclo, CodigoPlano, FranquiaId, DataInicio, DataFim,
-                CreditosConcedidos, CreditosRestantes)
-            SELECT {uid}, {ciclo}, p.CodigoPlano, f.FranquiaId, {inicio}, {fim},
-                COALESCE(f.QuantidadeCreditos,0), COALESCE(f.QuantidadeCreditos,0)
-            FROM assinaturas.Planos p OUTER APPLY (
-                SELECT TOP (1) FranquiaId, QuantidadeCreditos FROM ia.FranquiasCreditosPlano
-                WHERE CodigoPlano = p.CodigoPlano AND Ativa = 1 AND DataInicioVigencia <= {inicio}
-                    AND (DataFimVigencia IS NULL OR DataFimVigencia > {inicio})
-                ORDER BY DataInicioVigencia DESC, DataCriacao DESC, FranquiaId
-            ) f WHERE p.PlanoId = {plano};
-
-            INSERT ia.MovimentacoesCreditos (UsuarioId, CicloCreditoId, TipoMovimentacao, OrigemSaldo, Quantidade, SaldoAposMovimentacao)
-            SELECT UsuarioId, CicloCreditoId, 'CONCESSAO', 'MENSAL', CreditosConcedidos, CreditosRestantes
-            FROM ia.CiclosCreditos WHERE IdentificadorCiclo = {ciclo} AND CreditosConcedidos > 0;
-
-            INSERT armazenamento.CiclosArmazenamento (UsuarioId, IdentificadorCiclo, InicioCiclo, FimCiclo,
-                CotaPlanoBytes, CotaAdicionalBytes, EspacoUtilizadoBytes)
-            SELECT {uid}, {ciclo.ToString("D")}, {inicio}, {fim}, c.EspacoBytes,
-                COALESCE((SELECT r.EspacoBytes FROM assinaturas.AdicionaisPagosRenovacao r
-                    WHERE r.TransacaoId = {pedido.TransacaoId}), 0) +
-                COALESCE((SELECT SUM(pac.EspacoBytes)
-                          FROM armazenamento.AssinaturasEspaco ae
-                          JOIN armazenamento.PacotesEspaco pac ON pac.PacoteEspacoId = ae.PacoteEspacoId
-                          WHERE ae.UsuarioId = {uid} AND ae.StatusAssinatura IN ('ATIVA','CANCELAMENTO_AGENDADO')
-                              AND ae.DataInicio <= {inicio} AND (ae.DataFimPeriodo IS NULL OR ae.DataFimPeriodo > {inicio})), 0),
-                COALESCE((SELECT SUM(TamanhoBytes) FROM armazenamento.Arquivos
-                          WHERE UsuarioProprietarioId = {uid} AND StatusArquivo IN ('ATIVO','NA_LIXEIRA')), 0)
-            FROM armazenamento.CotasPlano c JOIN assinaturas.Planos p ON p.CodigoPlano = c.CodigoPlano
-            WHERE p.PlanoId = {plano} AND c.Ativa = 1;
-            IF @@ROWCOUNT <> 1 AND EXISTS (SELECT 1 FROM assinaturas.AdicionaisPagosRenovacao
-                WHERE TransacaoId = {pedido.TransacaoId} AND EspacoBytes > 0)
-                THROW 51049, 'Cota de armazenamento da renovação exige conciliação.', 1;
             """, ct);
+        await BeneficiosCiclo.GerarAsync(db, uid, plano, ciclo, inicio, fim, pedido.TransacaoId, false, ct);
 
         if (pedido.AlteracaoPlanoId is Guid id)
         {

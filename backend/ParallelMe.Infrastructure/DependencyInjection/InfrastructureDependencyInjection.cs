@@ -151,6 +151,7 @@ public static class InfrastructureDependencyInjection
         services.AddScoped<CatalogoLojas>();
         services.AddScoped<VerificacaoGooglePlay>();
         services.AddScoped<VerificacaoAppStore>();
+        services.AddScoped<AssinaturasAppStore>();
         services.AddScoped<DowngradesWeb>();
         services.AddScoped<CotacoesUpgradeWeb>();
         services.AddScoped<ComprasEspacoWeb>();
