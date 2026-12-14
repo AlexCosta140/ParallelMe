@@ -97,3 +97,14 @@ Em **Segurança da conta**, você pode trocar a senha, confirmar um novo e-mail
 com o código recebido ou revisar e encerrar sessões. Após uma troca confirmada
 de senha ou e-mail, a API encerra as sessões da conta e o Flutter volta ao
 login. O envio do código depende do e-mail transacional configurado na API.
+
+A opção **Foto de perfil** permite escolher, visualizar, trocar ou remover
+uma imagem PNG ou JPEG de até 2 MB e 4096 pixels por lado. Em **Preferências**,
+o fuso pode acompanhar o dispositivo ou usar uma zona IANA salva na conta.
+Essa escolha se aplica à exibição de horários e ao agendamento de lembretes.
+
+Para gerenciar o autenticador, abra **Segurança da conta → Autenticação em
+duas etapas**. A API precisa de `Seguranca__Totp__Chave` configurada com uma
+chave de 32 bytes em Base64. O QR é gerado no Flutter. Os códigos de
+recuperação ficam disponíveis na tela após a ativação ou a geração de novos
+códigos e devem ser guardados pelo titular.

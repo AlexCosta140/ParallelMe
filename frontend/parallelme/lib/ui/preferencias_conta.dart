@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'fuso_conta.dart';
 
 class PreferenciasContaTela extends StatefulWidget {
   const PreferenciasContaTela({super.key, required this.api});
@@ -25,6 +26,25 @@ class _PreferenciasContaTelaState extends State<PreferenciasContaTela> {
       _alteracoes.remove(campo);
     } else {
       _alteracoes[campo] = valor;
+    }
+    _erro = null;
+  });
+
+  Future<void> _escolherFuso(Dados base, String? atual) async {
+    final fuso = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => EscolherFusoTela(atual: atual)),
+    );
+    if (fuso != null && mounted) _aplicarFuso(base, fuso);
+  }
+
+  void _aplicarFuso(Dados base, String? fuso) => setState(() {
+    if (base['fusoHorarioAutomatico'] == (fuso == null) &&
+        base['fusoHorarioId'] == fuso) {
+      _alteracoes.remove('fusoHorarioAutomatico');
+      _alteracoes.remove('fusoHorarioId');
+    } else {
+      _alteracoes['fusoHorarioAutomatico'] = fuso == null;
+      _alteracoes['fusoHorarioId'] = fuso;
     }
     _erro = null;
   });
@@ -55,6 +75,8 @@ class _PreferenciasContaTelaState extends State<PreferenciasContaTela> {
       recarregar: () => setState(() => _dados = _carregar()),
       montar: (base) {
         final escolhidas = {...base, ..._alteracoes};
+        final fusoAutomatico = escolhidas['fusoHorarioAutomatico'] != false;
+        final fusoAtual = escolhidas['fusoHorarioId'] as String?;
         final escala = (escolhidas['escalaTexto'] as num? ?? 1)
             .clamp(.8, 2)
             .toDouble();
@@ -122,6 +144,29 @@ class _PreferenciasContaTelaState extends State<PreferenciasContaTela> {
                     'Datas e horários',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  _opcao(
+                    'Fuso automático',
+                    'Usa o fuso do dispositivo.',
+                    fusoAutomatico,
+                    (usar) {
+                      if (usar) {
+                        _aplicarFuso(base, null);
+                      } else {
+                        _escolherFuso(base, fusoAtual);
+                      }
+                    },
+                  ),
+                  if (!fusoAutomatico)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.public_rounded),
+                      title: const Text('Fuso horário manual'),
+                      subtitle: Text(fusoAtual ?? 'Escolher fuso'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: _salvando
+                          ? null
+                          : () => _escolherFuso(base, fusoAtual),
+                    ),
                   const SizedBox(height: 14),
                   _lista(
                     rotulo: 'Formato da data',

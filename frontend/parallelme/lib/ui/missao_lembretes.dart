@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'fuso_conta.dart';
 import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
@@ -182,57 +183,67 @@ class _EditorLembrete extends StatefulWidget {
 }
 
 class _EditorLembreteState extends State<_EditorLembrete> {
-  late DateTime _horario =
-      (DateTime.tryParse(
+  late DateTime _instante =
+      DateTime.tryParse(
         widget.atual?['agendadoEm'] as String? ?? '',
-      )?.toLocal() ??
-      DateTime.now().add(const Duration(hours: 1)));
+      )?.toUtc() ??
+      DateTime.now().toUtc().add(const Duration(hours: 1));
   bool _ocupada = false;
   String? _erro;
 
   Future<void> _escolherDia() async {
-    final agora = DateTime.now();
-    final base = _horario.isBefore(agora) ? agora : _horario;
+    final inicio = DateUtils.dateOnly(noFusoPreferido(context, DateTime.now()));
+    final fim = DateTime(inicio.year, inicio.month, inicio.day + 366);
+    final horario = noFusoPreferido(context, _instante);
+    final diaAtual = DateUtils.dateOnly(horario);
+    final diaInicial = diaAtual.isBefore(inicio)
+        ? inicio
+        : diaAtual.isAfter(fim)
+        ? fim
+        : diaAtual;
     final data = await showDatePicker(
       context: context,
-      initialDate: base,
-      firstDate: agora,
-      lastDate: agora.add(const Duration(days: 366)),
+      initialDate: diaInicial,
+      firstDate: inicio,
+      lastDate: fim,
       helpText: 'Dia do lembrete',
     );
     if (mounted && data != null)
-      setState(() {
-        _horario = DateTime(
-          data.year,
-          data.month,
-          data.day,
-          _horario.hour,
-          _horario.minute,
-        );
-      });
+      _alterar(data, TimeOfDay.fromDateTime(horario));
   }
 
   Future<void> _escolherHorario() async {
+    final horario = noFusoPreferido(context, _instante);
     final hora = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(_horario),
+      initialTime: TimeOfDay.fromDateTime(horario),
       helpText: 'Horário do lembrete',
     );
-    if (mounted && hora != null)
-      setState(() {
-        _horario = DateTime(
-          _horario.year,
-          _horario.month,
-          _horario.day,
-          hora.hour,
-          hora.minute,
-        );
-      });
+    if (mounted && hora != null) _alterar(horario, hora);
+  }
+
+  void _alterar(DateTime dia, TimeOfDay hora) {
+    final escolhido = criarNoFusoPreferido(context, dia, hora);
+    if (escolhido.year != dia.year ||
+        escolhido.month != dia.month ||
+        escolhido.day != dia.day ||
+        escolhido.hour != hora.hour ||
+        escolhido.minute != hora.minute) {
+      setState(
+        () => _erro =
+            'Esse horário não existe neste fuso na data indicada. Escolha outro horário.',
+      );
+      return;
+    }
+    setState(() {
+      _instante = escolhido.toUtc();
+      _erro = null;
+    });
   }
 
   Future<void> _salvar() async {
     if (_ocupada) return;
-    if (!_horario.isAfter(DateTime.now())) {
+    if (!_instante.isAfter(DateTime.now())) {
       setState(() => _erro = 'Escolha um dia e um horário futuros.');
       return;
     }
@@ -246,7 +257,7 @@ class _EditorLembreteState extends State<_EditorLembrete> {
         atual == null ? 'POST' : 'PUT',
         atual == null ? widget.rota : '${widget.rota}/${atual['lembreteId']}',
         {
-          'agendadoEm': _horario.toUtc().toIso8601String(),
+          'agendadoEm': _instante.toIso8601String(),
           if (atual != null) 'versao': atual['versao'],
         },
       );
@@ -262,6 +273,7 @@ class _EditorLembreteState extends State<_EditorLembrete> {
 
   @override
   Widget build(BuildContext context) {
+    final horario = noFusoPreferido(context, _instante);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -277,14 +289,14 @@ class _EditorLembreteState extends State<_EditorLembrete> {
                 ListTile(
                   leading: const Icon(Icons.event_outlined, color: ciano),
                   title: const Text('Dia'),
-                  subtitle: Text(dataPreferida(context, _horario)),
+                  subtitle: Text(dataPreferida(context, horario)),
                   onTap: _ocupada ? null : _escolherDia,
                 ),
                 ListTile(
                   leading: const Icon(Icons.schedule_rounded, color: violeta),
-                  title: const Text('Horário local'),
+                  title: Text(nomeFusoPreferido(context)),
                   subtitle: Text(
-                    horaPreferida(context, TimeOfDay.fromDateTime(_horario)),
+                    horaPreferida(context, TimeOfDay.fromDateTime(horario)),
                   ),
                   onTap: _ocupada ? null : _escolherHorario,
                 ),
