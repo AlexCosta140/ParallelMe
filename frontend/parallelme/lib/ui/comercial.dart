@@ -7,7 +7,7 @@ import 'preferencias_visuais.dart';
 
 const _rota = 'api/comercial';
 
-String _valor(BuildContext context, Dados dados, String chave) {
+String valorComercial(BuildContext context, Dados dados, String chave) {
   final valor = dados[chave] as num?;
   if (valor == null) return 'Preço indisponível';
   final moeda = dados['moeda'];
@@ -254,7 +254,10 @@ class _PlanosState extends State<_Planos> {
                     when descricao.isNotEmpty)
                   Text(descricao),
                 const SizedBox(height: 12),
-                _Campo('Mensalidade', _valor(context, plano, 'valorMensal')),
+                _Campo(
+                  'Mensalidade',
+                  valorComercial(context, plano, 'valorMensal'),
+                ),
                 _Campo(
                   'Vidas incluídas',
                   "${plano['quantidadeVidasIncluidas']}",
@@ -272,12 +275,12 @@ class _PlanosState extends State<_Planos> {
                   OutlinedButton(
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) => _Checkout(
+                        builder: (_) => CheckoutComercialTela(
                           api: widget.api,
                           tipo: 'ASSINATURA',
                           produtoId: plano['planoId'] as String,
                           nome: plano['nome'] as String,
-                          preco: _valor(context, plano, 'valorMensal'),
+                          preco: valorComercial(context, plano, 'valorMensal'),
                         ),
                       ),
                     ),
@@ -357,7 +360,7 @@ class _PagamentoState extends State<_Pagamento> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _valor(context, item, 'valor'),
+                  valorComercial(context, item, 'valor'),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 12),
@@ -423,17 +426,17 @@ class _PacotesCreditos extends StatelessWidget {
                     context,
                   ).formatDecimal(pacote['quantidadeCreditos'] as int),
                 ),
-                _Campo('Preço', _valor(context, pacote, 'valor')),
+                _Campo('Preço', valorComercial(context, pacote, 'valor')),
                 const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) => _Checkout(
+                      builder: (_) => CheckoutComercialTela(
                         api: api,
                         tipo: 'CREDITOS',
                         produtoId: pacote['pacoteCreditoId'] as String,
                         nome: pacote['nome'] as String,
-                        preco: _valor(context, pacote, 'valor'),
+                        preco: valorComercial(context, pacote, 'valor'),
                       ),
                     ),
                   ),
@@ -449,26 +452,38 @@ class _PacotesCreditos extends StatelessWidget {
   );
 }
 
-class _Checkout extends StatefulWidget {
-  const _Checkout({
+class CheckoutComercialTela extends StatefulWidget {
+  CheckoutComercialTela({
+    super.key,
     required this.api,
-    required this.tipo,
-    required this.produtoId,
+    required String tipo,
+    required String produtoId,
     required this.nome,
     required this.preco,
-  });
+  }) : rotaPedido = '$_rota/checkout',
+       dadosPedido = {'tipo': tipo, 'produtoId': produtoId};
+
+  CheckoutComercialTela.espaco({
+    super.key,
+    required this.api,
+    required int pacoteId,
+    required num valor,
+    required this.nome,
+    required this.preco,
+  }) : rotaPedido = '$_rota/armazenamento/compras',
+       dadosPedido = {'pacoteId': pacoteId, 'valor': valor};
 
   final ParallelMeApi api;
-  final String tipo;
-  final String produtoId;
+  final String rotaPedido;
+  final Dados dadosPedido;
   final String nome;
   final String preco;
 
   @override
-  State<_Checkout> createState() => _CheckoutState();
+  State<CheckoutComercialTela> createState() => _CheckoutState();
 }
 
-class _CheckoutState extends State<_Checkout> {
+class _CheckoutState extends State<CheckoutComercialTela> {
   final _idempotencia = novoUuid();
   Dados? _pedido;
   bool _ocupado = false;
@@ -483,7 +498,15 @@ class _CheckoutState extends State<_Checkout> {
     try {
       await acao();
     } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
+      if (mounted) {
+        setState(
+          () => _erro =
+              erro is ApiFalha &&
+                  erro.codigo == 'COMPRA_ESPACO_REQUER_NOVA_COTACAO'
+              ? 'O valor da compra precisa ser atualizado. Volte e consulte uma nova cotação.'
+              : erroVisivel(erro),
+        );
+      }
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
@@ -491,9 +514,8 @@ class _CheckoutState extends State<_Checkout> {
 
   Future<void> _criar() => _executar(() async {
     final pedido = objeto(
-      await widget.api.gravar('POST', '$_rota/checkout', {
-        'tipo': widget.tipo,
-        'produtoId': widget.produtoId,
+      await widget.api.gravar('POST', widget.rotaPedido, {
+        ...widget.dadosPedido,
         'idempotencia': _idempotencia,
       }),
     );
@@ -546,7 +568,7 @@ class _CheckoutState extends State<_Checkout> {
                     'Valor',
                     pedido == null
                         ? widget.preco
-                        : _valor(context, pedido, 'valor'),
+                        : valorComercial(context, pedido, 'valor'),
                   ),
                   if (pedido != null) ...[
                     _Campo(
