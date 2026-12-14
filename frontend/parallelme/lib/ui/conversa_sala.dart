@@ -46,6 +46,7 @@ class ConversaSala extends StatefulWidget {
     required this.proprietaria,
     required this.edita,
     required this.vidaNome,
+    this.pontoPesquisa,
   });
 
   final ParallelMeApi api;
@@ -54,6 +55,7 @@ class ConversaSala extends StatefulWidget {
   final bool proprietaria;
   final bool edita;
   final String vidaNome;
+  final ({String mensagemId, int numeroSequencial})? pontoPesquisa;
 
   @override
   State<ConversaSala> createState() => _ConversaSalaState();
@@ -73,6 +75,7 @@ class _ConversaSalaState extends State<ConversaSala> {
   late Dados _item = {...widget.item};
   final _mensagens = <Dados>[];
   late final _compartilhamento = widget.item['compartilhamentoId'] as String?;
+  late var _noResultado = widget.pontoPesquisa != null;
   bool _buscando = false;
   bool _abriu = false;
   bool _simulacaoHabilitada = false;
@@ -88,7 +91,11 @@ class _ConversaSalaState extends State<ConversaSala> {
 
   bool get _arquivada => _item['statusConversa'] == 2;
   bool get _podeEditar =>
-      widget.proprietaria && widget.edita && !_arquivada && _abriu;
+      widget.proprietaria &&
+      widget.edita &&
+      !_arquivada &&
+      _abriu &&
+      !_noResultado;
   bool get _podeEnviar => _podeEditar && _simulacaoHabilitada;
   bool get _livre =>
       _pedido == null && !_enviando && !_alterando && !_interrompendo;
@@ -114,11 +121,14 @@ class _ConversaSalaState extends State<ConversaSala> {
       _erroHistorico = null;
     });
     try {
+      final ponto = _noResultado ? widget.pontoPesquisa : null;
       final resposta = await widget.api.consultar(
         rotaComCompartilhamento('${widget.rota}/mensagens', _compartilhamento, {
           'maisRecentes': 'true',
           'informarSimulacao': 'true',
           if (antigas) 'antesDe': '${_mensagens.last['numeroSequencial']}',
+          if (!antigas && ponto != null)
+            'antesDe': '${ponto.numeroSequencial + 1}',
         }),
       );
       if (!mounted || leitura != _leitura) return;
@@ -135,6 +145,11 @@ class _ConversaSalaState extends State<ConversaSala> {
         _maisAntigas = itens.length == 30;
         _simulacaoHabilitada = dados['simulacaoHabilitada'] == true;
         _abriu = true;
+        if (!antigas &&
+            ponto != null &&
+            !itens.any((m) => m['mensagemId'] == ponto.mensagemId)) {
+          _erroHistorico = 'A mensagem encontrada está indisponível.';
+        }
       });
       if (!antigas && _rolagem.hasClients) _rolagem.jumpTo(0);
     } catch (erro) {
@@ -463,6 +478,23 @@ class _ConversaSalaState extends State<ConversaSala> {
                   ),
                 ),
                 const Divider(height: 1, color: borda),
+                if (_noResultado)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _buscando
+                            ? null
+                            : () {
+                                setState(() => _noResultado = false);
+                                _historico();
+                              },
+                        icon: const Icon(Icons.arrow_downward_rounded),
+                        label: const Text('Ir para mensagens recentes'),
+                      ),
+                    ),
+                  ),
                 if (_erroHistorico != null)
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -512,6 +544,10 @@ class _ConversaSalaState extends State<ConversaSala> {
                               dados: item,
                               compartilhamento: _compartilhamento,
                               proprietaria: widget.proprietaria,
+                              destaque:
+                                  _noResultado &&
+                                  item['mensagemId'] ==
+                                      widget.pontoPesquisa?.mensagemId,
                               podeBloquear: _podeEditar && _livre,
                               regenerar:
                                   _podeEnviar &&
@@ -538,7 +574,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                       'A simulação precisa estar ativa na API para enviar mensagens.',
                     ),
                   )
-                else if (_abriu)
+                else if (_abriu && !_noResultado)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                     child: Text(
@@ -646,6 +682,7 @@ class _Balao extends StatelessWidget {
     required this.compartilhamento,
     required this.proprietaria,
     required this.podeBloquear,
+    this.destaque = false,
     this.regenerar,
   });
 
@@ -655,6 +692,7 @@ class _Balao extends StatelessWidget {
   final String? compartilhamento;
   final bool proprietaria;
   final bool podeBloquear;
+  final bool destaque;
   final VoidCallback? regenerar;
 
   @override
@@ -674,7 +712,9 @@ class _Balao extends StatelessWidget {
         decoration: BoxDecoration(
           color: Color.alphaBlend(cor.withValues(alpha: .07), painel),
           borderRadius: BorderRadius.circular(19),
-          border: Border.all(color: cor.withValues(alpha: .33)),
+          border: Border.all(
+            color: destaque ? ambarMissao : cor.withValues(alpha: .33),
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -702,6 +742,11 @@ class _Balao extends StatelessWidget {
                 ),
                 if (dados['respostaOriginalId'] != null)
                   const Text('Nova versão', style: TextStyle(color: mutado)),
+                if (destaque)
+                  const Text(
+                    'Resultado da pesquisa',
+                    style: TextStyle(color: ambarMissao),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
