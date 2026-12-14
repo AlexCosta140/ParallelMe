@@ -6,6 +6,8 @@ import 'decisoes_ui.dart';
 import 'preferencias_visuais.dart';
 import 'registros_vida.dart';
 
+part 'calendario_realidade.dart';
+
 String _iso(DateTime data) => data.toIso8601String().split('T').first;
 
 class LinhaTempoTela extends StatefulWidget {
@@ -115,6 +117,32 @@ class _LinhaTempoTelaState extends State<LinhaTempoTela> {
       appBar: AppBar(
         title: const Text('Linha do tempo'),
         actions: [
+          IconButton(
+            tooltip: 'Calendário da realidade',
+            icon: const Icon(Icons.calendar_month_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _CalendarioRealidade(
+                  api: widget.api,
+                  rota: _rota,
+                  abrir: _abrir,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Próximos marcos',
+            icon: const Icon(Icons.event_upcoming_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _ProximosMarcos(
+                  api: widget.api,
+                  rota: _rota,
+                  abrir: _marco,
+                ),
+              ),
+            ),
+          ),
           IconButton(
             onPressed: () => _marco(),
             tooltip: 'Novo marco pessoal',
