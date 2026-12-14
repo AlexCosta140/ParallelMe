@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import 'ajuda.dart';
 import 'armazenamento.dart';
 import 'cosmos.dart';
+import 'comercial.dart';
 import 'privacidade.dart';
 import 'foto_perfil.dart';
 import 'perfil_conta.dart';
@@ -226,6 +227,21 @@ class _ContaPainelState extends State<ContaPainel> {
                 : () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => ArmazenamentoTela(api: widget.api),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.receipt_long_outlined, color: ciano),
+            title: const Text('Planos e pagamentos'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => ComercialTela(api: widget.api),
                     ),
                   ),
           ),
