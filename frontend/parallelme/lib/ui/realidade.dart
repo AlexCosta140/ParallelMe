@@ -5,6 +5,7 @@ import 'bifurcacoes.dart';
 import 'conversas.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'participantes.dart';
 
 enum TipoRegistro {
   historia(
@@ -66,6 +67,25 @@ class _RealidadeTelaState extends State<RealidadeTela> {
   Future<Dados> _carregar() =>
       widget.api.obter('api/vidas/${widget.vidaId}/inicio');
 
+  Future<void> _participantes(Dados vida) async {
+    final saiu = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ParticipantesTela(
+          api: widget.api,
+          rotaVida: 'api/vidas/${widget.vidaId}',
+          vidaNome: vida['nome'] as String,
+          ativa: vida['statusVida'] == 1,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (saiu == true) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _inicio = _carregar());
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Realidade')),
@@ -104,6 +124,21 @@ class _RealidadeTelaState extends State<RealidadeTela> {
               ),
             ),
             const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                  leading: const Icon(Icons.groups_outlined, color: ciano),
+                  title: const Text('Participantes'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _participantes(vida),
+                ),
+              ),
+            ),
             if (!ativa)
               const Aviso('Esta realidade está inativa.')
             else ...[

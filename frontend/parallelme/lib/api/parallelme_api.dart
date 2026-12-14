@@ -340,6 +340,22 @@ class ParallelMeApi extends ChangeNotifier {
       'VIDA_LIMITE_ATINGIDO' => 'Você atingiu o limite de realidades da conta.',
       'VIDA_CAPACIDADE_INDISPONIVEL' =>
         'A capacidade da conta está indisponível agora.',
+      'CONVITES_LIMITE_ATINGIDO' =>
+        'Esta realidade atingiu o limite de convites pendentes.',
+      'CONVITE_AGUARDAR_REENVIO' =>
+        'Aguarde o intervalo de reenvio para este endereço.',
+      'CONVITE_PARTICIPACAO_EXISTENTE' =>
+        'Já existe uma participação ativa para esta conta na realidade.',
+      'PARTICIPANTE_OPERACAO_NAO_PERMITIDA' =>
+        'Seu papel nesta realidade não permite esta operação.',
+      'PARTICIPANTE_CONFLITO' =>
+        'O acesso do participante mudou ou a realidade está indisponível para edição. Atualize a lista.',
+      'TRANSFERENCIA_PENDENTE' =>
+        'Já existe uma transferência pendente para esta realidade.',
+      'TRANSFERENCIA_LIMITE_ATINGIDO' =>
+        'A conta do destinatário precisa ter uma vaga própria disponível para aceitar.',
+      'TRANSFERENCIA_CAPACIDADE_INDISPONIVEL' =>
+        'A API não conseguiu consultar a capacidade da conta. Tente mais tarde.',
       'VIDA_VERSAO_DESATUALIZADA' ||
       'HISTORIA_VERSAO_DESATUALIZADA' ||
       'MEMORIA_VERSAO_DESATUALIZADA' ||
