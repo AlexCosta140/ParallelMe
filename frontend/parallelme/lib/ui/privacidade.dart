@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'exportacoes_dados.dart';
 
 const _rota = 'api/privacidade/solicitacoes';
 const _tipos = {
@@ -75,6 +76,14 @@ class _PrivacidadeTelaState extends State<PrivacidadeTela> {
                 ),
               ),
               child: const Text('Consentimentos'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ExportacoesDadosTela(api: widget.api),
+                ),
+              ),
+              child: const Text('Exportar meus dados'),
             ),
           ],
         ),

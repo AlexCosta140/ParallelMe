@@ -258,6 +258,30 @@ class ParallelMeApi extends ChangeNotifier {
 
   static const limiteFotoPerfil = 2 * 1024 * 1024;
 
+  Future<Uint8List> baixarExportacao(String id, String secao, int pagina) {
+    final rota =
+        'api/privacidade/exportacoes/${Uri.encodeComponent(id)}/${Uri.encodeComponent(secao)}?pagina=$pagina';
+    return _comSessao(rota, (token) async {
+      final pedido = http.Request('GET', _endereco(rota))
+        ..headers['Accept'] = 'application/json';
+      final resposta = await _transmitir(pedido, token: token);
+      if (resposta.statusCode != 200) _lerJson(resposta);
+      final tipo = resposta.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      if (resposta.statusCode != 200 ||
+          tipo != 'application/json' ||
+          resposta.bodyBytes.isEmpty) {
+        throw const ApiFalha(
+          'A API não retornou um arquivo de exportação válido.',
+        );
+      }
+      return resposta.bodyBytes;
+    });
+  }
+
   Future<Uint8List> obterFotoPerfil(String usuarioId) {
     final rota = 'api/usuarios/${Uri.encodeComponent(usuarioId)}/foto';
     return _comSessao(rota, (token) async {
