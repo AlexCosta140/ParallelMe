@@ -108,3 +108,8 @@ duas etapas**. A API precisa de `Seguranca__Totp__Chave` configurada com uma
 chave de 32 bytes em Base64. O QR é gerado no Flutter. Os códigos de
 recuperação ficam disponíveis na tela após a ativação ou a geração de novos
 códigos e devem ser guardados pelo titular.
+
+Em **Minha conta → Privacidade e LGPD → Exportar meus dados**, confirme a senha
+para autorizar o acesso nesta sessão. Escolha a seção e, quando aplicável, a
+página para salvar o JSON. A tela mostra a validade da autorização e permite
+revogá-la.
