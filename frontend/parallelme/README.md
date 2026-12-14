@@ -41,3 +41,19 @@ A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
 - A capacidade de realidades e a visibilidade dos registros são determinadas pela API. As edições de histórias e memórias usam a versão devolvida pelo backend.
 - Notificações são exibidas no app. A entrega de push e os logins Google e Apple precisam de integração de plataforma.
 - As telas de decisões e missões usam as rotas existentes de bifurcações, alternativas, revisões, missões, etapas e lembretes. Os lembretes exibem o horário local e são enviados à API em UTC.
+
+## Conversas com IA em desenvolvimento
+
+Execute o backend da mesma branch do chat Flutter com
+`ASPNETCORE_ENVIRONMENT=Development` e `IA__SimulacaoLocal__Habilitada=true`.
+O Flutter habilita o envio após confirmar a simulação na API e envia os pedidos
+em modo exclusivo de simulação. A API também confirma esse modo antes de
+reservar créditos ou chamar um provedor.
+
+O simulador usa respostas fixas para percorrer o fluxo de conversa sem chave da
+OpenAI. Ele ainda usa o catálogo de modelos e as regras de saldo internas do
+ParallelMe, então use dados e uma conta de desenvolvimento com créditos.
+
+Abra uma realidade e entre em **Conversas com IA**. As memórias consultadas
+aparecem junto às respostas quando a API registra sua utilização. Bloquear uma
+memória afeta respostas futuras daquela conversa.

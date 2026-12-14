@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using apiParallelMe.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -90,13 +91,20 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
 
     [HttpGet("conversas/{conversaId:guid}/mensagens")]
     public async Task<IActionResult> Mensagens(Guid vidaId, Guid conversaId, Guid? compartilhamentoId,
-        [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        [Range(1, 10000)] int pagina = 1, CancellationToken ct = default, bool maisRecentes = false,
+        [Range(typeof(long), "1", "9223372036854775807")] long? antesDe = null, bool informarSimulacao = false)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
 
-        var itens = await conversas.MensagensAsync(usuario, vidaId, conversaId, compartilhamentoId, pagina, ct);
-        return itens is null ? NotFound() : Ok(itens);
+        var itens = await conversas.MensagensAsync(usuario, vidaId, conversaId, compartilhamentoId, pagina, ct,
+            maisRecentes, antesDe);
+        if (itens is null)
+            return NotFound();
+
+        return informarSimulacao
+            ? Ok(new { Mensagens = itens, SimulacaoHabilitada = SimulacaoHabilitada() })
+            : Ok(itens);
     }
 
     [HttpGet("conversas/{conversaId:guid}/resumo")]
@@ -118,6 +126,8 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
+        if (dados.SomenteSimulacao && !SimulacaoHabilitada())
+            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
 
         return ResultadoGeracao(await geracao.EnviarAsync(usuario, vidaId, conversaId, dados, ct));
     }
@@ -131,9 +141,14 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
+        if (dados.SomenteSimulacao && !SimulacaoHabilitada())
+            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
 
         return ResultadoGeracao(await geracao.RegenerarAsync(usuario, vidaId, conversaId, mensagemId, dados.OperacaoId, ct));
     }
+
+    private bool SimulacaoHabilitada() =>
+        HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>().Habilitada;
 
     private IActionResult ResultadoGeracao((ResultadoGeracaoConversa Estado, RespostaGeradaConversa? Resposta) geracao)
     {

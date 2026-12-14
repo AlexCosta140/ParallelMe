@@ -91,14 +91,26 @@ class ParallelMeApi extends ChangeNotifier {
 
   Future<Object?> consultar(String rota) => _autenticada('GET', rota);
 
-  Future<Object?> gravar(String metodo, String rota, Dados dados) =>
-      _autenticada(metodo, rota, dados: dados);
+  Future<Object?> gravar(
+    String metodo,
+    String rota,
+    Dados dados, {
+    Duration? limite,
+  }) => _autenticada(metodo, rota, dados: dados, limite: limite);
 
-  Future<Object?> excluir(String rota, {required String versao}) =>
-      _autenticada(
-        'DELETE',
-        Uri.parse(rota).replace(queryParameters: {'versao': versao}).toString(),
-      );
+  Future<Object?> excluir(String rota, {String? versao}) {
+    final uri = Uri.parse(rota);
+    return _autenticada(
+      'DELETE',
+      versao == null
+          ? rota
+          : uri
+                .replace(
+                  queryParameters: {...uri.queryParameters, 'versao': versao},
+                )
+                .toString(),
+    );
+  }
 
   Future<Dados> configuracaoCadastro() async =>
       objeto(await _enviar('GET', 'api/app/cadastro'));
@@ -186,12 +198,19 @@ class ParallelMeApi extends ChangeNotifier {
     String metodo,
     String rota, {
     Dados? dados,
+    Duration? limite,
   }) async {
     final anterior = _sessao;
     if (anterior == null) throw const ApiFalha('Entre para continuar.');
     final geracao = _geracao;
     try {
-      return await _enviar(metodo, rota, dados: dados, token: anterior.acesso);
+      return await _enviar(
+        metodo,
+        rota,
+        dados: dados,
+        token: anterior.acesso,
+        limite: limite,
+      );
     } on ApiFalha catch (erro) {
       if (erro.status != 401 || geracao != _geracao) rethrow;
       final atual = await _atualizarSessao(anterior);
@@ -199,7 +218,13 @@ class ParallelMeApi extends ChangeNotifier {
         throw const ApiFalha('Sua sessão expirou. Entre novamente.');
       }
       try {
-        return await _enviar(metodo, rota, dados: dados, token: atual.acesso);
+        return await _enviar(
+          metodo,
+          rota,
+          dados: dados,
+          token: atual.acesso,
+          limite: limite,
+        );
       } on ApiFalha catch (erro) {
         if (erro.status == 401 && identical(_sessao, atual))
           _limparSessao(expirada: true);
@@ -264,6 +289,7 @@ class ParallelMeApi extends ChangeNotifier {
     String rota, {
     Dados? dados,
     String? token,
+    Duration? limite,
   }) async {
     final base = _base;
     if (base == null) {
@@ -285,7 +311,7 @@ class ParallelMeApi extends ChangeNotifier {
       resposta = await _http
           .send(pedido)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 20));
+          .timeout(limite ?? const Duration(seconds: 20));
     } on TimeoutException {
       throw const ApiFalha('A API demorou a responder. Tente novamente.');
     } on http.ClientException {
@@ -326,6 +352,20 @@ class ParallelMeApi extends ChangeNotifier {
         'O status atual da missão não permite esta alteração. Atualize para consultar a situação.',
       'LEMBRETE_DATA_ESTADO_OU_VERSAO_INCOMPATIVEL' =>
         'Confira se a missão está ativa, se o horário é futuro e se o lembrete ainda está pendente. Atualize a lista antes de tentar novamente.',
+      'IA_SIMULACAO_LOCAL_DESATIVADA' =>
+        'A simulação precisa ser habilitada no ambiente de desenvolvimento da API.',
+      'CREDITOS_IA_INSUFICIENTES' =>
+        'O saldo de créditos da conta é insuficiente para esta operação.',
+      'IA_INDISPONIVEL' =>
+        'A configuração de IA desta conta está indisponível.',
+      'GERACAO_IA_FALHOU' => 'A API não conseguiu gerar uma resposta.',
+      'GERACAO_IA_INTERROMPIDA' => 'A geração foi interrompida.',
+      'GERACAO_IA_JA_FINALIZADA' =>
+        'A geração já foi finalizada. Atualize a conversa.',
+      'CONVERSA_OPERACAO_EM_CONFLITO' =>
+        'Outra geração está em andamento ou o pedido já mudou. Confira o histórico da conversa.',
+      'IA_PERSONALIDADE_INVALIDA' =>
+        'Escolha uma personalidade disponível e revise o estilo informado.',
       _ => switch (status) {
         401 =>
           falha['mensagem'] as String? ??

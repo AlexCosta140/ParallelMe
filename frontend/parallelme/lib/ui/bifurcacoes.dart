@@ -56,7 +56,7 @@ class _BifurcacoesTelaState extends State<BifurcacoesTela> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Bifurcações')),
-    body: ListaDecisoes(
+    body: ListaPaginada(
       api: widget.api,
       rota: _rota,
       versao: _versao,
@@ -255,7 +255,7 @@ class _BifurcacaoTelaState extends State<_BifurcacaoTela> {
     body: Leitura(
       futuro: _dados,
       recarregar: _recarregar,
-      montar: (dados) => ListaDecisoes(
+      montar: (dados) => ListaPaginada(
         api: widget.api,
         rota: '${widget.rota}/alternativas',
         versao: _versao,
@@ -597,7 +597,7 @@ Future<void> _abrirHistorico(
   MaterialPageRoute(
     builder: (_) => Scaffold(
       appBar: AppBar(title: const Text('Histórico de alterações')),
-      body: ListaDecisoes(
+      body: ListaPaginada(
         api: api,
         rota: '$rota/historico',
         vazia: 'Ainda não há versões anteriores.',

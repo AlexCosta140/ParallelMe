@@ -1,9 +1,8 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
@@ -97,7 +96,7 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
         ),
       ],
     ),
-    body: ListaDecisoes(
+    body: ListaPaginada(
       api: widget.api,
       rota: widget.rota,
       versao: _versao,
@@ -173,18 +172,6 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
   );
 }
 
-String _novoIdEtapa() {
-  final aleatorio = Random.secure();
-  final bytes = List<int>.generate(16, (_) => aleatorio.nextInt(256));
-  bytes[6] = (bytes[6] & 0x0F) | 0x40;
-  bytes[8] = (bytes[8] & 0x3F) | 0x80;
-  final hex = bytes
-      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-      .join();
-  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
-      '${hex.substring(16, 20)}-${hex.substring(20)}';
-}
-
 class _EditorEtapa extends StatefulWidget {
   const _EditorEtapa({required this.api, required this.rota, this.etapa});
   final ParallelMeApi api;
@@ -197,7 +184,7 @@ class _EditorEtapa extends StatefulWidget {
 
 class _EditorEtapaState extends State<_EditorEtapa> {
   final _form = GlobalKey<FormState>();
-  late final _id = widget.etapa?['etapaId'] as String? ?? _novoIdEtapa();
+  late final _id = widget.etapa?['etapaId'] as String? ?? novoUuid();
   late final _titulo = TextEditingController(
     text: widget.etapa?['titulo'] as String?,
   );

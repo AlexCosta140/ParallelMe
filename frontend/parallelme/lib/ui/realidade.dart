@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'bifurcacoes.dart';
+import 'conversas.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
@@ -142,6 +143,31 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                     ),
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    leading: const Icon(Icons.forum_outlined, color: violeta),
+                    title: const Text('Conversas com IA'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => ConversasTela(
+                          api: widget.api,
+                          vidaId: widget.vidaId,
+                          vidaNome: vida['nome'] as String,
+                          usuarioId: widget.usuarioId,
+                          edita: edita,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Card(
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(

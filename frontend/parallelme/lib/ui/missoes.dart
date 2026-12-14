@@ -69,7 +69,7 @@ class _MissoesPainelState extends State<MissoesPainel> {
   }
 
   @override
-  Widget build(BuildContext context) => ListaDecisoes(
+  Widget build(BuildContext context) => ListaPaginada(
     api: widget.api,
     rota: _filtro == 0 ? _rotaMissoes : '$_rotaMissoes?status=$_filtro',
     versao: _versao,
