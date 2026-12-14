@@ -178,9 +178,11 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
                 if (widget.proprietario) ...[
                   const SizedBox(height: 12),
                   if (destinos.isEmpty)
-                    const Text(
+                    Text(
                       'Conclua a inclusão de outro participante para solicitar a transferência.',
-                      style: TextStyle(color: mutado),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     )
                   else
                     FilledButton.icon(
@@ -246,7 +248,9 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
             const SizedBox(height: 8),
             Text(
               'Validade ${horarioFormatado(context, item['expiraEm'] as String)}',
-              style: const TextStyle(color: mutado),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             if (pendente) ...[
               const SizedBox(height: 10),

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'perfil_conta.dart';
+import 'preferencias_conta.dart';
+import 'seguranca_conta.dart';
 
 class ContaPainel extends StatefulWidget {
   const ContaPainel({
@@ -45,6 +48,17 @@ class _ContaPainelState extends State<ContaPainel> {
     if (mounted) widget.recarregar();
   }
 
+  Future<void> _editar(Widget tela, String mensagem) async {
+    final gravou = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => tela));
+    if (!mounted || gravou != true) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(mensagem)));
+    widget.recarregar();
+  }
+
   Future<void> _etapa(Dados etapa, String acao) => _executar(() async {
     await widget.api.gravar(
       'POST',
@@ -84,7 +98,9 @@ class _ContaPainelState extends State<ContaPainel> {
               const SizedBox(height: 6),
               Text(
                 perfil['email'] as String,
-                style: const TextStyle(color: mutado),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -96,6 +112,58 @@ class _ContaPainelState extends State<ContaPainel> {
           ),
         ),
         const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              Icons.badge_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: const Text('Editar perfil'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => _editar(
+                    EditarPerfilTela(api: widget.api, perfil: perfil),
+                    'Perfil atualizado.',
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              Icons.tune_rounded,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: const Text('Preferências'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => _editar(
+                    PreferenciasContaTela(api: widget.api),
+                    'Preferências salvas.',
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              Icons.shield_outlined,
+              color: Theme.of(context).colorScheme.secondary,
+            ),
+            title: const Text('Segurança da conta'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => SegurancaContaTela(api: widget.api),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
         if (widget.conta['temPoliticasPendentes'] == true)
           Card(
             child: ListTile(
@@ -122,7 +190,9 @@ class _ContaPainelState extends State<ContaPainel> {
           const SizedBox(height: 7),
           Text(
             '${onboarding['percentualProgresso']}% concluído',
-            style: const TextStyle(color: mutado),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 12),
           for (final etapa in lista(onboarding['etapas'])) _passo(etapa),
@@ -160,9 +230,14 @@ class _ContaPainelState extends State<ContaPainel> {
               Text(descricao),
             ],
             if (concluida)
-              const Padding(
-                padding: EdgeInsets.only(top: 7),
-                child: Text('Concluída', style: TextStyle(color: ciano)),
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Text(
+                  'Concluída',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
               )
             else
               Wrap(
@@ -319,7 +394,9 @@ class _AceitePoliticaState extends State<_AceitePolitica> {
         const SizedBox(height: 12),
         Text(
           'Versão ${widget.doc['versao']}',
-          style: const TextStyle(color: mutado),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 16),
         SelectableText(widget.doc['conteudo'] as String),

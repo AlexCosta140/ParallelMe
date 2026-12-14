@@ -113,10 +113,14 @@ class _ConversasTelaState extends State<ConversasTela> {
                     const SizedBox(height: 8),
                     Text(
                       'Seu eu paralelo',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(color: const Color(0xFFEEF4FF)),
                     ),
                     const SizedBox(height: 10),
-                    const Text('Retome uma conversa ou abra um novo diálogo.'),
+                    const Text(
+                      'Retome uma conversa ou abra um novo diálogo.',
+                      style: TextStyle(color: Color(0xFFEEF4FF)),
+                    ),
                     if (widget.edita) ...[
                       const SizedBox(height: 16),
                       FilledButton.icon(

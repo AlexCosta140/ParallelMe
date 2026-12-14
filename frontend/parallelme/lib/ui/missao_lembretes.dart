@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
 const _situacoes = {
@@ -261,7 +262,6 @@ class _EditorLembreteState extends State<_EditorLembrete> {
 
   @override
   Widget build(BuildContext context) {
-    final formatar = MaterialLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -277,14 +277,14 @@ class _EditorLembreteState extends State<_EditorLembrete> {
                 ListTile(
                   leading: const Icon(Icons.event_outlined, color: ciano),
                   title: const Text('Dia'),
-                  subtitle: Text(formatar.formatCompactDate(_horario)),
+                  subtitle: Text(dataPreferida(context, _horario)),
                   onTap: _ocupada ? null : _escolherDia,
                 ),
                 ListTile(
                   leading: const Icon(Icons.schedule_rounded, color: violeta),
                   title: const Text('Horário local'),
                   subtitle: Text(
-                    formatar.formatTimeOfDay(TimeOfDay.fromDateTime(_horario)),
+                    horaPreferida(context, TimeOfDay.fromDateTime(_horario)),
                   ),
                   onTap: _ocupada ? null : _escolherHorario,
                 ),

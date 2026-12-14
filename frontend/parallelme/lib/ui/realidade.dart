@@ -102,7 +102,9 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                     proprietaria
                         ? 'Minha realidade'
                         : 'Realidade compartilhada',
-                    style: const TextStyle(color: mutado),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),

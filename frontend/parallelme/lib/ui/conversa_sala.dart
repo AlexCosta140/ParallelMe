@@ -466,7 +466,11 @@ class _ConversaSalaState extends State<ConversaSala> {
                           '${widget.vidaNome} · ${rotuloAcessoConversa(_item)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: mutado),
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       IconButton(
@@ -581,7 +585,9 @@ class _ConversaSalaState extends State<ConversaSala> {
                       _arquivada
                           ? 'Conversa arquivada'
                           : 'Conversa disponível para leitura',
-                      style: const TextStyle(color: mutado),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
               ],
@@ -605,7 +611,7 @@ class _ConversaSalaState extends State<ConversaSala> {
               children: [
                 Icon(Icons.science_outlined, size: 16, color: violeta),
                 SizedBox(width: 6),
-                Text('Simulação local', style: TextStyle(color: mutado)),
+                Text('Simulação local'),
               ],
             ),
             const SizedBox(height: 8),
@@ -710,7 +716,10 @@ class _Balao extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 13),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Color.alphaBlend(cor.withValues(alpha: .07), painel),
+          color: Color.alphaBlend(
+            cor.withValues(alpha: .07),
+            Theme.of(context).colorScheme.surface,
+          ),
           borderRadius: BorderRadius.circular(19),
           border: Border.all(
             color: destaque ? ambarMissao : cor.withValues(alpha: .33),
@@ -738,14 +747,24 @@ class _Balao extends StatelessWidget {
                       : proprietaria
                       ? 'Você'
                       : 'Autor da conversa',
-                  style: TextStyle(color: cor, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: corEmSuperficie(context, cor),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 if (dados['respostaOriginalId'] != null)
-                  const Text('Nova versão', style: TextStyle(color: mutado)),
+                  Text(
+                    'Nova versão',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 if (destaque)
-                  const Text(
+                  Text(
                     'Resultado da pesquisa',
-                    style: TextStyle(color: ambarMissao),
+                    style: TextStyle(
+                      color: corEmSuperficie(context, ambarMissao),
+                    ),
                   ),
               ],
             ),

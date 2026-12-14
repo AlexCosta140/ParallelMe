@@ -92,11 +92,13 @@ class _BifurcacoesTelaState extends State<BifurcacoesTela> {
                     const SizedBox(height: 8),
                     Text(
                       'E se eu…?',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(color: const Color(0xFFEEF4FF)),
                     ),
                     const SizedBox(height: 8),
                     const Text(
                       'Registre uma decisão e compare seus desdobramentos.',
+                      style: TextStyle(color: Color(0xFFEEF4FF)),
                     ),
                     if (widget.edita) ...[
                       const SizedBox(height: 18),

@@ -208,9 +208,10 @@ class _Indicador extends StatelessWidget {
       children: [
         Text(
           '$valor',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(color: cor, fontFamily: 'Orbitron'),
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: corEmSuperficie(context, cor),
+            fontFamily: 'Orbitron',
+          ),
         ),
         const SizedBox(height: 6),
         Text(titulo),
@@ -524,7 +525,7 @@ class _ProgressoMissaoState extends State<_ProgressoMissao> {
             const SizedBox(height: 8),
             Text(
               vencidas == 1 ? '1 etapa vencida' : '$vencidas etapas vencidas',
-              style: const TextStyle(color: ambarMissao),
+              style: TextStyle(color: corEmSuperficie(context, ambarMissao)),
             ),
           ],
         ],

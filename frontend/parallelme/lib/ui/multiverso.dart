@@ -20,15 +20,14 @@ class MultiversoTela extends StatefulWidget {
 class _MultiversoTelaState extends State<MultiversoTela> {
   int _aba = 0;
   bool _incluirInativas = false;
-  late Future<Dados> _conta = widget.api.obter('api/app/conta');
+  late Future<Dados> _conta = widget.api.obterConta();
   late Future<Dados> _vidas = _carregarVidas();
 
   Future<Dados> _carregarVidas() => widget.api.obter(
     _incluirInativas ? 'api/vidas?incluirInativas=true' : 'api/vidas',
   );
 
-  void _recarregarConta() =>
-      setState(() => _conta = widget.api.obter('api/app/conta'));
+  void _recarregarConta() => setState(() => _conta = widget.api.obterConta());
   void _recarregarVidas() => setState(() => _vidas = _carregarVidas());
   void _selecionar(int aba) {
     if (_aba == aba) return;
@@ -123,7 +122,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   top: false,
                   child: NavigationRail(
                     extended: true,
-                    backgroundColor: const Color(0xFF080E1E),
+                    backgroundColor: Theme.of(context).colorScheme.surface,
                     selectedIndex: _aba,
                     onDestinationSelected: _selecionar,
                     destinations: const [
@@ -211,7 +210,9 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     total != null && usadas != null
                         ? '$usadas de $total vagas próprias ocupadas'
                         : '${vidas.length} $unidade',
-                    style: const TextStyle(color: mutado),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -352,14 +353,18 @@ class _Observatorio extends StatelessWidget {
                       const SizedBox(height: 18),
                       Text(
                         'Meu Multiverso',
-                        style: compacta
-                            ? tema.headlineMedium
-                            : tema.headlineLarge,
+                        style:
+                            (compacta
+                                    ? tema.headlineMedium
+                                    : tema.headlineLarge)
+                                ?.copyWith(color: const Color(0xFFEEF4FF)),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'Olá, $nome. Que realidade você quer explorar?',
-                        style: tema.bodyLarge,
+                        style: tema.bodyLarge?.copyWith(
+                          color: const Color(0xFFEEF4FF),
+                        ),
                       ),
                     ],
                   ),
@@ -427,7 +432,9 @@ class _Portal extends StatelessWidget {
                           : proprietaria
                           ? 'Minha realidade'
                           : 'Compartilhada',
-                      style: const TextStyle(color: mutado),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   Icon(Icons.arrow_outward_rounded, color: cor, size: 21),

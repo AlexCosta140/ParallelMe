@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'conversa_sala.dart';
 import 'cosmos.dart';
+import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 import 'registros_vida.dart';
 
@@ -265,7 +266,10 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.vidaNome, style: const TextStyle(color: ciano)),
+          Text(
+            widget.vidaNome,
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+          ),
           const SizedBox(height: 10),
           TextFormField(
             controller: _termo,
@@ -355,9 +359,7 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
     contentPadding: EdgeInsets.zero,
     leading: const Icon(Icons.event_outlined),
     title: Text(rotulo),
-    subtitle: dia == null
-        ? null
-        : Text(MaterialLocalizations.of(context).formatCompactDate(dia)),
+    subtitle: dia == null ? null : Text(dataPreferida(context, dia)),
     onTap: _abrindo ? null : () => _data(inicio),
     trailing: dia == null
         ? null

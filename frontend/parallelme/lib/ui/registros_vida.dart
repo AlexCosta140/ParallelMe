@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
 enum TipoRegistro {
@@ -266,7 +267,7 @@ class _RegistroTelaState extends State<RegistroTela> {
 }
 
 String _dataCurta(BuildContext context, DateTime data) =>
-    MaterialLocalizations.of(context).formatCompactDate(data);
+    dataPreferida(context, data);
 
 class _EditorRegistro extends StatefulWidget {
   const _EditorRegistro({
