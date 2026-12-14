@@ -456,6 +456,7 @@ class ListaPaginada extends StatefulWidget {
     required this.montar,
     this.cabecalho = const [],
     this.versao = 0,
+    this.tamanhoPagina = 30,
   });
 
   final ParallelMeApi api;
@@ -464,13 +465,13 @@ class ListaPaginada extends StatefulWidget {
   final Widget Function(List<Dados> itens) montar;
   final List<Widget> cabecalho;
   final int versao;
+  final int tamanhoPagina;
 
   @override
   State<ListaPaginada> createState() => _ListaPaginadaState();
 }
 
 class _ListaPaginadaState extends State<ListaPaginada> {
-  static const _tamanhoPagina = 30;
   int _pagina = 1;
   late Future<List<Dados>> _dados = _carregar();
 
@@ -529,11 +530,12 @@ class _ListaPaginadaState extends State<ListaPaginada> {
             Aviso(_pagina == 1 ? widget.vazia : 'Não há mais resultados.')
           else
             widget.montar(estado.data!),
-          if (_pagina > 1 || estado.data!.length >= _tamanhoPagina)
+          if (_pagina > 1 || estado.data!.length >= widget.tamanhoPagina)
             Paginacao(
               pagina: _pagina,
               temProxima:
-                  _pagina < 10000 && estado.data!.length >= _tamanhoPagina,
+                  _pagina < 10000 &&
+                  estado.data!.length >= widget.tamanhoPagina,
               ir: _ir,
             ),
         ],

@@ -229,6 +229,7 @@ class _RegistroTelaState extends State<RegistroTela> {
                     api: widget.api,
                     rotaVida: segmentos.take(3).join('/'),
                     historiaId: segmentos.last,
+                    gerenciaAnexos: widget.edita,
                   ),
                 ),
               );

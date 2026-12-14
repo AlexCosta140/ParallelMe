@@ -1,8 +1,10 @@
 import 'package:file_saver/file_saver.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
@@ -12,11 +14,13 @@ class ArquivosRealidadeTela extends StatefulWidget {
     required this.api,
     required this.rotaVida,
     this.historiaId,
+    this.gerenciaAnexos = false,
   });
 
   final ParallelMeApi api;
   final String rotaVida;
   final String? historiaId;
+  final bool gerenciaAnexos;
 
   @override
   State<ArquivosRealidadeTela> createState() => _ArquivosRealidadeTelaState();
@@ -25,15 +29,39 @@ class ArquivosRealidadeTela extends StatefulWidget {
 class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   int _versao = 0;
 
+  Future<void> _abrir(Widget tela) async {
+    final alterou = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => tela));
+    if (mounted) setState(() => _versao++);
+  }
+
   @override
   Widget build(BuildContext context) {
     final historia = widget.historiaId;
+    final anexos = historia != null && widget.gerenciaAnexos
+        ? '${widget.rotaVida}/historias/$historia/anexos'
+        : null;
     return Scaffold(
       appBar: AppBar(
         title: Text(
           historia == null ? 'Arquivos da realidade' : 'Arquivos da história',
         ),
         actions: [
+          if (anexos != null)
+            IconButton(
+              tooltip: 'Lixeira de anexos',
+              onPressed: () =>
+                  _abrir(_LixeiraAnexos(api: widget.api, rota: anexos)),
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
+          if (anexos != null)
+            IconButton(
+              tooltip: 'Enviar anexo',
+              onPressed: () =>
+                  _abrir(_EnviarAnexo(api: widget.api, rota: anexos)),
+              icon: const Icon(Icons.upload_file_rounded),
+            ),
           IconButton(
             tooltip: 'Atualizar arquivos',
             onPressed: () => setState(() => _versao++),
@@ -46,6 +74,7 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
         rota:
             '${widget.rotaVida}/arquivos${historia == null ? '' : '?historiaId=${Uri.encodeQueryComponent(historia)}'}',
         versao: _versao,
+        tamanhoPagina: 20,
         vazia: 'Nenhum arquivo disponível.',
         montar: (arquivos) => Column(
           children: [
@@ -67,13 +96,12 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
                     ].join(' · '),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => _ArquivoDetalhe(
-                        api: widget.api,
-                        rotaVida: widget.rotaVida,
-                        arquivo: arquivo,
-                      ),
+                  onTap: () => _abrir(
+                    _ArquivoDetalhe(
+                      api: widget.api,
+                      rotaVida: widget.rotaVida,
+                      arquivo: arquivo,
+                      rotaAnexos: anexos,
                     ),
                   ),
                 ),
@@ -90,10 +118,12 @@ class _ArquivoDetalhe extends StatefulWidget {
     required this.api,
     required this.rotaVida,
     required this.arquivo,
+    this.rotaAnexos,
   });
   final ParallelMeApi api;
   final String rotaVida;
   final Dados arquivo;
+  final String? rotaAnexos;
 
   @override
   State<_ArquivoDetalhe> createState() => _ArquivoDetalheState();
@@ -151,6 +181,33 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
     }
   }
 
+  Future<void> _excluir() async {
+    final rota = widget.rotaAnexos;
+    if (rota == null ||
+        _ocupado ||
+        !await confirmarAcao(
+          context,
+          'Mover arquivo para a lixeira?',
+          'O arquivo deixará de aparecer na história e poderá ser restaurado durante o prazo de recuperação.',
+          'Mover para lixeira',
+        ) ||
+        !mounted ||
+        _ocupado)
+      return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.excluir("$rota/${widget.arquivo['arquivoId']}");
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final arquivo = widget.arquivo;
@@ -185,8 +242,14 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                 FilledButton.icon(
                   onPressed: _ocupado ? null : _baixar,
                   icon: const Icon(Icons.download_rounded),
-                  label: Text(_ocupado ? 'Baixando…' : 'Baixar arquivo'),
+                  label: Text(_ocupado ? 'Aguarde…' : 'Baixar arquivo'),
                 ),
+                if (widget.rotaAnexos != null)
+                  TextButton.icon(
+                    onPressed: _ocupado ? null : _excluir,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Mover para lixeira'),
+                  ),
               ],
             ),
           ),
@@ -196,4 +259,204 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
       ),
     );
   }
+}
+
+class _EnviarAnexo extends StatefulWidget {
+  const _EnviarAnexo({required this.api, required this.rota});
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_EnviarAnexo> createState() => _EnviarAnexoState();
+}
+
+class _EnviarAnexoState extends State<_EnviarAnexo> {
+  late Future<Dados> _formatos = _carregar();
+  XFile? _arquivo;
+  late String _id;
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<Dados> _carregar() =>
+      widget.api.obter('api/comercial/armazenamento/formatos-anexos');
+
+  Future<void> _executar(Future<void> Function() acao) async {
+    if (_ocupado) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await acao();
+    } catch (erro) {
+      if (mounted) {
+        setState(
+          () => _erro =
+              erro is ApiFalha &&
+                  erro.codigo == 'ARMAZENAMENTO_COTA_INSUFICIENTE'
+              ? 'Não há espaço disponível para enviar este anexo.'
+              : erroVisivel(erro),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _selecionar(int limite) => _executar(() async {
+    final arquivo = await openFile();
+    if (arquivo == null || !mounted) return;
+    final tamanho = await arquivo.length();
+    if (tamanho < 1 || tamanho > limite) {
+      throw ApiFalha(
+        'Escolha um arquivo não vazio de até ${formatarBytes(limite)}.',
+      );
+    }
+    if (mounted)
+      setState(() {
+        _arquivo = arquivo;
+        _id = novoUuid();
+      });
+  });
+
+  Future<void> _enviar(XFile arquivo, int limite) => _executar(() async {
+    final bytes = await arquivo.readAsBytes();
+    if (bytes.isEmpty || bytes.length > limite) {
+      throw ApiFalha(
+        'Escolha um arquivo não vazio de até ${formatarBytes(limite)}.',
+      );
+    }
+    if (!mounted) return;
+    await widget.api.enviarAnexoHistoria(
+      '${widget.rota}/$_id',
+      bytes,
+      arquivo.name,
+    );
+    if (mounted) Navigator.of(context).pop(true);
+  });
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_ocupado,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Enviar anexo')),
+      body: Leitura(
+        futuro: _formatos,
+        recarregar: () => setState(() => _formatos = _carregar()),
+        montar: (formatos) {
+          final limite = formatos['limiteBytes'] as int;
+          final arquivo = _arquivo;
+          return ColunaCentral(
+            largura: 740,
+            children: [
+              PainelCosmos(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tamanho máximo · ${formatarBytes(limite)}'),
+                    if (arquivo != null) SelectableText(arquivo.name),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _ocupado
+                              ? null
+                              : () => _selecionar(limite),
+                          child: Text(
+                            arquivo == null
+                                ? 'Escolher arquivo'
+                                : 'Trocar arquivo',
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: _ocupado || arquivo == null
+                              ? null
+                              : () => _enviar(arquivo, limite),
+                          child: const Text('Enviar'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (_ocupado) const LinearProgressIndicator(),
+              if (_erro != null) Aviso(_erro!, erro: true),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _LixeiraAnexos extends StatefulWidget {
+  const _LixeiraAnexos({required this.api, required this.rota});
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_LixeiraAnexos> createState() => _LixeiraAnexosState();
+}
+
+class _LixeiraAnexosState extends State<_LixeiraAnexos> {
+  int _versao = 0;
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<void> _restaurar(String id) async {
+    if (_ocupado) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.gravar('PUT', '${widget.rota}/lixeira/$id', {});
+      if (mounted) setState(() => _versao++);
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_ocupado,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Lixeira de anexos')),
+      body: ListaPaginada(
+        api: widget.api,
+        rota: '${widget.rota}/lixeira',
+        versao: _versao,
+        tamanhoPagina: 20,
+        vazia: 'Nenhum anexo disponível para restauração.',
+        cabecalho: [
+          if (_erro != null) Aviso(_erro!, erro: true),
+          if (_ocupado) const LinearProgressIndicator(),
+        ],
+        montar: (arquivos) => Column(
+          children: [
+            for (final item in arquivos)
+              Card(
+                child: ListTile(
+                  title: Text(item['nomeOriginal'] as String),
+                  subtitle: Text(
+                    "Recuperável até ${horarioFormatado(context, item['dataLimiteRestauracao'] as String)}",
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Restaurar anexo',
+                    onPressed: _ocupado
+                        ? null
+                        : () => _restaurar(item['arquivoId'] as String),
+                    icon: const Icon(Icons.restore_rounded),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
