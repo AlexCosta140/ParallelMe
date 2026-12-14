@@ -7,16 +7,6 @@ import 'preferencias_visuais.dart';
 
 const _rota = 'api/comercial/armazenamento';
 
-String _bytes(num valor) {
-  const unidades = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
-  var unidade = 0;
-  while (valor.abs() >= 1024 && unidade < unidades.length - 1) {
-    valor /= 1024;
-    unidade++;
-  }
-  return '${valor.toStringAsFixed(unidade == 0 ? 0 : 1).replaceAll('.', ',')} ${unidades[unidade]}';
-}
-
 String _data(BuildContext context, Object? valor) {
   final data = valor is String ? DateTime.tryParse(valor) : null;
   return data == null ? 'Data indisponível' : dataPreferida(context, data);
@@ -44,6 +34,16 @@ class ArmazenamentoTela extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Armazenamento'),
         actions: [
+          IconButton(
+            tooltip: 'Contratos adicionais',
+            icon: const Icon(Icons.receipt_long_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    ContratosAdicionaisTela(api: api, iniciarEmEspaco: true),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Espaço extra',
             icon: const Icon(Icons.add_circle_outline_rounded),
@@ -104,7 +104,7 @@ class _ConsumoState extends State<_Consumo> {
               const SizedBox(height: 16),
               _Linha(
                 'Arquivos ativos',
-                _bytes(
+                formatarBytes(
                   midias.fold<num>(
                     0,
                     (soma, item) => soma + (item['bytesAtivos'] as num),
@@ -113,7 +113,7 @@ class _ConsumoState extends State<_Consumo> {
               ),
               _Linha(
                 'Arquivos na lixeira',
-                _bytes(
+                formatarBytes(
                   midias.fold<num>(
                     0,
                     (soma, item) => soma + (item['bytesNaLixeira'] as num),
@@ -143,8 +143,8 @@ class _ConsumoState extends State<_Consumo> {
                 _ => 'Outros arquivos',
               }),
               subtitle: Text(
-                "${midia['arquivosAtivos']} em uso · ${_bytes(midia['bytesAtivos'] as num)}\n"
-                "${midia['arquivosNaLixeira']} na lixeira · ${_bytes(midia['bytesNaLixeira'] as num)}",
+                "${midia['arquivosAtivos']} em uso · ${formatarBytes(midia['bytesAtivos'] as num)}\n"
+                "${midia['arquivosNaLixeira']} na lixeira · ${formatarBytes(midia['bytesNaLixeira'] as num)}",
               ),
             ),
           ),
@@ -251,7 +251,7 @@ class _MovimentosState extends State<_Movimentos> {
                 leading: const Icon(Icons.swap_vert_rounded, color: ciano),
                 title: Text(_rotulo(item['tipo'])),
                 subtitle: Text(
-                  "${_data(context, item['data'])} · ${_bytes(item['quantidadeBytes'] as num)}",
+                  "${_data(context, item['data'])} · ${formatarBytes(item['quantidadeBytes'] as num)}",
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push<void>(
@@ -336,23 +336,26 @@ class _DetalheState extends State<_Detalhe> {
                   _Linha('Situação', _rotulo(dados['status'])),
                   _Linha(
                     'Cota do plano',
-                    _bytes(dados['cotaPlanoBytes'] as num),
+                    formatarBytes(dados['cotaPlanoBytes'] as num),
                   ),
                   _Linha(
                     'Cota adicional',
-                    _bytes(dados['cotaAdicionalBytes'] as num),
+                    formatarBytes(dados['cotaAdicionalBytes'] as num),
                   ),
                   _Linha(
                     'Espaço utilizado',
-                    _bytes(dados['utilizadosBytes'] as num),
+                    formatarBytes(dados['utilizadosBytes'] as num),
                   ),
                   _Linha(
                     'Espaço reservado',
-                    _bytes(dados['reservadosBytes'] as num),
+                    formatarBytes(dados['reservadosBytes'] as num),
                   ),
                 ] else ...[
                   _Linha('Data', _data(context, dados['data'])),
-                  _Linha('Quantidade', _bytes(dados['quantidadeBytes'] as num)),
+                  _Linha(
+                    'Quantidade',
+                    formatarBytes(dados['quantidadeBytes'] as num),
+                  ),
                 ],
               ],
             ),
@@ -412,7 +415,9 @@ class _EspacoExtra extends StatelessWidget {
                     child: ListTile(
                       leading: const Icon(Icons.storage_rounded, color: ciano),
                       title: Text(pacote['nome'] as String),
-                      subtitle: Text(_bytes(pacote['espacoBytes'] as num)),
+                      subtitle: Text(
+                        formatarBytes(pacote['espacoBytes'] as num),
+                      ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
@@ -509,7 +514,7 @@ class _CotacaoEspacoState extends State<_CotacaoEspaco> {
                   const SizedBox(height: 12),
                   _Linha(
                     'Espaço adicional',
-                    _bytes(cotacao['espacoBytes'] as num),
+                    formatarBytes(cotacao['espacoBytes'] as num),
                   ),
                   _Linha(
                     'Valor mensal de referência',
@@ -556,7 +561,7 @@ class _ComprasEspaco extends StatelessWidget {
             child: ListTile(
               title: Text(compra['nome'] as String),
               subtitle: Text(
-                "${_rotulo(compra['estado'])} · ${_bytes(compra['espacoBytes'] as num)}",
+                "${_rotulo(compra['estado'])} · ${formatarBytes(compra['espacoBytes'] as num)}",
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push<void>(
@@ -609,7 +614,7 @@ class _CompraEspacoState extends State<_CompraEspaco> {
                 const SizedBox(height: 12),
                 _Linha(
                   'Espaço adicional',
-                  _bytes(compra['espacoBytes'] as num),
+                  formatarBytes(compra['espacoBytes'] as num),
                 ),
                 _Linha('Valor', valorComercial(context, compra, 'valor')),
                 _Linha('Situação do pacote', _rotulo(compra['estado'])),
