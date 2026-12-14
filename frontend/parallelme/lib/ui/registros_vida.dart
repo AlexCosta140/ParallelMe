@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'arquivos_realidade.dart';
+import 'capa_historia.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
@@ -196,6 +197,35 @@ class RegistroTela extends StatefulWidget {
 class _RegistroTelaState extends State<RegistroTela> {
   late Future<Dados> _dados = widget.api.obter(widget.rota);
 
+  int _versaoCapa = 0;
+
+  Future<void> _abrirArquivos() async {
+    final segmentos = Uri.parse(widget.rota).pathSegments;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ArquivosRealidadeTela(
+          api: widget.api,
+          rotaVida: segmentos.take(3).join('/'),
+          historiaId: segmentos.last,
+          gerenciaAnexos: widget.edita,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _versaoCapa++);
+  }
+
+  Future<void> _gerenciarCapa() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => GerenciarCapaHistoriaTela(
+          api: widget.api,
+          rotaHistoria: widget.rota,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _versaoCapa++);
+  }
+
   Future<void> _editar(Dados dados) async {
     final alterou = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -221,19 +251,13 @@ class _RegistroTelaState extends State<RegistroTela> {
           IconButton(
             tooltip: 'Arquivos desta história',
             icon: const Icon(Icons.folder_open_rounded),
-            onPressed: () {
-              final segmentos = Uri.parse(widget.rota).pathSegments;
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => ArquivosRealidadeTela(
-                    api: widget.api,
-                    rotaVida: segmentos.take(3).join('/'),
-                    historiaId: segmentos.last,
-                    gerenciaAnexos: widget.edita,
-                  ),
-                ),
-              );
-            },
+            onPressed: _abrirArquivos,
+          ),
+        if (widget.tipo == TipoRegistro.historia && widget.edita)
+          IconButton(
+            tooltip: 'Gerenciar capa da história',
+            icon: const Icon(Icons.photo_outlined),
+            onPressed: _gerenciarCapa,
           ),
       ],
     ),
@@ -243,6 +267,12 @@ class _RegistroTelaState extends State<RegistroTela> {
       montar: (item) => ColunaCentral(
         largura: 760,
         children: [
+          if (widget.tipo == TipoRegistro.historia)
+            CapaHistoria(
+              key: ValueKey(_versaoCapa),
+              api: widget.api,
+              rotaHistoria: widget.rota,
+            ),
           PainelCosmos(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
