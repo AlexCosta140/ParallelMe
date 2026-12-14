@@ -5,6 +5,7 @@ import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conta.dart';
 import 'convites.dart';
+import 'categorias_realidades.dart';
 import 'cosmos.dart';
 import 'editor_vida.dart';
 import 'missoes.dart';
@@ -227,6 +228,19 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                         _responderConvite(perfil['email'] as String),
                     icon: const Icon(Icons.mail_outline_rounded),
                     label: const Text('Responder convite'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              CategoriasRealidadesTela(api: widget.api),
+                        ),
+                      );
+                      if (mounted) _recarregarVidas();
+                    },
+                    icon: const Icon(Icons.category_outlined),
+                    label: const Text('Categorias'),
                   ),
                   FilledButton.icon(
                     onPressed: podeCriar ? () => _criar(usuarioId) : null,

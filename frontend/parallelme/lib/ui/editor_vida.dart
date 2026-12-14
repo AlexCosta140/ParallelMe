@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'categorias_realidades.dart';
 import 'cosmos.dart';
 
 const _coresVida = {
@@ -150,6 +151,21 @@ class _EditorVidaTelaState extends State<EditorVidaTela> {
           ),
           const SizedBox(height: 12),
           _campoCategoria(),
+          TextButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CategoriasRealidadesTela(api: widget.api),
+                ),
+              );
+              if (mounted)
+                setState(
+                  () => _categorias = widget.api.listar(_rotaCategorias),
+                );
+            },
+            icon: const Icon(Icons.category_outlined),
+            label: const Text('Gerenciar categorias'),
+          ),
           const SizedBox(height: 16),
           Text('Cor', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
