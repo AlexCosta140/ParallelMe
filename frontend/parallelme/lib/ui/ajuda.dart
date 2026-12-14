@@ -1,0 +1,518 @@
+import 'package:flutter/material.dart';
+
+import '../api/parallelme_api.dart';
+import 'cosmos.dart';
+import 'decisoes_ui.dart';
+
+const _suporte = 'api/suporte';
+
+Future<T?> _abrir<T>(BuildContext context, Widget tela) =>
+    Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => tela));
+
+class AjudaTela extends StatefulWidget {
+  const AjudaTela({super.key, required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<AjudaTela> createState() => _AjudaTelaState();
+}
+
+class _AjudaTelaState extends State<AjudaTela> {
+  final _form = GlobalKey<FormState>();
+  final _busca = TextEditingController();
+  int _versao = 0;
+  int? _categoria;
+  String _termo = '';
+  late Future<List<Dados>> _categorias = widget.api.listar(
+    '$_suporte/categorias',
+  );
+
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
+  }
+
+  void _pesquisar() {
+    if (!_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _termo = _busca.text.trim();
+      _versao++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Central de Ajuda')),
+    body: ListaPaginada(
+      api: widget.api,
+      versao: _versao,
+      rota:
+          Uri.parse(
+                '$_suporte/${_termo.isEmpty ? 'artigos' : 'pesquisa-artigos'}',
+              )
+              .replace(
+                queryParameters: {
+                  if (_termo.isNotEmpty) 'termo': _termo,
+                  if (_categoria != null) 'categoria': '$_categoria',
+                },
+              )
+              .toString(),
+      vazia: 'Nenhum artigo encontrado.',
+      cabecalho: [
+        PainelCosmos(
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Artigos e atendimento',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _busca,
+                  maxLength: 120,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    labelText: 'Buscar artigos',
+                    prefixIcon: Icon(Icons.search_rounded),
+                  ),
+                  onFieldSubmitted: (_) => _pesquisar(),
+                  validator: (valor) {
+                    final tamanho = valor?.trim().length ?? 0;
+                    return tamanho > 0 && tamanho < 3
+                        ? 'Informe pelo menos três caracteres.'
+                        : null;
+                  },
+                ),
+                FutureBuilder<List<Dados>>(
+                  future: _categorias,
+                  builder: (context, estado) {
+                    if (estado.hasError)
+                      return TextButton(
+                        onPressed: () => setState(
+                          () => _categorias = widget.api.listar(
+                            '$_suporte/categorias',
+                          ),
+                        ),
+                        child: const Text('Recarregar categorias'),
+                      );
+                    if (!estado.hasData) return const LinearProgressIndicator();
+                    return _Categorias(
+                      itens: estado.data!,
+                      valor: _categoria,
+                      todas: true,
+                      alterar: (id) => setState(() => _categoria = id),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: _pesquisar,
+                      child: const Text('Pesquisar'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _abrir<void>(context, _ChamadosTela(api: widget.api)),
+                      icon: const Icon(Icons.support_agent_rounded),
+                      label: const Text('Meus chamados'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+      montar: (itens) => _lista(
+        itens,
+        (item) => ListTile(
+          leading: const Icon(Icons.article_outlined),
+          title: Text(item['titulo'] as String),
+          subtitle: item['resumo'] == null
+              ? null
+              : Text(item['resumo'] as String),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _abrir<void>(
+            context,
+            _ArtigoTela(api: widget.api, slug: item['slug'] as String),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _lista(List<Dados> itens, Widget Function(Dados) montar) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    for (final item in itens)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Card(child: montar(item)),
+      ),
+  ],
+);
+
+class _ArtigoTela extends StatefulWidget {
+  const _ArtigoTela({required this.api, required this.slug});
+  final ParallelMeApi api;
+  final String slug;
+
+  @override
+  State<_ArtigoTela> createState() => _ArtigoTelaState();
+}
+
+class _ArtigoTelaState extends State<_ArtigoTela> {
+  late Future<Dados> _dados = _carregar();
+  Future<Dados> _carregar() =>
+      widget.api.obter('$_suporte/artigos/${Uri.encodeComponent(widget.slug)}');
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Artigo de ajuda')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = _carregar()),
+      montar: (dados) => ColunaCentral(
+        largura: 760,
+        children: [
+          Text(
+            dados['titulo'] as String,
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 16),
+          PainelCosmos(child: SelectableText(dados['conteudo'] as String)),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ChamadosTela extends StatefulWidget {
+  const _ChamadosTela({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_ChamadosTela> createState() => _ChamadosTelaState();
+}
+
+class _ChamadosTelaState extends State<_ChamadosTela> {
+  int _versao = 0;
+
+  Future<void> _detalhes(String id) async {
+    await _abrir<void>(context, _ChamadoTela(api: widget.api, id: id));
+    if (mounted) setState(() => _versao++);
+  }
+
+  Future<void> _novo() async {
+    final id = await _abrir<String>(
+      context,
+      _FormularioChamado(api: widget.api),
+    );
+    if (id != null && mounted) await _detalhes(id);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Meus chamados')),
+    body: ListaPaginada(
+      api: widget.api,
+      rota: '$_suporte/chamados',
+      versao: _versao,
+      vazia: 'Você ainda não abriu chamados.',
+      cabecalho: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: _novo,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Abrir chamado'),
+          ),
+        ),
+        const SizedBox(height: 14),
+      ],
+      montar: (itens) => _lista(
+        itens,
+        (item) => ListTile(
+          leading: const Icon(Icons.support_agent_rounded),
+          title: Text(item['assunto'] as String),
+          subtitle: Text(
+            'Protocolo ${item['numeroProtocolo']} · ${_status(item['status'])}',
+          ),
+          onTap: () => _detalhes(item['chamadoId'] as String),
+        ),
+      ),
+    ),
+  );
+}
+
+String _status(Object? valor) =>
+    (valor as String? ?? 'Indisponível').replaceAll('_', ' ').toLowerCase();
+
+class _ChamadoTela extends StatefulWidget {
+  const _ChamadoTela({required this.api, required this.id});
+  final ParallelMeApi api;
+  final String id;
+
+  @override
+  State<_ChamadoTela> createState() => _ChamadoTelaState();
+}
+
+class _ChamadoTelaState extends State<_ChamadoTela> {
+  String get _rota => '$_suporte/chamados/${widget.id}';
+  late Future<Dados> _dados = widget.api.obter(_rota);
+  int _versao = 0;
+
+  void _atualizar() => setState(() {
+    _dados = widget.api.obter(_rota);
+    _versao++;
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Detalhes do chamado'),
+      actions: [
+        IconButton(
+          onPressed: _atualizar,
+          tooltip: 'Atualizar',
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: _atualizar,
+      montar: (item) => ListaPaginada(
+        api: widget.api,
+        rota: '$_rota/mensagens',
+        versao: _versao,
+        vazia: 'Nenhuma mensagem registrada.',
+        cabecalho: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item['assunto'] as String,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Text(
+                  'Protocolo ${item['numeroProtocolo']} · ${_status(item['status'])}',
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: () async {
+                    final enviou = await _abrir<String>(
+                      context,
+                      _FormularioChamado(
+                        api: widget.api,
+                        rotaResposta: '$_rota/mensagens',
+                      ),
+                    );
+                    if (enviou != null && mounted) _atualizar();
+                  },
+                  child: const Text('Responder'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        montar: (itens) => _lista(
+          itens,
+          (mensagem) => ListTile(
+            title: Text(
+              '${_status(mensagem['tipoAutor'])} · ${horarioFormatado(context, mensagem['dataCriacao'] as String)}',
+            ),
+            subtitle: SelectableText(mensagem['mensagem'] as String),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Categorias extends StatelessWidget {
+  const _Categorias({
+    required this.itens,
+    required this.valor,
+    required this.alterar,
+    this.todas = false,
+  });
+  final List<Dados> itens;
+  final int? valor;
+  final ValueChanged<int?> alterar;
+  final bool todas;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<int>(
+    initialValue: valor ?? (todas ? 0 : null),
+    isExpanded: true,
+    decoration: const InputDecoration(labelText: 'Categoria'),
+    items: [
+      if (todas) const DropdownMenuItem(value: 0, child: Text('Todas')),
+      for (final item in itens)
+        DropdownMenuItem(
+          value: item['categoriaSuporteId'] as int,
+          child: Text(item['nome'] as String),
+        ),
+    ],
+    validator: todas
+        ? null
+        : (id) => id == null ? 'Escolha uma categoria.' : null,
+    onChanged: (id) => alterar(id == 0 ? null : id),
+  );
+}
+
+class _FormularioChamado extends StatefulWidget {
+  const _FormularioChamado({required this.api, this.rotaResposta});
+  final ParallelMeApi api;
+  final String? rotaResposta;
+
+  @override
+  State<_FormularioChamado> createState() => _FormularioChamadoState();
+}
+
+class _FormularioChamadoState extends State<_FormularioChamado> {
+  final _form = GlobalKey<FormState>();
+  final _assunto = TextEditingController();
+  final _mensagem = TextEditingController();
+  late Future<List<Dados>> _categorias = widget.api.listar(
+    '$_suporte/categorias',
+  );
+  int? _categoria;
+  bool _ocupado = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _assunto.dispose();
+    _mensagem.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enviar() async {
+    final rota = widget.rotaResposta;
+    if (_ocupado ||
+        !_form.currentState!.validate() ||
+        (rota == null && _categoria == null))
+      return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      final dados = await widget.api.gravar(
+        'POST',
+        rota ?? '$_suporte/chamados',
+        {
+          if (rota == null) ...{
+            'categoriaSuporteId': _categoria,
+            'assunto': _assunto.text.trim(),
+            'descricao': _mensagem.text.trim(),
+          } else
+            'mensagem': _mensagem.text.trim(),
+        },
+      );
+      if (mounted)
+        Navigator.of(
+          context,
+        ).pop(rota == null ? objeto(dados)['chamadoId'] as String : '');
+    } catch (erro) {
+      if (mounted)
+        setState(() {
+          _ocupado = false;
+          _erro =
+              erro is ApiFalha && erro.codigo == 'SUPORTE_CHAMADO_FINALIZADO'
+              ? 'Este chamado foi finalizado.'
+              : erroVisivel(erro);
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final novo = widget.rotaResposta == null;
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(novo ? 'Abrir chamado' : 'Responder chamado'),
+        ),
+        body: Form(
+          key: _form,
+          child: ColunaCentral(
+            largura: 700,
+            children: [
+              if (novo) ...[
+                FutureBuilder<List<Dados>>(
+                  future: _categorias,
+                  builder: (context, estado) {
+                    if (estado.hasError)
+                      return OutlinedButton(
+                        onPressed: () => setState(
+                          () => _categorias = widget.api.listar(
+                            '$_suporte/categorias',
+                          ),
+                        ),
+                        child: const Text(
+                          'Tentar carregar categorias novamente',
+                        ),
+                      );
+                    if (!estado.hasData) return const LinearProgressIndicator();
+                    if (estado.data!.isEmpty)
+                      return const Aviso('Nenhuma categoria disponível.');
+                    return _Categorias(
+                      itens: estado.data!,
+                      valor: _categoria,
+                      alterar: (id) {
+                        if (!_ocupado) setState(() => _categoria = id);
+                      },
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _assunto,
+                  enabled: !_ocupado,
+                  validator: obrigatorio,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: 'Assunto'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextFormField(
+                controller: _mensagem,
+                enabled: !_ocupado,
+                validator: obrigatorio,
+                minLines: 4,
+                maxLines: 9,
+                maxLength: novo ? 4000 : 6000,
+                decoration: InputDecoration(
+                  labelText: novo ? 'Descreva o que aconteceu' : 'Mensagem',
+                ),
+              ),
+              if (_erro != null) Aviso(_erro!, erro: true),
+              const SizedBox(height: 14),
+              AcaoPrincipal(
+                'Enviar',
+                ocupado: _ocupado,
+                acao: novo && _categoria == null ? null : _enviar,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
