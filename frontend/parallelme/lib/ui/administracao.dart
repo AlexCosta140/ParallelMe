@@ -4,6 +4,9 @@ import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
+part 'operacao_administrativa.dart';
+part 'consultas_operacionais.dart';
+
 const _base = 'api/admin/sistema';
 const _acesso = 'api/admin/me/permissoes';
 
@@ -157,6 +160,7 @@ class _PainelAdministrativoState extends State<_PainelAdministrativo> {
                     ),
                   ),
                 ),
+            ..._atalhosOperacionais(context, widget.api, codigos),
           ],
         );
       },

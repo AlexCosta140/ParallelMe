@@ -1,0 +1,333 @@
+part of 'administracao.dart';
+
+enum _FormatoConsulta { lista, paginada, detalhe, parametros }
+
+class _ConsultaOperacional {
+  const _ConsultaOperacional(
+    this.titulo,
+    this.caminho,
+    this.formato,
+    this.campos, {
+    this.campoTitulo,
+    this.identificador,
+    this.destinos = const [],
+    this.periodo = false,
+    this.categoria = false,
+    this.dias = false,
+    this.filtro,
+    this.opcoes = const {},
+    this.permissaoExtra,
+  });
+
+  final String titulo;
+  final String caminho;
+  final _FormatoConsulta formato;
+  final Map<String, String> campos;
+  final String? campoTitulo;
+  final String? identificador;
+  final List<String> destinos;
+  final bool periodo;
+  final bool categoria;
+  final bool dias;
+  final String? filtro;
+  final Map<String, String> opcoes;
+  final String? permissaoExtra;
+}
+
+List<Widget> _atalhosOperacionais(
+  BuildContext context,
+  ParallelMeApi api,
+  Set<String> codigos,
+) => [
+  for (final grupo in _gruposOperacionais.entries)
+    if (codigos.contains(grupo.key.$2))
+      Card(
+        child: ExpansionTile(
+          leading: const Icon(Icons.dashboard_outlined, color: ciano),
+          title: Text(grupo.key.$1),
+          children: [
+            for (final chave in grupo.value)
+              if (_permitida(_consultasOperacionais[chave]!, codigos))
+                ListTile(
+                  title: Text(_consultasOperacionais[chave]!.titulo),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _abrir(
+                    context,
+                    _ConsultaOperacionalTela(
+                      api: api,
+                      chave: chave,
+                      codigos: codigos,
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
+];
+
+bool _permitida(_ConsultaOperacional consulta, Set<String> codigos) =>
+    consulta.permissaoExtra == null ||
+    codigos.contains(consulta.permissaoExtra);
+
+class _ConsultaOperacionalTela extends StatefulWidget {
+  const _ConsultaOperacionalTela({
+    required this.api,
+    required this.chave,
+    required this.codigos,
+    this.id,
+  });
+  final ParallelMeApi api;
+  final String chave;
+  final Set<String> codigos;
+  final String? id;
+
+  @override
+  State<_ConsultaOperacionalTela> createState() => _ConsultaOperacionalState();
+}
+
+class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
+  _ConsultaOperacional get _consulta => _consultasOperacionais[widget.chave]!;
+  DateTimeRange? _periodo;
+  int? _categoria;
+  int _dias = 30;
+  int _versao = 0;
+  String? _filtro;
+  late Future<Object?> _dados = widget.api.consultar(_rota);
+
+  String get _rota {
+    final consulta = _consulta;
+    return Uri(
+      path: widget.id == null
+          ? consulta.caminho
+          : consulta.caminho.replaceAll('{id}', widget.id!),
+      queryParameters: {
+        ..._parametrosPeriodo(_periodo),
+        if (_categoria != null) 'categoria': '$_categoria',
+        if (consulta.dias) 'dias': '$_dias',
+        if (_filtro != null && consulta.filtro != null)
+          consulta.filtro!: _filtro!,
+      },
+    ).toString();
+  }
+
+  void _atualizar([VoidCallback? mudar]) => setState(() {
+    mudar?.call();
+    _versao++;
+    if (_consulta.formato != _FormatoConsulta.paginada) {
+      _dados = widget.api.consultar(_rota);
+    }
+  });
+
+  Future<void> _escolher() async {
+    final hoje = DateTime.now().toUtc();
+    final periodo = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1),
+      lastDate: DateTime(hoje.year, hoje.month, hoje.day),
+      initialDateRange: _periodo,
+    );
+    if (!mounted || periodo == null) return;
+    final inicio = DateTime.utc(
+      periodo.start.year,
+      periodo.start.month,
+      periodo.start.day,
+    );
+    final fim = DateTime.utc(
+      periodo.end.year,
+      periodo.end.month,
+      periodo.end.day,
+    );
+    if (fim.difference(inicio).inDays >= 90) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Selecione até 90 dias.')));
+      return;
+    }
+    _atualizar(() => _periodo = periodo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final consulta = _consulta;
+    final filtros = <Widget>[
+      if (consulta.periodo)
+        _FiltroPeriodo(
+          periodo: _periodo,
+          escolher: _escolher,
+          limpar: () => _atualizar(() => _periodo = null),
+        ),
+      if (consulta.categoria)
+        TextField(
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(
+            labelText: 'Código da categoria',
+            helperText:
+                'Pressione Enter para aplicar. Deixe em branco para consultar todas.',
+          ),
+          onSubmitted: (valor) {
+            final texto = valor.trim();
+            final categoria = int.tryParse(texto);
+            if (texto.isNotEmpty &&
+                (categoria == null || categoria < 1 || categoria > 32767)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Informe um código de categoria entre 1 e 32767.',
+                  ),
+                ),
+              );
+              return;
+            }
+            _atualizar(() => _categoria = categoria);
+          },
+        ),
+      if (consulta.dias)
+        DropdownButtonFormField<int>(
+          initialValue: _dias,
+          decoration: const InputDecoration(labelText: 'Período'),
+          items: [
+            for (final dias in [7, 30, 90, 365])
+              DropdownMenuItem(value: dias, child: Text('Últimos $dias dias')),
+          ],
+          onChanged: (valor) {
+            if (valor != null) _atualizar(() => _dias = valor);
+          },
+        ),
+      if (consulta.filtro != null)
+        DropdownButtonFormField<String>(
+          initialValue: _filtro ?? '',
+          decoration: const InputDecoration(labelText: 'Situação'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Todas')),
+            for (final opcao in consulta.opcoes.entries)
+              DropdownMenuItem(value: opcao.key, child: Text(opcao.value)),
+          ],
+          onChanged: (valor) =>
+              _atualizar(() => _filtro = valor == '' ? null : valor),
+        ),
+      const SizedBox(height: 12),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(consulta.titulo),
+        actions: [
+          IconButton(
+            onPressed: () => _atualizar(),
+            tooltip: 'Atualizar consulta',
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: consulta.formato == _FormatoConsulta.paginada
+          ? ListaPaginada(
+              api: widget.api,
+              rota: _rota,
+              versao: _versao,
+              vazia: 'Nenhum registro encontrado.',
+              cabecalho: filtros,
+              montar: (itens) => Column(children: _cartoes(itens)),
+            )
+          : ColunaCentral(
+              largura: 900,
+              children: [
+                ...filtros,
+                FutureBuilder<Object?>(
+                  future: _dados,
+                  builder: (context, estado) {
+                    if (estado.connectionState != ConnectionState.done)
+                      return const LinearProgressIndicator();
+                    if (estado.hasError)
+                      return Column(
+                        children: [
+                          Aviso(erroVisivel(estado.error), erro: true),
+                          TextButton(
+                            onPressed: () => _atualizar(),
+                            child: const Text('Tentar novamente'),
+                          ),
+                        ],
+                      );
+                    final itens = switch (consulta.formato) {
+                      _FormatoConsulta.detalhe => [objeto(estado.data)],
+                      _FormatoConsulta.parametros => lista(
+                        objeto(estado.data)['parametros'],
+                      ),
+                      _ => lista(estado.data),
+                    };
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (itens.isEmpty)
+                          const Aviso('Nenhum registro encontrado.'),
+                        ..._cartoes(itens),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+    );
+  }
+
+  List<Widget> _cartoes(List<Dados> itens) => [
+    for (final item in itens)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_consulta.campoTitulo case final String chave)
+                if (item[chave] != null)
+                  Text(
+                    _valor(chave, item[chave]),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+              for (final campo in _consulta.campos.entries)
+                if (item[campo.key] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: SelectableText(
+                      '${campo.value} · ${_valor(campo.key, item[campo.key])}',
+                    ),
+                  ),
+              for (final destino in _consulta.destinos)
+                if (_permitida(
+                  _consultasOperacionais[destino]!,
+                  widget.codigos,
+                ))
+                  if (item[_consulta.identificador]?.toString() ?? widget.id
+                      case final String id)
+                    TextButton.icon(
+                      icon: const Icon(Icons.chevron_right_rounded),
+                      onPressed: () => _abrir(
+                        context,
+                        _ConsultaOperacionalTela(
+                          api: widget.api,
+                          chave: destino,
+                          id: id,
+                          codigos: widget.codigos,
+                        ),
+                      ),
+                      label: Text(_consultasOperacionais[destino]!.titulo),
+                    ),
+            ],
+          ),
+        ),
+      ),
+  ];
+
+  String _valor(String chave, Object? valor) => switch (valor) {
+    bool ativo => ativo ? 'Sim' : 'Não',
+    int numero => MaterialLocalizations.of(context).formatDecimal(numero),
+    double numero => numero.toStringAsFixed(2).replaceAll('.', ','),
+    String texto when RegExp(r'^\d{4}-\d{2}-\d{2}T').hasMatch(texto) =>
+      horarioFormatado(context, texto),
+    String texto when chave == 'dia' && DateTime.tryParse(texto) != null =>
+      MaterialLocalizations.of(
+        context,
+      ).formatCompactDate(DateTime.parse(texto)),
+    String texto => texto,
+    _ => '$valor',
+  };
+}
