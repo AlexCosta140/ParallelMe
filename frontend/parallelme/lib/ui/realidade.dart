@@ -270,6 +270,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                             rota: '$_rota/${tipo.rota}',
                             usuarioId: widget.usuarioId,
                             edita: edita,
+                            gerenciaCategorias: proprietaria && ativa,
                             categorias: lista(
                               dados[tipo.categoriasIniciais] ?? [],
                             ),
