@@ -310,17 +310,27 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
                   'Protocolo ${item['numeroProtocolo']} · ${_status(item['status'])}',
                 ),
                 const SizedBox(height: 10),
+                const SizedBox(height: 8),
+                SelectableText(item['descricaoInicial'] as String),
+                const SizedBox(height: 10),
                 OutlinedButton(
-                  onPressed: () async {
-                    final enviou = await _abrir<String>(
-                      context,
-                      _FormularioChamado(
-                        api: widget.api,
-                        rotaResposta: '$_rota/mensagens',
-                      ),
-                    );
-                    if (enviou != null && mounted) _atualizar();
-                  },
+                  onPressed:
+                      !const {
+                        'ABERTO',
+                        'EM_ATENDIMENTO',
+                        'AGUARDANDO_USUARIO',
+                      }.contains(item['status'])
+                      ? null
+                      : () async {
+                          final enviou = await _abrir<String>(
+                            context,
+                            _FormularioChamado(
+                              api: widget.api,
+                              rotaResposta: '$_rota/mensagens',
+                            ),
+                          );
+                          if (enviou != null && mounted) _atualizar();
+                        },
                   child: const Text('Responder'),
                 ),
               ],
