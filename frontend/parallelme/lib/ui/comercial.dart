@@ -5,6 +5,8 @@ import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 
+part 'upgrade_plano.dart';
+
 const _rota = 'api/comercial';
 
 String valorComercial(BuildContext context, Dados dados, String chave) {
@@ -220,6 +222,25 @@ class _AssinaturaState extends State<_Assinatura> {
                     child: const Text('Consultar renovação'),
                   ),
                 ],
+                if (!automatica)
+                  OutlinedButton.icon(
+                    onPressed: _ocupado
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => _UpgradePlano(
+                                  api: widget.api,
+                                  assinaturaId:
+                                      assinatura['assinaturaId'] as String,
+                                ),
+                              ),
+                            );
+                            if (mounted) setState(() => _dados = _carregar());
+                          },
+                    icon: const Icon(Icons.upgrade_rounded),
+                    label: const Text('Upgrade de plano'),
+                  ),
                 if (podeAgendar) ...[
                   const SizedBox(height: 12),
                   OutlinedButton(
@@ -711,6 +732,17 @@ class CheckoutComercialTela extends StatefulWidget {
   }) : rotaPedido = '$rotaAdicionais/checkout',
        dadosPedido = {'versao': versao, 'valorEsperado': valorEsperado};
 
+  CheckoutComercialTela.upgrade({
+    super.key,
+    required this.api,
+    required String rotaUpgrade,
+    required String planoId,
+    required num valorEsperado,
+    required this.nome,
+    required this.preco,
+  }) : rotaPedido = '$rotaUpgrade/checkout',
+       dadosPedido = {'planoId': planoId, 'valorEsperado': valorEsperado};
+
   final ParallelMeApi api;
   final String rotaPedido;
   final Dados dadosPedido;
@@ -740,7 +772,8 @@ class _CheckoutState extends State<CheckoutComercialTela> {
         setState(
           () => _erro =
               erro is ApiFalha &&
-                  (erro.codigo == 'COMPRA_ESPACO_REQUER_NOVA_COTACAO' ||
+                  (erro.codigo == 'UPGRADE_COTACAO_OU_ESTADO_ALTERADO' ||
+                      erro.codigo == 'COMPRA_ESPACO_REQUER_NOVA_COTACAO' ||
                       erro.codigo ==
                           'RENOVACAO_ADICIONAIS_ESTADO_OU_PRECO_ALTERADO')
               ? 'O pedido precisa de uma nova cotação. Volte e revise os valores.'
