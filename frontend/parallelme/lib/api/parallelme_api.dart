@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -255,44 +256,84 @@ class ParallelMeApi extends ChangeNotifier {
     if (_geracao == geracao) _limparSessao(aviso: aviso);
   }
 
+  static const limiteFotoPerfil = 2 * 1024 * 1024;
+
+  Future<Uint8List> obterFotoPerfil(String usuarioId) {
+    final rota = 'api/usuarios/${Uri.encodeComponent(usuarioId)}/foto';
+    return _comSessao(rota, (token) async {
+      final pedido = http.Request('GET', _endereco(rota))
+        ..headers['Accept'] = 'image/jpeg, image/png';
+      final resposta = await _transmitir(pedido, token: token);
+      if (resposta.statusCode != 200) _lerJson(resposta);
+      final tipo = resposta.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      if ((tipo != 'image/jpeg' && tipo != 'image/png') ||
+          resposta.bodyBytes.isEmpty ||
+          resposta.bodyBytes.length > limiteFotoPerfil) {
+        throw const ApiFalha('A API não retornou uma foto de perfil válida.');
+      }
+      return resposta.bodyBytes;
+    });
+  }
+
+  Future<void> salvarFotoPerfil(Uint8List bytes, {required bool png}) async {
+    const rota = 'api/usuarios/me/foto';
+    if (bytes.isEmpty || bytes.length > limiteFotoPerfil) {
+      throw const ApiFalha('Selecione uma imagem PNG ou JPEG de até 2 MB.');
+    }
+    await _comSessao(rota, (token) async {
+      final pedido = http.MultipartRequest('PUT', _endereco(rota))
+        ..headers['Accept'] = 'application/json'
+        ..files.add(
+          http.MultipartFile.fromBytes(
+            'arquivo',
+            bytes,
+            filename: png ? 'perfil.png' : 'perfil.jpg',
+          ),
+        );
+      _lerJson(await _transmitir(pedido, token: token));
+    });
+  }
+
   Future<Object?> _autenticada(
     String metodo,
     String rota, {
     Dados? dados,
     Duration? limite,
-  }) async {
+  }) => _comSessao(
+    rota,
+    (token) =>
+        _enviar(metodo, rota, dados: dados, token: token, limite: limite),
+  );
+
+  bool _exigeRenovacao(ApiFalha erro, String rota) =>
+      erro.status == 401 &&
+      erro.codigo != 'REAUTENTICACAO_FALHOU' &&
+      !(erro.codigo == 'AUTENTICACAO_INVALIDA' &&
+          rota.startsWith('api/autenticacao/dois-fatores/'));
+
+  Future<T> _comSessao<T>(
+    String rota,
+    Future<T> Function(String token) enviar,
+  ) async {
     final anterior = _sessao;
     if (anterior == null) throw const ApiFalha('Entre para continuar.');
     final geracao = _geracao;
     try {
-      return await _enviar(
-        metodo,
-        rota,
-        dados: dados,
-        token: anterior.acesso,
-        limite: limite,
-      );
+      return await enviar(anterior.acesso);
     } on ApiFalha catch (erro) {
-      if (erro.status != 401 ||
-          erro.codigo == 'REAUTENTICACAO_FALHOU' ||
-          geracao != _geracao)
-        rethrow;
+      if (!_exigeRenovacao(erro, rota) || geracao != _geracao) rethrow;
       final atual = await _atualizarSessao(anterior);
       if (atual == null || geracao != _geracao) {
         throw const ApiFalha('Sua sessão expirou. Entre novamente.');
       }
       try {
-        return await _enviar(
-          metodo,
-          rota,
-          dados: dados,
-          token: atual.acesso,
-          limite: limite,
-        );
+        return await enviar(atual.acesso);
       } on ApiFalha catch (erro) {
-        if (erro.status == 401 &&
-            erro.codigo != 'REAUTENTICACAO_FALHOU' &&
-            identical(_sessao, atual))
+        if (_exigeRenovacao(erro, rota) && identical(_sessao, atual))
           _limparSessao(expirada: true);
         rethrow;
       }
@@ -359,24 +400,34 @@ class ParallelMeApi extends ChangeNotifier {
     String? token,
     Duration? limite,
   }) async {
+    final pedido = http.Request(metodo, _endereco(rota))
+      ..headers['Accept'] = 'application/json';
+    if (dados != null) {
+      pedido.headers['Content-Type'] = 'application/json; charset=utf-8';
+      pedido.body = jsonEncode(dados);
+    }
+    return _lerJson(await _transmitir(pedido, token: token, limite: limite));
+  }
+
+  Uri _endereco(String rota) {
     final base = _base;
     if (base == null) {
       throw const ApiFalha(
         'Configure PARALLELME_API_BASE_URL com o endereço HTTPS da API.',
       );
     }
-    final pedido = http.Request(metodo, base.resolve(rota))
-      ..followRedirects = false
-      ..headers['Accept'] = 'application/json';
-    if (token != null) pedido.headers['Authorization'] = 'Bearer $token';
-    if (dados != null) {
-      pedido.headers['Content-Type'] = 'application/json; charset=utf-8';
-      pedido.body = jsonEncode(dados);
-    }
+    return base.resolve(rota);
+  }
 
-    final http.Response resposta;
+  Future<http.Response> _transmitir(
+    http.BaseRequest pedido, {
+    String? token,
+    Duration? limite,
+  }) async {
+    pedido.followRedirects = false;
+    if (token != null) pedido.headers['Authorization'] = 'Bearer $token';
     try {
-      resposta = await _http
+      return await _http
           .send(pedido)
           .then(http.Response.fromStream)
           .timeout(limite ?? const Duration(seconds: 20));
@@ -385,7 +436,9 @@ class ParallelMeApi extends ChangeNotifier {
     } on http.ClientException {
       throw const ApiFalha('Não foi possível conectar à API.');
     }
+  }
 
+  Object? _lerJson(http.Response resposta) {
     final status = resposta.statusCode;
     Object? resultado;
     try {
@@ -405,6 +458,10 @@ class ParallelMeApi extends ChangeNotifier {
       'CONFIRMACAO_EMAIL_INVALIDA' => 'O código é inválido ou expirou.',
       'RECUPERACAO_SENHA_INVALIDA' =>
         'O código de recuperação é inválido ou expirou.',
+      'FOTO_PERFIL_INVALIDA' =>
+        'Use uma imagem PNG ou JPEG de até 2 MB e 4096 pixels por lado.',
+      'CADASTRO_TOTP_INDISPONIVEL' =>
+        'A configuração mudou ou expirou. Atualize a tela para continuar.',
       'REAUTENTICACAO_FALHOU' =>
         'Não foi possível confirmar sua identidade. Confira a senha atual e tente novamente.',
       'ALTERACAO_EMAIL_INVALIDA' =>

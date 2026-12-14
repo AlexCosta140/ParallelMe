@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'dois_fatores.dart';
 
 class SegurancaContaTela extends StatelessWidget {
   const SegurancaContaTela({super.key, required this.api});
@@ -28,6 +29,18 @@ class SegurancaContaTela extends StatelessWidget {
             title: const Text('Alterar senha'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => _abrir(context, _AlterarSenhaTela(api: api)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              Icons.security_rounded,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: const Text('Autenticação em duas etapas'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _abrir(context, DoisFatoresTela(api: api)),
           ),
         ),
         const SizedBox(height: 12),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'foto_perfil.dart';
 import 'perfil_conta.dart';
 import 'preferencias_conta.dart';
 import 'seguranca_conta.dart';
@@ -89,7 +90,7 @@ class _ContaPainelState extends State<ContaPainel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.person_outline_rounded, color: ciano, size: 32),
+              AvatarPerfil(api: widget.api, perfil: perfil),
               const SizedBox(height: 12),
               Text(
                 '${perfil['nome']} ${perfil['sobrenome']}',
@@ -125,6 +126,23 @@ class _ContaPainelState extends State<ContaPainel> {
                 : () => _editar(
                     EditarPerfilTela(api: widget.api, perfil: perfil),
                     'Perfil atualizado.',
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: Icon(
+              Icons.photo_camera_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: const Text('Foto de perfil'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => _editar(
+                    FotoPerfilTela(api: widget.api, perfil: perfil),
+                    'Foto de perfil atualizada.',
                   ),
           ),
         ),

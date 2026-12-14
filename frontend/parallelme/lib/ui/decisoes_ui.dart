@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'fuso_conta.dart';
 import 'preferencias_visuais.dart';
 
 const classificacoesNarrativas = {
@@ -21,8 +22,10 @@ String prazoFormatado(BuildContext context, String dia) =>
 String horarioFormatado(BuildContext context, String data) {
   final instante = DateTime.parse(data);
   // Revisões em datetime2 chegam em UTC, sem deslocamento no JSON.
-  final local = (instante.isUtc ? instante : DateTime.parse('${data}Z'))
-      .toLocal();
+  final local = noFusoPreferido(
+    context,
+    instante.isUtc ? instante : DateTime.parse('${data}Z'),
+  );
   return '${dataPreferida(context, local)} · '
       '${horaPreferida(context, TimeOfDay.fromDateTime(local))}';
 }
