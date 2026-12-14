@@ -7,6 +7,7 @@ import 'preferencias_visuais.dart';
 
 part 'downgrade_plano.dart';
 part 'upgrade_plano.dart';
+part 'vidas_adicionais.dart';
 
 const _rota = 'api/comercial';
 
@@ -261,6 +262,17 @@ class _AssinaturaState extends State<_Assinatura> {
                     icon: const Icon(Icons.arrow_downward_rounded),
                     label: const Text('Mudar para um plano menor'),
                   ),
+                OutlinedButton.icon(
+                  onPressed: _ocupado
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => _VidasAdicionais(api: widget.api),
+                          ),
+                        ),
+                  icon: const Icon(Icons.add_circle_outline_rounded),
+                  label: const Text('Vidas adicionais'),
+                ),
                 if (podeAgendar) ...[
                   const SizedBox(height: 12),
                   OutlinedButton(
@@ -772,6 +784,16 @@ class CheckoutComercialTela extends StatefulWidget {
        nome = 'Próximo ciclo no novo plano',
        preco = null;
 
+  CheckoutComercialTela.vidas({
+    super.key,
+    required this.api,
+    required int vagas,
+    required num valor,
+    required this.preco,
+  }) : rotaPedido = '$_rotaVidasAdicionais/compras',
+       dadosPedido = {'vagas': vagas, 'valor': valor},
+       nome = vagas == 1 ? '1 vaga adicional' : '$vagas vagas adicionais';
+
   final ParallelMeApi api;
   final String rotaPedido;
   final Dados dadosPedido;
@@ -801,7 +823,8 @@ class _CheckoutState extends State<CheckoutComercialTela> {
         setState(
           () => _erro =
               erro is ApiFalha &&
-                  (erro.codigo == 'UPGRADE_COTACAO_OU_ESTADO_ALTERADO' ||
+                  (erro.codigo == 'VAGAS_WEB_ESTADO_INCOMPATIVEL' ||
+                      erro.codigo == 'UPGRADE_COTACAO_OU_ESTADO_ALTERADO' ||
                       erro.codigo == 'COMPRA_ESPACO_REQUER_NOVA_COTACAO' ||
                       erro.codigo ==
                           'RENOVACAO_ADICIONAIS_ESTADO_OU_PRECO_ALTERADO')
