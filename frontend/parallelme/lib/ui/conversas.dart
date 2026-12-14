@@ -5,6 +5,8 @@ import 'conversa_sala.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
+part 'pastas_conversas.dart';
+
 class ConversasTela extends StatefulWidget {
   const ConversasTela({
     super.key,
@@ -27,6 +29,68 @@ class ConversasTela extends StatefulWidget {
 
 class _ConversasTelaState extends State<ConversasTela> {
   String get _rota => 'api/vidas/${widget.vidaId}/conversas';
+  Dados? _pasta;
+
+  Future<void> _pastas() async {
+    final escolha = await Navigator.of(context).push<Dados>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _PastasConversas(api: widget.api, rota: '$_rota/pastas'),
+      ),
+    );
+    if (mounted)
+      setState(() {
+        _pasta = escolha?['pastaId'] == null ? null : escolha;
+        _versao++;
+      });
+  }
+
+  Future<void> _mover(Dados conversa) async {
+    final escolha = await Navigator.of(context).push<Dados>(
+      MaterialPageRoute(
+        builder: (_) => _PastasConversas(
+          api: widget.api,
+          rota: '$_rota/pastas',
+          mover: true,
+        ),
+      ),
+    );
+    if (!mounted || escolha == null) return;
+    final rota = Uri.parse("$_rota/${conversa['conversaId']}/pasta");
+    final compartilhamento = conversa['compartilhamentoId'] as String?;
+    final caminho = compartilhamento == null
+        ? rota.toString()
+        : rota
+              .replace(
+                queryParameters: {'compartilhamentoId': compartilhamento},
+              )
+              .toString();
+    try {
+      if (escolha['pastaId'] == null) {
+        await widget.api.excluir(caminho);
+      } else {
+        await widget.api.gravar('PUT', caminho, {
+          'pastaId': escolha['pastaId'],
+        });
+      }
+      if (mounted)
+        setState(() {
+          _erro = null;
+          _versao++;
+        });
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    }
+  }
+
+  String get _rotaLista => Uri(
+    path: _rota,
+    queryParameters: {
+      if (_somenteFavoritas) 'somenteFavoritas': 'true',
+      if (_pasta?['pastaId'] case final String id) 'pastaId': id,
+    },
+  ).toString();
+
   bool _somenteFavoritas = false;
   bool _criando = false;
   int _versao = 0;
@@ -74,15 +138,34 @@ class _ConversasTelaState extends State<ConversasTela> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Conversas com IA')),
+    appBar: AppBar(
+      title: const Text('Conversas com IA'),
+      actions: [
+        IconButton(
+          onPressed: _pastas,
+          tooltip: 'Pastas pessoais',
+          icon: const Icon(Icons.folder_outlined),
+        ),
+      ],
+    ),
     body: ListaPaginada(
       api: widget.api,
-      rota: _somenteFavoritas ? '$_rota?somenteFavoritas=true' : _rota,
+      rota: _rotaLista,
       versao: _versao,
       vazia: _somenteFavoritas
           ? 'Nenhuma conversa favoritada.'
           : 'Ainda não há conversas nesta realidade.',
       cabecalho: [
+        if (_pasta case final Dados pasta)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: InputChip(
+              label: Text(pasta['nome'] as String),
+              avatar: const Icon(Icons.folder_outlined),
+              onDeleted: () => setState(() => _pasta = null),
+              deleteButtonTooltipMessage: 'Limpar filtro de pasta',
+            ),
+          ),
         ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: Stack(
@@ -173,11 +256,15 @@ class _ConversasTelaState extends State<ConversasTela> {
                         horarioFormatado(context, data),
                     ].join(' · '),
                   ),
-                  trailing: Icon(
-                    item['favorita'] == true
-                        ? Icons.star_rounded
-                        : Icons.chevron_right_rounded,
-                    color: item['favorita'] == true ? ambarMissao : mutado,
+                  trailing: IconButton(
+                    tooltip: 'Organizar em pasta',
+                    icon: Icon(
+                      item['favorita'] == true
+                          ? Icons.star_rounded
+                          : Icons.drive_file_move_outlined,
+                      color: item['favorita'] == true ? ambarMissao : mutado,
+                    ),
+                    onPressed: _criando ? null : () => _mover(item),
                   ),
                   onTap: _criando ? null : () => _abrir(item),
                 ),
