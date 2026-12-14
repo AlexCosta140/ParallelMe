@@ -30,7 +30,7 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   int _versao = 0;
 
   Future<void> _abrir(Widget tela) async {
-    final alterou = await Navigator.of(
+    await Navigator.of(
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => tela));
     if (mounted) setState(() => _versao++);
