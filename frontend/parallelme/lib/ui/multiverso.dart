@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'conta.dart';
 import 'cosmos.dart';
+import 'missoes.dart';
 import 'realidade.dart';
 
 class MultiversoTela extends StatefulWidget {
@@ -55,7 +56,8 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       recarregar: _recarregarConta,
       montar: (conta) => switch (_aba) {
         0 => _multiverso(objeto(conta['perfil'])),
-        1 => NotificacoesPainel(api: widget.api),
+        1 => MissoesPainel(api: widget.api),
+        2 => NotificacoesPainel(api: widget.api),
         _ => ContaPainel(
           api: widget.api,
           conta: conta,
@@ -95,6 +97,10 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                         label: Text('Multiverso'),
                       ),
                       NavigationRailDestination(
+                        icon: Icon(Icons.flag_outlined),
+                        label: Text('Missões Reais'),
+                      ),
+                      NavigationRailDestination(
                         icon: Icon(Icons.notifications_outlined),
                         label: Text('Notificações'),
                       ),
@@ -119,6 +125,10 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                 NavigationDestination(
                   icon: Icon(Icons.all_inclusive_rounded),
                   label: 'Multiverso',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.flag_outlined),
+                  label: 'Missões',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.notifications_outlined),

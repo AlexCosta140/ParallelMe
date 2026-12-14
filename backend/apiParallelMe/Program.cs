@@ -37,7 +37,7 @@ if (origensFlutterWeb.Length > 0)
     builder.Services.AddCors(opcoes => opcoes.AddPolicy("FlutterWeb", politica => politica
         .WithOrigins(origensFlutterWeb)
         .WithHeaders("Authorization", "Content-Type", "Accept")
-        .WithMethods("GET", "POST", "PUT")));
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")));
 }
 
 builder.Services.AddHealthChecks()

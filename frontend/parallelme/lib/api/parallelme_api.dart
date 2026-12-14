@@ -94,6 +94,12 @@ class ParallelMeApi extends ChangeNotifier {
   Future<Object?> gravar(String metodo, String rota, Dados dados) =>
       _autenticada(metodo, rota, dados: dados);
 
+  Future<Object?> excluir(String rota, {required String versao}) =>
+      _autenticada(
+        'DELETE',
+        Uri.parse(rota).replace(queryParameters: {'versao': versao}).toString(),
+      );
+
   Future<Dados> configuracaoCadastro() async =>
       objeto(await _enviar('GET', 'api/app/cadastro'));
 
@@ -310,8 +316,16 @@ class ParallelMeApi extends ChangeNotifier {
         'A capacidade da conta está indisponível agora.',
       'VIDA_VERSAO_DESATUALIZADA' ||
       'HISTORIA_VERSAO_DESATUALIZADA' ||
-      'MEMORIA_VERSAO_DESATUALIZADA' =>
+      'MEMORIA_VERSAO_DESATUALIZADA' ||
+      'MISSAO_VERSAO_DESATUALIZADA' ||
+      'SIMULACAO_VERSAO_DESATUALIZADA' =>
         'Este registro foi alterado. Feche e abra o item para ver a versão atual.',
+      'SIMULACAO_VINCULADA_A_MISSAO' =>
+        'Uma missão está vinculada a esta decisão. O registro foi preservado.',
+      'MISSAO_FINALIZADA' || 'MISSAO_TRANSICAO_INVALIDA' =>
+        'O status atual da missão não permite esta alteração. Atualize para consultar a situação.',
+      'LEMBRETE_DATA_ESTADO_OU_VERSAO_INCOMPATIVEL' =>
+        'Confira se a missão está ativa, se o horário é futuro e se o lembrete ainda está pendente. Atualize a lista antes de tentar novamente.',
       _ => switch (status) {
         401 =>
           falha['mensagem'] as String? ??
