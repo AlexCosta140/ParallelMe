@@ -1,0 +1,372 @@
+import 'package:flutter/material.dart';
+
+import '../api/parallelme_api.dart';
+import 'cosmos.dart';
+import 'preferencias_visuais.dart';
+
+const _rota = 'api/comercial/armazenamento';
+
+String _bytes(num valor) {
+  const unidades = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+  var unidade = 0;
+  while (valor.abs() >= 1024 && unidade < unidades.length - 1) {
+    valor /= 1024;
+    unidade++;
+  }
+  return '${valor.toStringAsFixed(unidade == 0 ? 0 : 1).replaceAll('.', ',')} ${unidades[unidade]}';
+}
+
+String _data(BuildContext context, Object? valor) {
+  final data = valor is String ? DateTime.tryParse(valor) : null;
+  return data == null ? 'Data indisponível' : dataPreferida(context, data);
+}
+
+String _iso(DateTime data) => data.toIso8601String().split('T').first;
+
+String _periodo(BuildContext context, Dados ciclo) =>
+    '${_data(context, ciclo['inicio'])} a ${_data(context, ciclo['fim'])}';
+
+String _rotulo(Object? codigo) {
+  if (codigo is! String || codigo.isEmpty) return 'Indisponível';
+  final texto = codigo.replaceAll('_', ' ').toLowerCase();
+  return texto[0].toUpperCase() + texto.substring(1);
+}
+
+class ArmazenamentoTela extends StatelessWidget {
+  const ArmazenamentoTela({super.key, required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 4,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Armazenamento'),
+        bottom: const TabBar(
+          isScrollable: true,
+          tabs: [
+            Tab(text: 'Consumo'),
+            Tab(text: 'Ciclos'),
+            Tab(text: 'Movimentações'),
+            Tab(text: 'Alertas'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        children: [
+          _Consumo(api: api),
+          _Ciclos(api: api),
+          _Movimentos(api: api),
+          _Alertas(api: api),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Consumo extends StatefulWidget {
+  const _Consumo({required this.api});
+  final ParallelMeApi api;
+  @override
+  State<_Consumo> createState() => _ConsumoState();
+}
+
+class _ConsumoState extends State<_Consumo> {
+  late Future<List<Dados>> _dados = _carregar();
+
+  Future<List<Dados>> _carregar() => widget.api.listar('$_rota/consumo/midias');
+
+  @override
+  Widget build(BuildContext context) => Leitura(
+    futuro: _dados,
+    recarregar: () => setState(() => _dados = _carregar()),
+    montar: (midias) => ColunaCentral(
+      largura: 860,
+      children: [
+        PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Consumo por tipo de mídia',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 16),
+              _Linha(
+                'Arquivos ativos',
+                _bytes(
+                  midias.fold<num>(
+                    0,
+                    (soma, item) => soma + (item['bytesAtivos'] as num),
+                  ),
+                ),
+              ),
+              _Linha(
+                'Arquivos na lixeira',
+                _bytes(
+                  midias.fold<num>(
+                    0,
+                    (soma, item) => soma + (item['bytesNaLixeira'] as num),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (midias.isEmpty) const Aviso('Nenhum arquivo contabilizado.'),
+        for (final midia in midias)
+          Card(
+            child: ListTile(
+              leading: Icon(switch (midia['categoria']) {
+                'imagem' => Icons.image_outlined,
+                'video' => Icons.videocam_outlined,
+                'audio' => Icons.headphones_rounded,
+                'documento' => Icons.description_outlined,
+                _ => Icons.folder_outlined,
+              }, color: ciano),
+              title: Text(switch (midia['categoria']) {
+                'imagem' => 'Imagens',
+                'video' => 'Vídeos',
+                'audio' => 'Áudios',
+                'documento' => 'Documentos',
+                _ => 'Outros arquivos',
+              }),
+              subtitle: Text(
+                "${midia['arquivosAtivos']} em uso · ${_bytes(midia['bytesAtivos'] as num)}\n"
+                "${midia['arquivosNaLixeira']} na lixeira · ${_bytes(midia['bytesNaLixeira'] as num)}",
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Ciclos extends StatelessWidget {
+  const _Ciclos({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => ListaPaginada(
+    api: api,
+    rota: '$_rota/ciclos',
+    vazia: 'Nenhum ciclo de armazenamento registrado.',
+    montar: (ciclos) => Column(
+      children: [
+        for (final ciclo in ciclos)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.date_range_outlined, color: ciano),
+              title: Text(_periodo(context, ciclo)),
+              subtitle: Text(_rotulo(ciclo['status'])),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => _Detalhe(
+                    api: api,
+                    rota: '$_rota/ciclos/${ciclo['cicloId']}',
+                    ciclo: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Movimentos extends StatefulWidget {
+  const _Movimentos({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_Movimentos> createState() => _MovimentosState();
+}
+
+class _MovimentosState extends State<_Movimentos> {
+  DateTimeRange? _periodoFiltro;
+
+  Future<void> _filtrar() async {
+    final hoje = DateTime.now();
+    final periodo = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(hoje.year + 1, 12, 31),
+      initialDateRange: _periodoFiltro,
+    );
+    if (mounted && periodo != null) setState(() => _periodoFiltro = periodo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtro = _periodoFiltro;
+    return ListaPaginada(
+      api: widget.api,
+      rota: filtro == null
+          ? '$_rota/movimentos'
+          : '$_rota/movimentos?de=${_iso(filtro.start)}&ate=${_iso(filtro.end)}',
+      vazia: filtro == null
+          ? 'Nenhuma movimentação registrada.'
+          : 'Nenhuma movimentação neste período.',
+      cabecalho: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _filtrar,
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: Text(
+                filtro == null
+                    ? 'Filtrar por período'
+                    : '${dataPreferida(context, filtro.start)} a ${dataPreferida(context, filtro.end)}',
+              ),
+            ),
+            if (filtro != null)
+              TextButton(
+                onPressed: () => setState(() => _periodoFiltro = null),
+                child: const Text('Limpar período'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+      montar: (movimentos) => Column(
+        children: [
+          for (final item in movimentos)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_vert_rounded, color: ciano),
+                title: Text(_rotulo(item['tipo'])),
+                subtitle: Text(
+                  "${_data(context, item['data'])} · ${_bytes(item['quantidadeBytes'] as num)}",
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _Detalhe(
+                      api: widget.api,
+                      rota: '$_rota/movimentos/${item['movimentoId']}',
+                      ciclo: false,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Alertas extends StatelessWidget {
+  const _Alertas({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => ListaPaginada(
+    api: api,
+    rota: '$_rota/alertas',
+    vazia: 'Nenhum alerta de cota registrado.',
+    montar: (alertas) => Column(
+      children: [
+        for (final alerta in alertas)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.notifications_outlined, color: ciano),
+              title: Text("${alerta['percentual']}% da cota atingida"),
+              subtitle: Text(
+                "${_data(context, alerta['data'])} · ${alerta['lida'] == true ? 'Lido' : 'Não lido'}${alerta['arquivada'] == true ? ' · Arquivado' : ''}",
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Detalhe extends StatefulWidget {
+  const _Detalhe({required this.api, required this.rota, required this.ciclo});
+  final ParallelMeApi api;
+  final String rota;
+  final bool ciclo;
+
+  @override
+  State<_Detalhe> createState() => _DetalheState();
+}
+
+class _DetalheState extends State<_Detalhe> {
+  late Future<Dados> _dados = widget.api.obter(widget.rota);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.ciclo ? 'Ciclo de armazenamento' : 'Movimentação'),
+    ),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = widget.api.obter(widget.rota)),
+      montar: (dados) => ColunaCentral(
+        largura: 760,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.ciclo
+                      ? _periodo(context, dados)
+                      : _rotulo(dados['tipo']),
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 16),
+                if (widget.ciclo) ...[
+                  _Linha('Situação', _rotulo(dados['status'])),
+                  _Linha(
+                    'Cota do plano',
+                    _bytes(dados['cotaPlanoBytes'] as num),
+                  ),
+                  _Linha(
+                    'Cota adicional',
+                    _bytes(dados['cotaAdicionalBytes'] as num),
+                  ),
+                  _Linha(
+                    'Espaço utilizado',
+                    _bytes(dados['utilizadosBytes'] as num),
+                  ),
+                  _Linha(
+                    'Espaço reservado',
+                    _bytes(dados['reservadosBytes'] as num),
+                  ),
+                ] else ...[
+                  _Linha('Data', _data(context, dados['data'])),
+                  _Linha('Quantidade', _bytes(dados['quantidadeBytes'] as num)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Linha extends StatelessWidget {
+  const _Linha(this.rotulo, this.valor);
+  final String rotulo;
+  final String valor;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(rotulo)),
+        const SizedBox(width: 12),
+        Text(valor, style: Theme.of(context).textTheme.titleSmall),
+      ],
+    ),
+  );
+}

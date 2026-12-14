@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'ajuda.dart';
+import 'armazenamento.dart';
 import 'cosmos.dart';
 import 'privacidade.dart';
 import 'foto_perfil.dart';
@@ -209,6 +210,22 @@ class _ContaPainelState extends State<ContaPainel> {
                 : () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => PrivacidadeTela(api: widget.api),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.storage_rounded, color: ciano),
+            title: const Text('Armazenamento'),
+            subtitle: const Text('Consumo, extrato e alertas de cota'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => ArmazenamentoTela(api: widget.api),
                     ),
                   ),
           ),
