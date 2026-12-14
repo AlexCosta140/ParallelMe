@@ -1,5 +1,7 @@
 part of 'administracao.dart';
 
+const _consultasDisponiveis = {..._consultasOperacionais, ..._consultasGestao};
+
 enum _FormatoConsulta { lista, paginada, detalhe, parametros }
 
 class _ConsultaOperacional {
@@ -39,7 +41,7 @@ List<Widget> _atalhosOperacionais(
   ParallelMeApi api,
   Set<String> codigos,
 ) => [
-  for (final grupo in _gruposOperacionais.entries)
+  for (final grupo in {..._gruposOperacionais, ..._gruposGestao}.entries)
     if (codigos.contains(grupo.key.$2))
       Card(
         child: ExpansionTile(
@@ -47,9 +49,9 @@ List<Widget> _atalhosOperacionais(
           title: Text(grupo.key.$1),
           children: [
             for (final chave in grupo.value)
-              if (_permitida(_consultasOperacionais[chave]!, codigos))
+              if (_permitida(_consultasDisponiveis[chave]!, codigos))
                 ListTile(
-                  title: Text(_consultasOperacionais[chave]!.titulo),
+                  title: Text(_consultasDisponiveis[chave]!.titulo),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _abrir(
                     context,
@@ -75,18 +77,20 @@ class _ConsultaOperacionalTela extends StatefulWidget {
     required this.chave,
     required this.codigos,
     this.id,
+    this.pai,
   });
   final ParallelMeApi api;
   final String chave;
   final Set<String> codigos;
   final String? id;
+  final String? pai;
 
   @override
   State<_ConsultaOperacionalTela> createState() => _ConsultaOperacionalState();
 }
 
 class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
-  _ConsultaOperacional get _consulta => _consultasOperacionais[widget.chave]!;
+  _ConsultaOperacional get _consulta => _consultasDisponiveis[widget.chave]!;
   DateTimeRange? _periodo;
   int? _categoria;
   int _dias = 30;
@@ -97,9 +101,14 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
   String get _rota {
     final consulta = _consulta;
     return Uri(
-      path: widget.id == null
-          ? consulta.caminho
-          : consulta.caminho.replaceAll('{id}', widget.id!),
+      pathSegments: [
+        for (final segmento in consulta.caminho.split('/'))
+          switch (segmento) {
+            '{id}' => widget.id!,
+            '{pai}' => widget.pai!,
+            _ => segmento,
+          },
+      ],
       queryParameters: {
         ..._parametrosPeriodo(_periodo),
         if (_categoria != null) 'categoria': '$_categoria',
@@ -292,10 +301,7 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                     ),
                   ),
               for (final destino in _consulta.destinos)
-                if (_permitida(
-                  _consultasOperacionais[destino]!,
-                  widget.codigos,
-                ))
+                if (_permitida(_consultasDisponiveis[destino]!, widget.codigos))
                   if (item[_consulta.identificador]?.toString() ?? widget.id
                       case final String id)
                     TextButton.icon(
@@ -306,10 +312,11 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                           api: widget.api,
                           chave: destino,
                           id: id,
+                          pai: item['backupId'] as String?,
                           codigos: widget.codigos,
                         ),
                       ),
-                      label: Text(_consultasOperacionais[destino]!.titulo),
+                      label: Text(_consultasDisponiveis[destino]!.titulo),
                     ),
             ],
           ),
@@ -321,6 +328,8 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
     bool ativo => ativo ? 'Sim' : 'Não',
     int numero => MaterialLocalizations.of(context).formatDecimal(numero),
     double numero => numero.toStringAsFixed(2).replaceAll('.', ','),
+    List valores when valores.every((item) => item is String) =>
+      valores.isEmpty ? 'Nenhuma' : valores.join(' · '),
     String texto when RegExp(r'^\d{4}-\d{2}-\d{2}T').hasMatch(texto) =>
       horarioFormatado(context, texto),
     String texto when chave == 'dia' && DateTime.tryParse(texto) != null =>

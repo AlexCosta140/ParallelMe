@@ -6,6 +6,7 @@ import 'decisoes_ui.dart';
 
 part 'operacao_administrativa.dart';
 part 'consultas_operacionais.dart';
+part 'consultas_gestao.dart';
 
 const _base = 'api/admin/sistema';
 const _acesso = 'api/admin/me/permissoes';
