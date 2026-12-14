@@ -375,6 +375,16 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
+  Future<void> removerCapaVida(String rotaVida, String versao) async {
+    final rota = '$rotaVida/capa';
+    await _comSessao(rota, (token) async {
+      final pedido = http.Request('DELETE', _endereco(rota))
+        ..headers['Accept'] = 'application/json'
+        ..headers['If-Match'] = '"$versao"';
+      _lerJson(await _transmitir(pedido, token: token));
+    });
+  }
+
   Future<Uint8List> obterFotoPerfil(String usuarioId) {
     final rota = 'api/usuarios/${Uri.encodeComponent(usuarioId)}/foto';
     return _comSessao(rota, (token) async {

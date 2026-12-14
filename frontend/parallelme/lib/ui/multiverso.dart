@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conta.dart';
 import 'convites.dart';
@@ -290,6 +291,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     SizedBox(
                       width: largura,
                       child: _Portal(
+                        api: widget.api,
                         vida: vida,
                         abrir: () =>
                             _abrir(vida['vidaId'] as String, usuarioId),
@@ -380,7 +382,8 @@ class _Observatorio extends StatelessWidget {
 }
 
 class _Portal extends StatelessWidget {
-  const _Portal({required this.vida, required this.abrir});
+  const _Portal({required this.api, required this.vida, required this.abrir});
+  final ParallelMeApi api;
   final Dados vida;
   final VoidCallback abrir;
 
@@ -400,6 +403,13 @@ class _Portal extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (vida['imagemCapaUrl'] != null)
+                CapaRealidade(
+                  key: ValueKey("${vida['vidaId']}:${vida['versaoRegistro']}"),
+                  api: api,
+                  rotaVida: "api/vidas/${vida['vidaId']}",
+                  altura: 112,
+                ),
               Container(
                 width: 46,
                 height: 46,
