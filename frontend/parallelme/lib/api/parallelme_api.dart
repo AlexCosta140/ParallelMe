@@ -304,6 +304,27 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
+  Future<void> enviarAnexoHistoria(
+    String rota,
+    Uint8List bytes,
+    String nome,
+  ) async {
+    await _comSessao(rota, (token) async {
+      final pedido = http.MultipartRequest('PUT', _endereco(rota))
+        ..headers['Accept'] = 'application/json'
+        ..files.add(
+          http.MultipartFile.fromBytes('arquivo', bytes, filename: nome),
+        );
+      _lerJson(
+        await _transmitir(
+          pedido,
+          token: token,
+          limite: const Duration(minutes: 2),
+        ),
+      );
+    });
+  }
+
   Future<Uint8List> baixarArquivoVida(String rotaVida, String arquivoId) {
     final rota = '$rotaVida/arquivos/${Uri.encodeComponent(arquivoId)}';
     return _comSessao(rota, (token) async {
