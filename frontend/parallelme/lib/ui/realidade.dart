@@ -8,6 +8,7 @@ import 'configuracoes_vida.dart';
 import 'conversas.dart';
 import 'cosmos.dart';
 import 'editor_vida.dart';
+import 'linha_tempo.dart';
 import 'participantes.dart';
 import 'pesquisa_vida.dart';
 import 'registros_vida.dart';
@@ -223,6 +224,25 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                   ),
                 ),
               ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.timeline_rounded, color: ciano),
+                  title: const Text('Linha do tempo'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => LinhaTempoTela(
+                        api: widget.api,
+                        rotaVida: _rota,
+                        usuarioId: widget.usuarioId,
+                        editaRegistros: edita,
+                        inicio: dados,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               for (final tipo in TipoRegistro.values)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
