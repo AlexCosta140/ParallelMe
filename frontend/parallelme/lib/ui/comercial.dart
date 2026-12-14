@@ -700,6 +700,17 @@ class CheckoutComercialTela extends StatefulWidget {
        dadosPedido = const {},
        preco = null;
 
+  CheckoutComercialTela.adicionais({
+    super.key,
+    required this.api,
+    required String rotaAdicionais,
+    required String versao,
+    required num valorEsperado,
+    required this.nome,
+    required this.preco,
+  }) : rotaPedido = '$rotaAdicionais/checkout',
+       dadosPedido = {'versao': versao, 'valorEsperado': valorEsperado};
+
   final ParallelMeApi api;
   final String rotaPedido;
   final Dados dadosPedido;
@@ -729,8 +740,10 @@ class _CheckoutState extends State<CheckoutComercialTela> {
         setState(
           () => _erro =
               erro is ApiFalha &&
-                  erro.codigo == 'COMPRA_ESPACO_REQUER_NOVA_COTACAO'
-              ? 'O valor da compra precisa ser atualizado. Volte e consulte uma nova cotação.'
+                  (erro.codigo == 'COMPRA_ESPACO_REQUER_NOVA_COTACAO' ||
+                      erro.codigo ==
+                          'RENOVACAO_ADICIONAIS_ESTADO_OU_PRECO_ALTERADO')
+              ? 'O pedido precisa de uma nova cotação. Volte e revise os valores.'
               : erroVisivel(erro),
         );
       }
@@ -979,6 +992,23 @@ class _RenovacaoState extends State<_Renovacao> {
                           const Aviso(
                             'A renovação está indisponível no momento.',
                           ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => _AdicionaisRenovacao(
+                                  api: widget.api,
+                                  rota: '$_caminho/adicionais',
+                                  checkoutDisponivel:
+                                      dados['checkoutDisponivel'] == true,
+                                ),
+                              ),
+                            );
+                            if (mounted) _atualizar();
+                          },
+                          icon: const Icon(Icons.tune_rounded),
+                          label: const Text('Adicionais do próximo ciclo'),
+                        ),
                       ],
                     ),
                   ),
@@ -1092,6 +1122,322 @@ class _CicloRenovacaoState extends State<_CicloRenovacao> {
           ),
         ],
       ),
+    ),
+  );
+}
+
+class _AdicionaisRenovacao extends StatefulWidget {
+  const _AdicionaisRenovacao({
+    required this.api,
+    required this.rota,
+    required this.checkoutDisponivel,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final bool checkoutDisponivel;
+
+  @override
+  State<_AdicionaisRenovacao> createState() => _AdicionaisRenovacaoState();
+}
+
+class _AdicionaisRenovacaoState extends State<_AdicionaisRenovacao> {
+  final _vagas = TextEditingController();
+  final _form = GlobalKey<FormState>();
+  late Future<Dados> _dados = _carregar();
+  int? _pacote;
+  String? _nomePacote;
+  bool _ocupado = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _vagas.dispose();
+    super.dispose();
+  }
+
+  Future<Dados> _carregar() async {
+    final dados = await widget.api.obter(widget.rota);
+    if (mounted) _preencher(dados);
+    return dados;
+  }
+
+  void _preencher(Dados dados) {
+    _vagas.text = "${dados['vagas']}";
+    _pacote = dados['pacoteEspacoId'] as int?;
+    _nomePacote = null;
+  }
+
+  Future<void> _escolher() async {
+    final pacote = await Navigator.of(context).push<Dados>(
+      MaterialPageRoute(
+        builder: (_) => _SelecionarPacoteRenovacao(api: widget.api),
+      ),
+    );
+    if (mounted && pacote != null) {
+      setState(() {
+        _pacote = pacote['pacoteEspacoId'] as int;
+        _nomePacote = pacote['nome'] as String;
+      });
+    }
+  }
+
+  Future<void> _salvarECotar(Dados anterior) async {
+    if (_ocupado || !_form.currentState!.validate()) return;
+    final vagas = int.parse(_vagas.text.trim());
+    final pacote = _pacote;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      final atual =
+          vagas == anterior['vagas'] && pacote == anterior['pacoteEspacoId']
+          ? anterior
+          : objeto(
+              await widget.api.gravar('PUT', widget.rota, {
+                'vagas': vagas,
+                'pacoteEspacoId': pacote,
+                'versao': anterior['versao'],
+              }),
+            );
+      if (!mounted) return;
+      setState(() => _dados = Future.value(atual));
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _CotacaoAdicionais(
+            api: widget.api,
+            rota: widget.rota,
+            selecao: atual,
+            checkoutDisponivel: widget.checkoutDisponivel,
+          ),
+        ),
+      );
+      if (mounted) setState(() => _dados = _carregar());
+    } catch (erro) {
+      if (mounted) {
+        setState(
+          () => _erro = erro is ApiFalha && erro.status == 409
+              ? 'A seleção ou o catálogo mudou, ou os adicionais estão indisponíveis. Recarregue a seleção antes de tentar de novo.'
+              : erroVisivel(erro),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Adicionais do próximo ciclo')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = _carregar()),
+      montar: (selecao) => ColunaCentral(
+        largura: 760,
+        children: [
+          PainelCosmos(
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextFormField(
+                    controller: _vagas,
+                    enabled: !_ocupado,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Quantidade de vidas adicionais',
+                    ),
+                    validator: (texto) {
+                      final n = int.tryParse(texto?.trim() ?? '');
+                      return n == null || n < 0 || n > 50
+                          ? 'Informe uma quantidade de 0 a 50.'
+                          : null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _Campo(
+                    'Pacote de espaço',
+                    _nomePacote ??
+                        (_pacote == null ? 'Nenhum' : 'Pacote $_pacote'),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton(
+                        onPressed: _ocupado ? null : _escolher,
+                        child: const Text('Escolher pacote'),
+                      ),
+                      if (_pacote != null)
+                        TextButton(
+                          onPressed: _ocupado
+                              ? null
+                              : () => setState(() {
+                                  _pacote = null;
+                                  _nomePacote = null;
+                                }),
+                          child: const Text('Remover pacote'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _ocupado ? null : () => _salvarECotar(selecao),
+                    child: const Text('Salvar e ver cotação'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_erro != null) ...[
+            Aviso(_erro!, erro: true),
+            TextButton(
+              onPressed: _ocupado
+                  ? null
+                  : () => setState(() {
+                      _erro = null;
+                      _dados = _carregar();
+                    }),
+              child: const Text('Recarregar seleção'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _SelecionarPacoteRenovacao extends StatelessWidget {
+  const _SelecionarPacoteRenovacao({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pacotes de espaço')),
+    body: ListaPaginada(
+      api: api,
+      rota: '$_rota/armazenamento/pacotes',
+      vazia: 'Nenhum pacote de espaço disponível.',
+      montar: (pacotes) => Column(
+        children: [
+          for (final pacote in pacotes)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.storage_rounded, color: ciano),
+                title: Text(pacote['nome'] as String),
+                subtitle: Text(
+                  valorComercial(context, {
+                    ...pacote,
+                    'moeda': 'BRL',
+                  }, 'valorMensal'),
+                ),
+                onTap: () => Navigator.pop(context, pacote),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CotacaoAdicionais extends StatefulWidget {
+  const _CotacaoAdicionais({
+    required this.api,
+    required this.rota,
+    required this.selecao,
+    required this.checkoutDisponivel,
+  });
+  final ParallelMeApi api;
+  final String rota;
+  final Dados selecao;
+  final bool checkoutDisponivel;
+
+  @override
+  State<_CotacaoAdicionais> createState() => _CotacaoAdicionaisState();
+}
+
+class _CotacaoAdicionaisState extends State<_CotacaoAdicionais> {
+  late Future<Dados> _cotacao = _carregar();
+
+  Future<Dados> _carregar() async {
+    final cotacao = await widget.api.obter('${widget.rota}/cotacao');
+    final atual = await widget.api.obter(widget.rota);
+    if (atual['versao'] != widget.selecao['versao'] ||
+        cotacao['vagas'] != widget.selecao['vagas'] ||
+        cotacao['pacoteEspacoId'] != widget.selecao['pacoteEspacoId']) {
+      throw const ApiFalha(
+        'A seleção mudou. Volte para revisar os adicionais.',
+      );
+    }
+    return cotacao;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Cotação da renovação')),
+    body: Leitura(
+      futuro: _cotacao,
+      recarregar: () => setState(() => _cotacao = _carregar()),
+      montar: (cotacao) {
+        final versao = widget.selecao['versao'] as String?;
+        final temAdicionais =
+            (cotacao['vagas'] as int) > 0 || cotacao['pacoteEspacoId'] != null;
+        return ColunaCentral(
+          largura: 720,
+          children: [
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Campo(
+                    'Plano',
+                    valorComercial(context, cotacao, 'valorPlano'),
+                  ),
+                  _Campo(
+                    "Vidas adicionais (${cotacao['vagas']})",
+                    valorComercial(context, cotacao, 'valorVagas'),
+                  ),
+                  _Campo(
+                    'Pacote de espaço',
+                    valorComercial(context, cotacao, 'valorEspaco'),
+                  ),
+                  const Divider(),
+                  _Campo('Total', valorComercial(context, cotacao, 'total')),
+                  const SizedBox(height: 12),
+                  if (widget.checkoutDisponivel &&
+                      temAdicionais &&
+                      versao != null)
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => CheckoutComercialTela.adicionais(
+                            api: widget.api,
+                            rotaAdicionais: widget.rota,
+                            versao: versao,
+                            valorEsperado: cotacao['total'] as num,
+                            nome: 'Renovação com adicionais',
+                            preco: valorComercial(context, cotacao, 'total'),
+                          ),
+                        ),
+                      ),
+                      child: const Text('Revisar pagamento simulado'),
+                    )
+                  else if (!temAdicionais)
+                    const Text(
+                      'Seleção sem adicionais. A renovação do plano está na aba Situação.',
+                    )
+                  else
+                    const Aviso(
+                      'O pagamento da renovação está indisponível no momento.',
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
 }
