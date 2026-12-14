@@ -8,6 +8,7 @@ import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
 part 'historico_registros.dart';
+part 'categorias_registros.dart';
 
 enum TipoRegistro {
   historia(
@@ -57,6 +58,7 @@ class RegistrosTela extends StatefulWidget {
     required this.edita,
     required this.usuarioId,
     required this.categorias,
+    this.gerenciaCategorias = false,
   });
 
   final ParallelMeApi api;
@@ -65,6 +67,7 @@ class RegistrosTela extends StatefulWidget {
   final bool edita;
   final String usuarioId;
   final List<Dados> categorias;
+  final bool gerenciaCategorias;
 
   @override
   State<RegistrosTela> createState() => _RegistrosTelaState();
@@ -73,6 +76,36 @@ class RegistrosTela extends StatefulWidget {
 class _RegistrosTelaState extends State<RegistrosTela> {
   int _pagina = 1;
   late Future<List<Dados>> _itens = _listar();
+
+  late List<Dados> _categorias = widget.categorias;
+
+  Future<void> _gerenciarCategorias() async {
+    final caminho = '${widget.rota}/categorias';
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _CategoriasRegistroTela(
+          api: widget.api,
+          caminho: caminho,
+          tipo: widget.tipo,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    try {
+      final categorias = <Dados>[];
+      for (var pagina = 1; pagina <= 10000 && mounted; pagina++) {
+        final itens = await widget.api.listar('$caminho?pagina=$pagina');
+        categorias.addAll(itens);
+        if (itens.length < 30) break;
+      }
+      if (mounted) setState(() => _categorias = categorias);
+    } catch (erro) {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(erroVisivel(erro))));
+    }
+  }
 
   Future<List<Dados>> _listar() =>
       widget.api.listar('${widget.rota}?pagina=$_pagina');
@@ -91,7 +124,7 @@ class _RegistrosTelaState extends State<RegistrosTela> {
           rota: '${widget.rota}/${item[widget.tipo.chave]}',
           edita: widget.edita,
           usuarioId: widget.usuarioId,
-          categorias: widget.categorias,
+          categorias: _categorias,
         ),
       ),
     );
@@ -105,7 +138,7 @@ class _RegistrosTelaState extends State<RegistrosTela> {
           api: widget.api,
           tipo: widget.tipo,
           rota: widget.rota,
-          categorias: widget.categorias,
+          categorias: _categorias,
           usuarioId: widget.usuarioId,
         ),
       ),
@@ -116,6 +149,14 @@ class _RegistrosTelaState extends State<RegistrosTela> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      actions: [
+        if (widget.gerenciaCategorias)
+          IconButton(
+            tooltip: 'Gerenciar categorias',
+            icon: const Icon(Icons.category_outlined),
+            onPressed: _gerenciarCategorias,
+          ),
+      ],
       title: Text(
         widget.tipo == TipoRegistro.historia ? 'Histórias' : 'Memórias',
       ),
