@@ -22,6 +22,24 @@ var builder = WebApplication.CreateBuilder(args);
 // --------------------------------------------------
 
 builder.Services.AddControllers();
+var origensFlutterWeb = (builder.Configuration.GetSection("FlutterWeb:Origens").Get<string[]>() ?? [])
+    .Where(origem => !string.IsNullOrWhiteSpace(origem))
+    .Select(origem => origem.Trim().TrimEnd('/'))
+    .ToArray();
+if (origensFlutterWeb.Length > 0)
+{
+    if (origensFlutterWeb.Any(origem => !Uri.TryCreate(origem, UriKind.Absolute, out var uri) ||
+        (uri.Scheme != "https" && uri.Scheme != "http") ||
+        !string.Equals(origem, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase) ||
+        !string.IsNullOrEmpty(uri.UserInfo) || origem.Contains('*')))
+        throw new InvalidOperationException("FlutterWeb:Origens deve conter origens HTTP ou HTTPS completas e sem curingas.");
+
+    builder.Services.AddCors(opcoes => opcoes.AddPolicy("FlutterWeb", politica => politica
+        .WithOrigins(origensFlutterWeb)
+        .WithHeaders("Authorization", "Content-Type", "Accept")
+        .WithMethods("GET", "POST", "PUT")));
+}
+
 builder.Services.AddHealthChecks()
     .AddCheck<ProntidaoBanco>("sql-server", tags: ["prontidao"], timeout: TimeSpan.FromSeconds(3));
 
@@ -445,6 +463,9 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseRouting();
+
+if (origensFlutterWeb.Length > 0)
+    app.UseCors("FlutterWeb");
 
 app.UseAuthentication();
 

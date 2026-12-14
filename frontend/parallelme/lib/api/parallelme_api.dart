@@ -1,0 +1,337 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+typedef Dados = Map<String, dynamic>;
+const versaoAplicativo = String.fromEnvironment(
+  'PARALLELME_APP_VERSION',
+  defaultValue: '1.0.0',
+);
+
+Dados objeto(Object? valor) {
+  if (valor is Map<String, dynamic>) return valor;
+  throw const ApiFalha('A API retornou uma resposta incompatível.');
+}
+
+List<Dados> lista(Object? valor) {
+  if (valor is List<dynamic>) return valor.map(objeto).toList();
+  throw const ApiFalha('A API retornou uma lista incompatível.');
+}
+
+class ApiFalha implements Exception {
+  const ApiFalha(this.mensagem, {this.status, this.codigo});
+
+  final String mensagem;
+  final int? status;
+  final String? codigo;
+
+  @override
+  String toString() => mensagem;
+}
+
+class Sessao {
+  Sessao(Dados dados)
+    : acesso = dados['accessToken'] as String? ?? '',
+      renovacao = dados['refreshToken'] as String? ?? '',
+      exigeTrocaSenha = dados['exigeTrocaSenha'] == true {
+    if (dados['sucesso'] != true || acesso.isEmpty || renovacao.isEmpty) {
+      throw const ApiFalha('A API não retornou uma sessão válida.');
+    }
+  }
+
+  final String acesso;
+  final String renovacao;
+  final bool exigeTrocaSenha;
+}
+
+class ParallelMeApi extends ChangeNotifier {
+  final http.Client _http = http.Client();
+  final Uri? _base = _lerEndereco();
+  Sessao? _sessao;
+  Sessao? _renovandoSessao;
+  Future<Sessao?>? _renovacao;
+  int _geracao = 0;
+  bool _sessaoExpirada = false;
+
+  bool get autenticado => _sessao != null;
+  bool get configurada => _base != null;
+  bool get sessaoExpirada => _sessaoExpirada;
+
+  static Uri? _lerEndereco() {
+    const valor = String.fromEnvironment('PARALLELME_API_BASE_URL');
+    final origemWeb =
+        kIsWeb && (Uri.base.scheme == 'https' || Uri.base.scheme == 'http');
+    final uri = valor.isEmpty && origemWeb
+        ? Uri.parse(Uri.base.origin)
+        : Uri.tryParse(valor.trim());
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+
+    const locais = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
+    if (uri.scheme != 'https' &&
+        !(kDebugMode && uri.scheme == 'http' && locais.contains(uri.host))) {
+      return null;
+    }
+
+    return uri.replace(
+      path: uri.path.endsWith('/') ? uri.path : '${uri.path}/',
+    );
+  }
+
+  Future<Dados> obter(String rota) async => objeto(await consultar(rota));
+
+  Future<List<Dados>> listar(String rota) async => lista(await consultar(rota));
+
+  Future<Object?> consultar(String rota) => _autenticada('GET', rota);
+
+  Future<Object?> gravar(String metodo, String rota, Dados dados) =>
+      _autenticada(metodo, rota, dados: dados);
+
+  Future<Dados> configuracaoCadastro() async =>
+      objeto(await _enviar('GET', 'api/app/cadastro'));
+
+  Future<void> cadastrar(Dados dados) async {
+    await _enviar('POST', 'api/usuarios/cadastro', dados: dados);
+  }
+
+  Future<void> solicitarCodigo(String email) async {
+    await _enviar(
+      'POST',
+      'api/usuarios/confirmacao-email/solicitar',
+      dados: {'email': email},
+    );
+  }
+
+  Future<void> confirmarEmail(String email, String codigo) async {
+    await _enviar(
+      'POST',
+      'api/usuarios/confirmacao-email',
+      dados: {'email': email, 'codigo': codigo},
+    );
+  }
+
+  Future<void> recuperarSenha(String email) async {
+    await _enviar(
+      'POST',
+      'api/autenticacao/recuperar-senha',
+      dados: {'email': email},
+    );
+  }
+
+  Future<void> redefinirSenha(String token, String senha) async {
+    await _enviar(
+      'POST',
+      'api/autenticacao/redefinir-senha',
+      dados: {'token': token, 'novaSenha': senha},
+    );
+  }
+
+  Future<Sessao> entrar(String email, String senha, String codigo) async {
+    final sessao = Sessao(
+      objeto(
+        await _enviar(
+          'POST',
+          'api/autenticacao/login',
+          dados: {
+            'email': email,
+            'senha': senha,
+            if (codigo.isNotEmpty) 'segundoFator': codigo,
+          },
+        ),
+      ),
+    );
+    if (!sessao.exigeTrocaSenha) {
+      _geracao++;
+      _sessao = sessao;
+      _sessaoExpirada = false;
+      notifyListeners();
+    }
+    return sessao;
+  }
+
+  Future<void> trocarSenhaObrigatoria(
+    Sessao sessao,
+    String senhaAtual,
+    String novaSenha,
+  ) async {
+    await _enviar(
+      'POST',
+      'api/autenticacao/trocar-senha-obrigatoria',
+      token: sessao.acesso,
+      dados: {'senhaAtual': senhaAtual, 'novaSenha': novaSenha},
+    );
+  }
+
+  Future<void> sair() async {
+    if (_sessao == null) return;
+    final geracao = _geracao;
+    await _autenticada('POST', 'api/autenticacao/logout');
+    if (_geracao == geracao) _limparSessao();
+  }
+
+  Future<Object?> _autenticada(
+    String metodo,
+    String rota, {
+    Dados? dados,
+  }) async {
+    final anterior = _sessao;
+    if (anterior == null) throw const ApiFalha('Entre para continuar.');
+    final geracao = _geracao;
+    try {
+      return await _enviar(metodo, rota, dados: dados, token: anterior.acesso);
+    } on ApiFalha catch (erro) {
+      if (erro.status != 401 || geracao != _geracao) rethrow;
+      final atual = await _atualizarSessao(anterior);
+      if (atual == null || geracao != _geracao) {
+        throw const ApiFalha('Sua sessão expirou. Entre novamente.');
+      }
+      try {
+        return await _enviar(metodo, rota, dados: dados, token: atual.acesso);
+      } on ApiFalha catch (erro) {
+        if (erro.status == 401 && identical(_sessao, atual))
+          _limparSessao(expirada: true);
+        rethrow;
+      }
+    }
+  }
+
+  Future<Sessao?> _atualizarSessao(Sessao anterior) async {
+    // Uma renovação por sessão evita reapresentar um refresh token rotacionado.
+    if (!identical(_sessao, anterior)) return _sessao;
+    if (identical(_renovandoSessao, anterior)) return _renovacao!;
+
+    _renovandoSessao = anterior;
+    final futuro = _renovar(anterior);
+    _renovacao = futuro;
+    try {
+      return await futuro;
+    } finally {
+      if (identical(_renovacao, futuro)) {
+        _renovandoSessao = null;
+        _renovacao = null;
+      }
+    }
+  }
+
+  Future<Sessao?> _renovar(Sessao anterior) async {
+    try {
+      final nova = Sessao(
+        objeto(
+          await _enviar(
+            'POST',
+            'api/autenticacao/renovar',
+            dados: {'refreshToken': anterior.renovacao},
+          ),
+        ),
+      );
+      if (!identical(_sessao, anterior)) return null;
+      if (nova.exigeTrocaSenha) {
+        _limparSessao(expirada: true);
+        return null;
+      }
+      _sessao = nova;
+      return nova;
+    } on ApiFalha catch (erro) {
+      if (erro.status != 401 && erro.status != 400) rethrow;
+      if (identical(_sessao, anterior)) _limparSessao(expirada: true);
+      return null;
+    }
+  }
+
+  void _limparSessao({bool expirada = false}) {
+    if (_sessao == null) return;
+    _geracao++;
+    _sessao = null;
+    _sessaoExpirada = expirada;
+    notifyListeners();
+  }
+
+  Future<Object?> _enviar(
+    String metodo,
+    String rota, {
+    Dados? dados,
+    String? token,
+  }) async {
+    final base = _base;
+    if (base == null) {
+      throw const ApiFalha(
+        'Configure PARALLELME_API_BASE_URL com o endereço HTTPS da API.',
+      );
+    }
+    final pedido = http.Request(metodo, base.resolve(rota))
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json';
+    if (token != null) pedido.headers['Authorization'] = 'Bearer $token';
+    if (dados != null) {
+      pedido.headers['Content-Type'] = 'application/json; charset=utf-8';
+      pedido.body = jsonEncode(dados);
+    }
+
+    final http.Response resposta;
+    try {
+      resposta = await _http
+          .send(pedido)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw const ApiFalha('A API demorou a responder. Tente novamente.');
+    } on http.ClientException {
+      throw const ApiFalha('Não foi possível conectar à API.');
+    }
+
+    final status = resposta.statusCode;
+    Object? resultado;
+    try {
+      if (resposta.bodyBytes.isNotEmpty) {
+        resultado = jsonDecode(utf8.decode(resposta.bodyBytes));
+      }
+    } on FormatException {
+      if (status >= 200 && status < 300) {
+        throw const ApiFalha('A API retornou um formato inesperado.');
+      }
+    }
+    if (status >= 200 && status < 300) return resultado;
+
+    final falha = resultado is Dados ? resultado : <String, dynamic>{};
+    final codigo = (falha['codigo'] ?? falha['code']) as String?;
+    final mensagem = switch (codigo) {
+      'CONFIRMACAO_EMAIL_INVALIDA' => 'O código é inválido ou expirou.',
+      'RECUPERACAO_SENHA_INVALIDA' =>
+        'O código de recuperação é inválido ou expirou.',
+      'VIDA_LIMITE_ATINGIDO' => 'Você atingiu o limite de realidades da conta.',
+      'VIDA_CAPACIDADE_INDISPONIVEL' =>
+        'A capacidade da conta está indisponível agora.',
+      'VIDA_VERSAO_DESATUALIZADA' ||
+      'HISTORIA_VERSAO_DESATUALIZADA' ||
+      'MEMORIA_VERSAO_DESATUALIZADA' =>
+        'Este registro foi alterado. Feche e abra o item para ver a versão atual.',
+      _ => switch (status) {
+        401 =>
+          falha['mensagem'] as String? ??
+              'Confira suas credenciais e tente novamente.',
+        403 => 'Você não tem permissão para esta ação.',
+        404 => 'O recurso solicitado não está disponível.',
+        409 => 'Os dados mudaram. Atualize a tela e tente novamente.',
+        429 => 'Muitas solicitações. Aguarde antes de tentar novamente.',
+        400 =>
+          (falha['mensagem'] ?? falha['detail']) as String? ??
+              'Confira os dados informados e tente novamente.',
+        _ => 'A API está indisponível no momento.',
+      },
+    };
+    throw ApiFalha(mensagem, status: status, codigo: codigo);
+  }
+
+  @override
+  void dispose() {
+    _http.close();
+    super.dispose();
+  }
+}
