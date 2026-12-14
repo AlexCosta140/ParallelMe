@@ -125,6 +125,9 @@ class ParallelMeApi extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<Object?> consultarStatus(String caminho) =>
+      _enviar('GET', 'api/status/$caminho');
+
   Future<List<Dados>> listar(String rota) async => lista(await consultar(rota));
 
   Future<Object?> consultar(String rota) => _autenticada('GET', rota);

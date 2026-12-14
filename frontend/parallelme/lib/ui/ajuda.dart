@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'status_servico.dart';
 
 const _suporte = 'api/suporte';
 
@@ -44,7 +45,17 @@ class _AjudaTelaState extends State<AjudaTela> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Central de Ajuda')),
+    appBar: AppBar(
+      title: const Text('Central de Ajuda'),
+      actions: [
+        IconButton(
+          tooltip: 'Status do serviço',
+          icon: const Icon(Icons.monitor_heart_outlined),
+          onPressed: () =>
+              _abrir<void>(context, StatusServicoTela(api: widget.api)),
+        ),
+      ],
+    ),
     body: ListaPaginada(
       api: widget.api,
       versao: _versao,

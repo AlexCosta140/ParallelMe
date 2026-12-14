@@ -457,6 +457,7 @@ class ListaPaginada extends StatefulWidget {
     this.cabecalho = const [],
     this.versao = 0,
     this.tamanhoPagina = 30,
+    this.carregarPagina,
   });
 
   final ParallelMeApi api;
@@ -466,6 +467,7 @@ class ListaPaginada extends StatefulWidget {
   final List<Widget> cabecalho;
   final int versao;
   final int tamanhoPagina;
+  final Future<List<Dados>> Function(int)? carregarPagina;
 
   @override
   State<ListaPaginada> createState() => _ListaPaginadaState();
@@ -476,6 +478,8 @@ class _ListaPaginadaState extends State<ListaPaginada> {
   late Future<List<Dados>> _dados = _carregar();
 
   Future<List<Dados>> _carregar() {
+    final carregar = widget.carregarPagina;
+    if (carregar != null) return carregar(_pagina);
     final uri = Uri.parse(widget.rota);
     return widget.api.listar(
       uri
