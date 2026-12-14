@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'configuracoes_vida.dart';
 import 'conta.dart';
 import 'convites.dart';
 import 'cosmos.dart';
+import 'editor_vida.dart';
 import 'missoes.dart';
 import 'realidade.dart';
 
@@ -17,13 +19,17 @@ class MultiversoTela extends StatefulWidget {
 
 class _MultiversoTelaState extends State<MultiversoTela> {
   int _aba = 0;
+  bool _incluirInativas = false;
   late Future<Dados> _conta = widget.api.obter('api/app/conta');
-  late Future<Dados> _vidas = widget.api.obter('api/vidas');
+  late Future<Dados> _vidas = _carregarVidas();
+
+  Future<Dados> _carregarVidas() => widget.api.obter(
+    _incluirInativas ? 'api/vidas?incluirInativas=true' : 'api/vidas',
+  );
 
   void _recarregarConta() =>
       setState(() => _conta = widget.api.obter('api/app/conta'));
-  void _recarregarVidas() =>
-      setState(() => _vidas = widget.api.obter('api/vidas'));
+  void _recarregarVidas() => setState(() => _vidas = _carregarVidas());
   void _selecionar(int aba) {
     if (_aba == aba) return;
     setState(() => _aba = aba);
@@ -64,11 +70,18 @@ class _MultiversoTelaState extends State<MultiversoTela> {
 
   Future<void> _criar(String usuarioId) async {
     final id = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => _NovaRealidade(api: widget.api)),
+      MaterialPageRoute(builder: (_) => EditorVidaTela(api: widget.api)),
     );
     if (id == null || !mounted) return;
     _recarregarVidas();
     await _abrir(id, usuarioId);
+  }
+
+  Future<void> _lixeira() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => LixeiraVidasTela(api: widget.api)),
+    );
+    if (mounted) _recarregarVidas();
   }
 
   @override
@@ -221,6 +234,27 @@ class _MultiversoTelaState extends State<MultiversoTela> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilterChip(
+                label: const Text('Mostrar inativas'),
+                selected: _incluirInativas,
+                onSelected: (incluir) => setState(() {
+                  _incluirInativas = incluir;
+                  _vidas = _carregarVidas();
+                }),
+              ),
+              TextButton.icon(
+                onPressed: _lixeira,
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Lixeira de realidades'),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           if (!podeCriar) ...[
             Aviso(
@@ -347,7 +381,8 @@ class _Portal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final proprietaria = vida['souProprietario'] == true;
-    final cor = proprietaria ? ciano : violeta;
+    final inativa = vida['statusVida'] == 2;
+    final cor = corVida(vida['cor'], padrao: proprietaria ? ciano : violeta);
     final categoria = vida['categoria'];
     final descricao = vida['descricao'] as String?;
     return Card(
@@ -367,7 +402,7 @@ class _Portal extends StatelessWidget {
                   color: cor.withValues(alpha: .09),
                   border: Border.all(color: cor.withValues(alpha: .45)),
                 ),
-                child: Icon(Icons.blur_circular_rounded, color: cor),
+                child: Icon(iconeVida(vida['icone']), color: cor),
               ),
               const SizedBox(height: 14),
               Text(
@@ -385,7 +420,9 @@ class _Portal extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      categoria is Dados
+                      inativa
+                          ? 'Inativa'
+                          : categoria is Dados
                           ? categoria['nome'] as String
                           : proprietaria
                           ? 'Minha realidade'
@@ -402,128 +439,4 @@ class _Portal extends StatelessWidget {
       ),
     );
   }
-}
-
-class _NovaRealidade extends StatefulWidget {
-  const _NovaRealidade({required this.api});
-  final ParallelMeApi api;
-
-  @override
-  State<_NovaRealidade> createState() => _NovaRealidadeState();
-}
-
-class _NovaRealidadeState extends State<_NovaRealidade> {
-  final _form = GlobalKey<FormState>();
-  final _nome = TextEditingController();
-  final _descricao = TextEditingController();
-  late Future<List<Dados>> _categorias = widget.api.listar(
-    'api/vidas/categorias',
-  );
-  String? _categoria;
-  String? _erro;
-  bool _ocupado = false;
-
-  @override
-  void dispose() {
-    _nome.dispose();
-    _descricao.dispose();
-    super.dispose();
-  }
-
-  Future<void> _salvar() async {
-    if (_ocupado || !_form.currentState!.validate()) return;
-    setState(() {
-      _ocupado = true;
-      _erro = null;
-    });
-    try {
-      final dados = objeto(
-        await widget.api.gravar('POST', 'api/vidas', {
-          'nome': _nome.text.trim(),
-          'descricao': _descricao.text.trim(),
-          'categoriaVidaId': _categoria,
-        }),
-      );
-      if (mounted) Navigator.of(context).pop(dados['vidaId'] as String);
-    } catch (erro) {
-      if (mounted)
-        setState(() {
-          _ocupado = false;
-          _erro = erroVisivel(erro);
-        });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Nova realidade')),
-    body: Form(
-      key: _form,
-      child: ColunaCentral(
-        largura: 620,
-        children: [
-          if (_erro != null) ...[
-            Aviso(_erro!, erro: true),
-            const SizedBox(height: 14),
-          ],
-          TextFormField(
-            controller: _nome,
-            maxLength: 120,
-            enabled: !_ocupado,
-            validator: obrigatorio,
-            decoration: const InputDecoration(labelText: 'Nome da realidade'),
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _descricao,
-            maxLength: 1000,
-            minLines: 3,
-            maxLines: 6,
-            enabled: !_ocupado,
-            decoration: const InputDecoration(
-              labelText: 'Descrição (opcional)',
-            ),
-          ),
-          const SizedBox(height: 12),
-          FutureBuilder(
-            future: _categorias,
-            builder: (context, estado) {
-              if (estado.connectionState != ConnectionState.done)
-                return const LinearProgressIndicator();
-              if (!estado.hasData)
-                return OutlinedButton.icon(
-                  onPressed: () => setState(
-                    () =>
-                        _categorias = widget.api.listar('api/vidas/categorias'),
-                  ),
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Recarregar categorias'),
-                );
-              return DropdownButtonFormField<String>(
-                initialValue: _categoria ?? '',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Categoria'),
-                items: [
-                  const DropdownMenuItem(
-                    value: '',
-                    child: Text('Sem categoria'),
-                  ),
-                  for (final categoria in estado.data!)
-                    DropdownMenuItem(
-                      value: categoria['categoriaVidaId'] as String,
-                      child: Text(categoria['nome'] as String),
-                    ),
-                ],
-                onChanged: _ocupado
-                    ? null
-                    : (valor) => _categoria = valor == '' ? null : valor,
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          AcaoPrincipal('Criar realidade', acao: _salvar, ocupado: _ocupado),
-        ],
-      ),
-    ),
-  );
 }

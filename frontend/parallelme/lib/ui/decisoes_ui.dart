@@ -27,14 +27,17 @@ String horarioFormatado(BuildContext context, String data) {
       '${formatar.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
 }
 
-Future<DateTime?> escolherPrazo(BuildContext context, DateTime? atual) =>
-    showDatePicker(
-      context: context,
-      initialDate: atual ?? DateTime.now(),
-      firstDate: DateTime(1),
-      lastDate: DateTime(9999, 12, 31),
-      helpText: 'Selecione o prazo',
-    );
+Future<DateTime?> escolherPrazo(
+  BuildContext context,
+  DateTime? atual, {
+  String ajuda = 'Selecione o prazo',
+}) => showDatePicker(
+  context: context,
+  initialDate: atual ?? DateTime.now(),
+  firstDate: DateTime(1),
+  lastDate: DateTime(9999, 12, 31),
+  helpText: ajuda,
+);
 
 Future<bool> confirmarAcao(
   BuildContext context,

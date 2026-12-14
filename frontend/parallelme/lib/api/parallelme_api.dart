@@ -340,6 +340,18 @@ class ParallelMeApi extends ChangeNotifier {
       'VIDA_LIMITE_ATINGIDO' => 'Você atingiu o limite de realidades da conta.',
       'VIDA_CAPACIDADE_INDISPONIVEL' =>
         'A capacidade da conta está indisponível agora.',
+      'VIDA_CATEGORIA_INDISPONIVEL' =>
+        'A categoria selecionada está indisponível. Escolha outra categoria.',
+      'VIDA_INATIVA' => 'Reative a realidade para editar seus dados.',
+      'VIDA_NOME_CONFIRMACAO_INVALIDO' =>
+        'O nome informado não corresponde ao nome atual da realidade.',
+      'VIDA_EXCLUSAO_JA_SOLICITADA' => 'Esta realidade já está na lixeira.',
+      'VIDA_PRAZO_RECUPERACAO_EXPIRADO' =>
+        'O prazo para recuperar esta realidade terminou.',
+      'VIDA_RECUPERACAO_NAO_PERMITIDA' =>
+        'Esta realidade já mudou de estado. Atualize a lixeira.',
+      'PESQUISA_FILTROS_INVALIDOS' =>
+        'Informe uma palavra-chave com pelo menos dois caracteres e revise o período.',
       'CONVITES_LIMITE_ATINGIDO' =>
         'Esta realidade atingiu o limite de convites pendentes.',
       'CONVITE_AGUARDAR_REENVIO' =>

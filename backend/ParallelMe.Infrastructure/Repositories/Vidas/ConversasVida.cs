@@ -198,30 +198,48 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
     }
 
     public async Task<IReadOnlyList<ResultadoPesquisaVida>?> PesquisarAsync(Guid usuario, Guid vida, string termo,
-        Guid? categoria, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct, string? tipo = null)
+        Guid? categoria, DateOnly? de, DateOnly? ate, int pagina, CancellationToken ct, string? tipo = null,
+        byte? visibilidade = null)
     {
         var acesso = Seguranca.VidasAcessiveis(usuario, vida);
         if (!await acesso.AnyAsync(ct))
             return null;
-        return await ResultadosPesquisa(usuario, vida, termo, categoria, de, ate, tipo, acesso)
+        return await ResultadosPesquisa(usuario, vida, termo, categoria, de, ate, tipo, acesso, visibilidade)
             .OrderByDescending(r => r.DataReferencia).ThenBy(r => r.Tipo).ThenBy(r => r.Id)
             .ThenBy(r => r.CompartilhamentoId).Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
 
     public async Task<ResumoPesquisaVida?> ResumirPesquisaAsync(Guid usuario, Guid vida, string termo, Guid? categoria,
-        DateOnly? de, DateOnly? ate, CancellationToken ct)
+        DateOnly? de, DateOnly? ate, CancellationToken ct, byte? visibilidade = null)
     {
         var acesso = Seguranca.VidasAcessiveis(usuario, vida);
         if (!await acesso.AnyAsync(ct))
             return null;
-        var totais = await ResultadosPesquisa(usuario, vida, termo, categoria, de, ate, null, acesso)
+        var totais = await ResultadosPesquisa(usuario, vida, termo, categoria, de, ate, null, acesso, visibilidade)
             .GroupBy(r => r.Tipo).Select(r => new { Tipo = r.Key, Total = r.LongCount() })
             .ToDictionaryAsync(r => r.Tipo, r => r.Total, ct);
         return new(totais.GetValueOrDefault("historia"), totais.GetValueOrDefault("memoria"), totais.GetValueOrDefault("conversa"));
     }
 
+    public async Task<PontoConversaPesquisa?> LocalizarNaConversaAsync(Guid usuario, Guid vida, Guid conversa,
+        Guid? compartilhamento, string termo, CancellationToken ct)
+    {
+        var fontes = Conversas(usuario, vida)
+            .Where(c => c.ConversaId == conversa && c.CompartilhamentoId == compartilhamento);
+        var acessivel = await fontes.SingleOrDefaultAsync(ct);
+        if (acessivel is null)
+            return null;
+
+        var ponto = await MensagensVisiveis(fontes, conversa, compartilhamento)
+            .Where(m => m.Conteudo.Contains(termo))
+            .OrderByDescending(m => m.NumeroSequencial)
+            .Select(m => new { m.MensagemId, m.NumeroSequencial })
+            .FirstOrDefaultAsync(ct);
+        return new(acessivel, ponto?.MensagemId, ponto?.NumeroSequencial);
+    }
+
     private IQueryable<ResultadoPesquisaVida> ResultadosPesquisa(Guid usuario, Guid vida, string termo, Guid? categoria,
-        DateOnly? de, DateOnly? ate, string? tipo, IQueryable<Vida> acesso)
+        DateOnly? de, DateOnly? ate, string? tipo, IQueryable<Vida> acesso, byte? visibilidade)
     {
         DateTime? inicio = de?.ToDateTime(TimeOnly.MinValue);
         DateTime? fim = ate is DateOnly ultimo && ultimo < DateOnly.MaxValue ? ultimo.AddDays(1).ToDateTime(TimeOnly.MinValue) : null;
@@ -232,6 +250,7 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
                    COALESCE(CAST(h.DataAcontecimento AS datetime2(3)), h.DataCriacao) AS DataReferencia
             FROM vidas.Historias h
             WHERE ({tipo} IS NULL OR {tipo} = 'historia') AND h.VidaId = {vida} AND h.StatusHistoria = 1 AND (h.Visibilidade = 1 OR h.CriadoPorUsuarioId = {usuario})
+                AND ({visibilidade} IS NULL OR h.Visibilidade = {visibilidade})
                 AND (CHARINDEX({termo}, h.Titulo) > 0 OR CHARINDEX({termo}, h.Conteudo) > 0)
 
             UNION ALL
@@ -239,6 +258,7 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
             SELECT m.MemoriaId, NULL, 'memoria', m.Titulo, m.CategoriaId, m.DataCriacao
             FROM memorias.Memorias m
             WHERE ({tipo} IS NULL OR {tipo} = 'memoria') AND m.VidaId = {vida} AND m.StatusMemoria = 1 AND (m.Visibilidade = 1 OR m.CriadoPorUsuarioId = {usuario})
+                AND ({visibilidade} IS NULL OR m.Visibilidade = {visibilidade})
                 AND (CHARINDEX({termo}, m.Titulo) > 0 OR CHARINDEX({termo}, m.Conteudo) > 0)
 
             UNION ALL
@@ -248,7 +268,9 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
             FROM ia.ConversasAcessiveis({usuario}, {vida}) c
             JOIN ia.Conversas fonte ON fonte.ConversaId = c.ConversaId
             LEFT JOIN ia.ConversaCompartilhamentos s ON s.CompartilhamentoId = c.CompartilhamentoId
-            WHERE ({tipo} IS NULL OR {tipo} = 'conversa') AND (CHARINDEX({termo}, c.Titulo) > 0
+            WHERE ({tipo} IS NULL OR {tipo} = 'conversa') AND ({visibilidade} IS NULL
+                OR ({visibilidade} = 1 AND c.CompartilhamentoId IS NOT NULL)
+                OR ({visibilidade} = 2 AND c.CompartilhamentoId IS NULL)) AND (CHARINDEX({termo}, c.Titulo) > 0
                 OR (c.Modo <> 2 AND EXISTS (SELECT 1 FROM ia.Mensagens m
                     WHERE m.ConversaId = c.ConversaId AND m.Papel IN (2,3) AND m.StatusMensagem = 1
                         AND CHARINDEX({termo}, m.Conteudo) > 0))

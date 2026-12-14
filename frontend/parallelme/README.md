@@ -71,3 +71,17 @@ As solicitações de transferência de propriedade aparecem em **Participantes �
 Transferências** para o proprietário que solicitou e para o destinatário.
 A transferência depende do aceite e da capacidade disponível na conta do
 destinatário.
+
+## Pesquisa, configurações e lixeira
+
+Em uma realidade ativa, abra **Pesquisar nesta realidade**. A busca aceita
+palavras-chave em histórias, memórias ou conversas, com filtros por categoria,
+período e visibilidade. Os resultados respeitam as permissões da conta. Quando
+a palavra aparece numa conversa, a tela abre na ocorrência mais recente entre
+as mensagens acessíveis e permite voltar às mensagens recentes.
+
+O proprietário pode abrir **Configurações** para alterar nome, descrição,
+categoria, ícone e cor, inativar ou reativar a realidade e enviá-la à lixeira.
+No **Meu Multiverso**, use **Mostrar inativas** para encontrá-las e **Lixeira de
+realidades** para recuperar uma realidade antes do prazo indicado pela API.
+A recuperação e a reativação dependem de uma vaga disponível na conta.
