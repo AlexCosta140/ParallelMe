@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'arquivos_realidade.dart';
 import 'bifurcacoes.dart';
+import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conversas.dart';
 import 'cosmos.dart';
@@ -80,6 +81,32 @@ class _RealidadeTelaState extends State<RealidadeTela> {
         final descricao = vida['descricao'] as String?;
         return ColunaCentral(
           children: [
+            if (vida['imagemCapaUrl'] != null)
+              CapaRealidade(
+                key: ValueKey(vida['versaoRegistro']),
+                api: widget.api,
+                rotaVida: _rota,
+                altura: 240,
+              ),
+            if (proprietaria && ativa)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => EditarCapaRealidadeTela(
+                          api: widget.api,
+                          rotaVida: _rota,
+                        ),
+                      ),
+                    );
+                    if (mounted) setState(() => _inicio = _carregar());
+                  },
+                  icon: const Icon(Icons.photo_outlined),
+                  label: const Text('Gerenciar capa da realidade'),
+                ),
+              ),
             PainelCosmos(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
