@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'arquivos_realidade.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
@@ -213,7 +214,28 @@ class _RegistroTelaState extends State<RegistroTela> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.tipo.nome)),
+    appBar: AppBar(
+      title: Text(widget.tipo.nome),
+      actions: [
+        if (widget.tipo == TipoRegistro.historia)
+          IconButton(
+            tooltip: 'Arquivos desta história',
+            icon: const Icon(Icons.folder_open_rounded),
+            onPressed: () {
+              final segmentos = Uri.parse(widget.rota).pathSegments;
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ArquivosRealidadeTela(
+                    api: widget.api,
+                    rotaVida: segmentos.take(3).join('/'),
+                    historiaId: segmentos.last,
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    ),
     body: Leitura(
       futuro: _dados,
       recarregar: () => setState(() => _dados = widget.api.obter(widget.rota)),

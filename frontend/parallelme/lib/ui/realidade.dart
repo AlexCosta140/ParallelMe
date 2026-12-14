@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'arquivos_realidade.dart';
 import 'bifurcacoes.dart';
 import 'configuracoes_vida.dart';
 import 'conversas.dart';
@@ -164,6 +165,31 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                           usuarioId: widget.usuarioId,
                           edita: edita,
                           inicio: dados,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    leading: const Icon(
+                      Icons.folder_open_rounded,
+                      color: ciano,
+                    ),
+                    title: const Text('Arquivos da realidade'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => ArquivosRealidadeTela(
+                          api: widget.api,
+                          rotaVida: _rota,
                         ),
                       ),
                     ),
