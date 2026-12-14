@@ -60,7 +60,7 @@ class ComercialTela extends StatelessWidget {
         children: [
           _Assinatura(api: api),
           _Planos(api: api),
-          _PacotesCreditos(api: api),
+          _Creditos(api: api),
           _Pagamentos(api: api),
         ],
       ),
@@ -393,6 +393,203 @@ class _Campo extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Text('$rotulo · $valor'),
+  );
+}
+
+String _quantidadeCreditos(BuildContext context, Object? valor) => valor is int
+    ? MaterialLocalizations.of(context).formatDecimal(valor)
+    : 'Indisponível';
+
+class _Creditos extends StatefulWidget {
+  const _Creditos({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_Creditos> createState() => _CreditosState();
+}
+
+class _CreditosState extends State<_Creditos> {
+  late Future<Dados> _saldo = _carregar();
+
+  Future<Dados> _carregar() => widget.api.obter('$_rota/creditos/saldo');
+
+  void _atualizar() => setState(() => _saldo = _carregar());
+
+  Future<void> _abrirPacotes() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Pacotes de créditos')),
+          body: _PacotesCreditos(api: widget.api),
+        ),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => ColunaCentral(
+    largura: 860,
+    children: [
+      FutureBuilder<Dados>(
+        future: _saldo,
+        builder: (context, estado) {
+          if (estado.connectionState != ConnectionState.done) {
+            return const LinearProgressIndicator();
+          }
+          if (estado.hasError) {
+            return Aviso(erroVisivel(estado.error), erro: true);
+          }
+          final saldo = estado.data!;
+          final mensais = saldo['creditosMensaisRestantes'] as int;
+          final adicionais = saldo['creditosAdicionais'] as int;
+          return PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Créditos disponíveis',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _quantidadeCreditos(context, mensais + adicionais),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.headlineLarge?.copyWith(color: ciano),
+                ),
+                _Campo(
+                  'Restantes do plano',
+                  _quantidadeCreditos(context, mensais),
+                ),
+                _Campo('Adicionais', _quantidadeCreditos(context, adicionais)),
+                if (saldo['cicloCreditoId'] != null) ...[
+                  const Divider(),
+                  _Campo(
+                    'Concedidos no ciclo',
+                    _quantidadeCreditos(context, saldo['creditosConcedidos']),
+                  ),
+                  _Campo(
+                    'Período',
+                    "${_data(context, saldo['inicioCiclo'])} a ${_data(context, saldo['fimCiclo'])}",
+                  ),
+                ] else
+                  const Text('Sem ciclo mensal ativo.'),
+              ],
+            ),
+          );
+        },
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          FilledButton.tonalIcon(
+            onPressed: _abrirPacotes,
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            label: const Text('Ver pacotes'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _ExtratoCreditos(api: widget.api),
+              ),
+            ),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('Histórico de consumo'),
+          ),
+          IconButton(
+            onPressed: _atualizar,
+            tooltip: 'Atualizar saldo',
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _ExtratoCreditos extends StatelessWidget {
+  const _ExtratoCreditos({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Histórico de consumo')),
+    body: ListaPaginada(
+      api: api,
+      rota: '$_rota/creditos/consumo',
+      vazia: 'Nenhum consumo de créditos registrado.',
+      montar: (operacoes) => Column(
+        children: [
+          for (final operacao in operacoes)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.bolt_outlined, color: ciano),
+                title: Text(_estado(operacao['status'])),
+                subtitle: Text(
+                  [
+                    _data(context, operacao['dataInicio']),
+                    if (operacao['creditosConsumidos'] != null)
+                      "${_quantidadeCreditos(context, operacao['creditosConsumidos'])} créditos consumidos"
+                    else
+                      "${_quantidadeCreditos(context, operacao['creditosReservados'])} créditos reservados",
+                  ].join(' · '),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _ConsumoCredito(operacao: operacao),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ConsumoCredito extends StatelessWidget {
+  const _ConsumoCredito({required this.operacao});
+  final Dados operacao;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Detalhe do consumo')),
+    body: ColunaCentral(
+      largura: 740,
+      children: [
+        PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _estado(operacao['status']),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 12),
+              _Campo(
+                'Créditos reservados',
+                _quantidadeCreditos(context, operacao['creditosReservados']),
+              ),
+              if (operacao['creditosConsumidos'] != null)
+                _Campo(
+                  'Créditos consumidos',
+                  _quantidadeCreditos(context, operacao['creditosConsumidos']),
+                ),
+              _Campo('Início', _data(context, operacao['dataInicio'])),
+              if (operacao['dataConclusao'] != null)
+                _Campo('Conclusão', _data(context, operacao['dataConclusao'])),
+              const SizedBox(height: 12),
+              const Text('Identificador da operação'),
+              SelectableText(operacao['operacaoId'] as String),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }
 
