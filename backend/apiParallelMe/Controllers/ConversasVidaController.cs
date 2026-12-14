@@ -92,14 +92,19 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
     [HttpGet("conversas/{conversaId:guid}/mensagens")]
     public async Task<IActionResult> Mensagens(Guid vidaId, Guid conversaId, Guid? compartilhamentoId,
         [Range(1, 10000)] int pagina = 1, CancellationToken ct = default, bool maisRecentes = false,
-        [Range(typeof(long), "1", "9223372036854775807")] long? antesDe = null)
+        [Range(typeof(long), "1", "9223372036854775807")] long? antesDe = null, bool informarSimulacao = false)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
 
         var itens = await conversas.MensagensAsync(usuario, vidaId, conversaId, compartilhamentoId, pagina, ct,
             maisRecentes, antesDe);
-        return itens is null ? NotFound() : Ok(itens);
+        if (itens is null)
+            return NotFound();
+
+        return informarSimulacao
+            ? Ok(new { Mensagens = itens, SimulacaoHabilitada = SimulacaoHabilitada() })
+            : Ok(itens);
     }
 
     [HttpGet("conversas/{conversaId:guid}/resumo")]

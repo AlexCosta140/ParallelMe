@@ -75,6 +75,7 @@ class _ConversaSalaState extends State<ConversaSala> {
   late final _compartilhamento = widget.item['compartilhamentoId'] as String?;
   bool _buscando = false;
   bool _abriu = false;
+  bool _simulacaoHabilitada = false;
   bool _maisAntigas = false;
   int _leitura = 0;
   String? _erroHistorico;
@@ -86,8 +87,9 @@ class _ConversaSalaState extends State<ConversaSala> {
   bool _alterando = false;
 
   bool get _arquivada => _item['statusConversa'] == 2;
-  bool get _podeEnviar =>
+  bool get _podeEditar =>
       widget.proprietaria && widget.edita && !_arquivada && _abriu;
+  bool get _podeEnviar => _podeEditar && _simulacaoHabilitada;
   bool get _livre =>
       _pedido == null && !_enviando && !_alterando && !_interrompendo;
 
@@ -112,23 +114,33 @@ class _ConversaSalaState extends State<ConversaSala> {
       _erroHistorico = null;
     });
     try {
-      final itens = await widget.api.listar(
+      final resposta = await widget.api.consultar(
         rotaComCompartilhamento('${widget.rota}/mensagens', _compartilhamento, {
           'maisRecentes': 'true',
+          'informarSimulacao': 'true',
           if (antigas) 'antesDe': '${_mensagens.last['numeroSequencial']}',
         }),
       );
       if (!mounted || leitura != _leitura) return;
+      if (resposta is List) {
+        throw const ApiFalha(
+          'Atualize o backend para a versão com histórico e simulação do chat Flutter.',
+        );
+      }
+      final dados = objeto(resposta);
+      final itens = lista(dados['mensagens']);
       setState(() {
         if (!antigas) _mensagens.clear();
         _mensagens.addAll(itens);
         _maisAntigas = itens.length == 30;
+        _simulacaoHabilitada = dados['simulacaoHabilitada'] == true;
         _abriu = true;
       });
       if (!antigas && _rolagem.hasClients) _rolagem.jumpTo(0);
     } catch (erro) {
       if (!mounted || leitura != _leitura) return;
       setState(() {
+        _simulacaoHabilitada = false;
         if (erro is ApiFalha && (erro.status == 403 || erro.status == 404)) {
           _abriu = false;
           _mensagens.clear();
@@ -155,7 +167,7 @@ class _ConversaSalaState extends State<ConversaSala> {
   }
 
   Future<void> _executar(_Pedido pedido) async {
-    if (_enviando || _interrompendo) return;
+    if (_enviando || _interrompendo || !_podeEnviar) return;
     setState(() {
       _pedido = pedido;
       _enviando = true;
@@ -183,7 +195,11 @@ class _ConversaSalaState extends State<ConversaSala> {
         }
         if (tentativa < 2) {
           await Future<void>.delayed(Duration(seconds: tentativa == 0 ? 4 : 8));
-          if (!mounted || !identical(_pedido, pedido) || _interrompendo) return;
+          if (!mounted ||
+              !identical(_pedido, pedido) ||
+              _interrompendo ||
+              !_podeEnviar)
+            return;
         }
       }
       setState(() => _aviso = 'A resposta ainda está em processamento.');
@@ -378,7 +394,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                     MemoriasConversaTela(
                       api: widget.api,
                       rota: widget.rota,
-                      edita: _podeEnviar,
+                      edita: _podeEditar,
                       bloqueadas: _arquivada,
                     ),
                   );
@@ -407,7 +423,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                   value: 'memorias',
                   child: Text('Memórias e bloqueios'),
                 ),
-                if (_podeEnviar)
+                if (_podeEditar)
                   const PopupMenuItem(
                     value: 'personalidade',
                     child: Text('Personalidade da IA'),
@@ -496,7 +512,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                               dados: item,
                               compartilhamento: _compartilhamento,
                               proprietaria: widget.proprietaria,
-                              podeBloquear: _podeEnviar && _livre,
+                              podeBloquear: _podeEditar && _livre,
                               regenerar:
                                   _podeEnviar &&
                                       _livre &&
@@ -513,8 +529,15 @@ class _ConversaSalaState extends State<ConversaSala> {
                     padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
                     child: Aviso(_erro ?? _aviso!, erro: _erro != null),
                   ),
-                if (_podeEnviar)
+                if (_podeEnviar || (_abriu && _pedido != null))
                   _compositor()
+                else if (_podeEditar && _pedido == null)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(14, 4, 14, 14),
+                    child: Aviso(
+                      'A simulação precisa estar ativa na API para enviar mensagens.',
+                    ),
+                  )
                 else if (_abriu)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
@@ -562,7 +585,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                 children: [
                   if (!_enviando)
                     TextButton(
-                      onPressed: _interrompendo
+                      onPressed: _interrompendo || !_podeEnviar
                           ? null
                           : () => _executar(pedido),
                       child: const Text('Retomar envio'),

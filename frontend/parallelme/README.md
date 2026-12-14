@@ -44,10 +44,11 @@ A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
 
 ## Conversas com IA em desenvolvimento
 
-No backend, use `ASPNETCORE_ENVIRONMENT=Development` e
-`IA__SimulacaoLocal__Habilitada=true`. O Flutter envia os pedidos da conversa
-em modo exclusivo de simulação. Se o simulador estiver desativado, a API
-recusa esses pedidos antes de reservar créditos ou chamar um provedor.
+Execute o backend da mesma branch do chat Flutter com
+`ASPNETCORE_ENVIRONMENT=Development` e `IA__SimulacaoLocal__Habilitada=true`.
+O Flutter habilita o envio após confirmar a simulação na API e envia os pedidos
+em modo exclusivo de simulação. A API também confirma esse modo antes de
+reservar créditos ou chamar um provedor.
 
 O simulador usa respostas fixas para percorrer o fluxo de conversa sem chave da
 OpenAI. Ele ainda usa o catálogo de modelos e as regras de saldo internas do
