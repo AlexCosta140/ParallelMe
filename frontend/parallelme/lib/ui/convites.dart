@@ -1,0 +1,433 @@
+import 'package:flutter/material.dart';
+
+import '../api/parallelme_api.dart';
+import 'cosmos.dart';
+import 'decisoes_ui.dart';
+import 'participacao_ui.dart';
+
+const _statusConvite = {
+  1: ('Pendente', ambarMissao),
+  2: ('Aceito', verdeMissao),
+  3: ('Recusado', mutado),
+  4: ('Expirado', mutado),
+  5: ('Revogado', mutado),
+};
+
+class ConvitesRealidadeTela extends StatefulWidget {
+  const ConvitesRealidadeTela({
+    super.key,
+    required this.api,
+    required this.rotaVida,
+    required this.vidaNome,
+  });
+
+  final ParallelMeApi api;
+  final String rotaVida;
+  final String vidaNome;
+
+  @override
+  State<ConvitesRealidadeTela> createState() => _ConvitesRealidadeTelaState();
+}
+
+class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
+  int _versao = 0;
+  bool _ocupado = false;
+  String? _erro;
+  String get _rota => '${widget.rotaVida}/convites';
+
+  Future<void> _enviar([Dados? anterior]) async {
+    final enviou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _NovoConviteTela(api: widget.api, rota: _rota, anterior: anterior),
+      ),
+    );
+    if (enviou == true && mounted) {
+      setState(() {
+        _versao++;
+        _erro = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Convite na fila de envio por e-mail.')),
+      );
+    }
+  }
+
+  Future<void> _revogar(Dados convite) async {
+    if (_ocupado ||
+        !await confirmarAcao(
+          context,
+          'Revogar convite?',
+          'O código enviado para ${convite['email']} perderá a validade.',
+          'Revogar',
+        ) ||
+        !mounted ||
+        _ocupado)
+      return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.excluir('$_rota/${convite['conviteId']}');
+      if (!mounted) return;
+      setState(() => _versao++);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Convite revogado.')));
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Convites'),
+      actions: [
+        IconButton(
+          tooltip: 'Atualizar convites',
+          icon: const Icon(Icons.refresh_rounded),
+          onPressed: _ocupado
+              ? null
+              : () => setState(() {
+                  _versao++;
+                  _erro = null;
+                }),
+        ),
+      ],
+    ),
+    body: ListaPaginada(
+      api: widget.api,
+      rota: _rota,
+      versao: _versao,
+      vazia: 'Nenhum convite enviado nesta realidade.',
+      cabecalho: [
+        PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.mail_outline_rounded, color: violeta, size: 32),
+              const SizedBox(height: 10),
+              Text(
+                widget.vidaNome,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'O código é enviado ao e-mail convidado. O acesso começa após o aceite.',
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _ocupado ? null : () => _enviar(),
+                icon: const Icon(Icons.person_add_alt_outlined),
+                label: const Text('Novo convite'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (_erro != null) ...[
+          Aviso(_erro!, erro: true),
+          const SizedBox(height: 14),
+        ],
+      ],
+      montar: (itens) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final item in itens) _cartao(item)],
+      ),
+    ),
+  );
+
+  Widget _cartao(Dados item) {
+    final estado = item['status'];
+    final (texto, cor) =
+        _statusConvite[estado] ?? ('Situação indisponível', mutado);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: PainelCosmos(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                Text(
+                  item['email'] as String,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                StatusAcesso(texto, cor: cor),
+              ],
+            ),
+            Text(
+              [
+                if (PapelVida.de(item['papel']) case final PapelVida papel)
+                  papel.nome,
+                'Validade ${horarioFormatado(context, item['expiraEm'] as String)}',
+              ].join(' · '),
+              style: const TextStyle(color: mutado),
+            ),
+            if (estado == 1 || estado == 4)
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _ocupado ? null : () => _enviar(item),
+                    child: const Text('Enviar novo código'),
+                  ),
+                  if (estado == 1)
+                    TextButton(
+                      onPressed: _ocupado ? null : () => _revogar(item),
+                      child: const Text('Revogar'),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NovoConviteTela extends StatefulWidget {
+  const _NovoConviteTela({
+    required this.api,
+    required this.rota,
+    this.anterior,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados? anterior;
+
+  @override
+  State<_NovoConviteTela> createState() => _NovoConviteTelaState();
+}
+
+class _NovoConviteTelaState extends State<_NovoConviteTela> {
+  final _form = GlobalKey<FormState>();
+  late final _email = TextEditingController(
+    text: widget.anterior?['email'] as String?,
+  );
+  late PapelVida _papel =
+      PapelVida.de(widget.anterior?['papel']) ?? PapelVida.leitor;
+  bool _ocupado = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enviar() async {
+    if (_ocupado || !_form.currentState!.validate()) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.gravar('POST', widget.rota, {
+        'email': _email.text.trim(),
+        'papel': _papel.codigo,
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (erro) {
+      if (mounted)
+        setState(() {
+          _ocupado = false;
+          _erro = erroVisivel(erro);
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        widget.anterior == null ? 'Novo convite' : 'Enviar novo código',
+      ),
+    ),
+    body: Form(
+      key: _form,
+      child: ColunaCentral(
+        largura: 680,
+        children: [
+          if (widget.anterior?['status'] == 1) ...[
+            const Aviso(
+              'Ao enviar um novo código, o código anterior será revogado.',
+            ),
+            const SizedBox(height: 14),
+          ],
+          TextFormField(
+            controller: _email,
+            readOnly: widget.anterior != null,
+            enabled: !_ocupado,
+            keyboardType: TextInputType.emailAddress,
+            maxLength: 320,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.none,
+            decoration: const InputDecoration(
+              labelText: 'E-mail da pessoa convidada',
+            ),
+            validator: (valor) =>
+                RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(valor?.trim() ?? '')
+                ? null
+                : 'Informe um e-mail válido.',
+          ),
+          const SizedBox(height: 12),
+          SelecionarPapelVida(
+            papel: _papel,
+            alterar: _ocupado
+                ? null
+                : (papel) => setState(() => _papel = papel),
+          ),
+          const SizedBox(height: 18),
+          if (_erro != null) ...[
+            Aviso(_erro!, erro: true),
+            const SizedBox(height: 10),
+          ],
+          AcaoPrincipal('Enviar convite', ocupado: _ocupado, acao: _enviar),
+        ],
+      ),
+    ),
+  );
+}
+
+class ResponderConviteTela extends StatefulWidget {
+  const ResponderConviteTela({
+    super.key,
+    required this.api,
+    required this.email,
+  });
+
+  final ParallelMeApi api;
+  final String email;
+
+  @override
+  State<ResponderConviteTela> createState() => _ResponderConviteTelaState();
+}
+
+class _ResponderConviteTelaState extends State<ResponderConviteTela> {
+  final _form = GlobalKey<FormState>();
+  final _token = TextEditingController();
+  bool _ocupado = false;
+  bool _visivel = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _responder(bool aceitar) async {
+    if (_ocupado || !_form.currentState!.validate()) return;
+    if (!aceitar &&
+        !await confirmarAcao(
+          context,
+          'Recusar convite?',
+          'Este código deixará de poder ser usado para aceitar o convite.',
+          'Recusar',
+        ))
+      return;
+    if (!mounted || _ocupado) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.gravar('POST', 'api/vidas/convites/responder', {
+        'token': _token.text.trim(),
+        'aceitar': aceitar,
+      });
+      if (mounted) {
+        _token.clear();
+        Navigator.pop(context, aceitar);
+      }
+    } catch (erro) {
+      if (mounted)
+        setState(() {
+          _ocupado = false;
+          _erro = erro is ApiFalha && erro.status == 404
+              ? 'O convite está indisponível. Confira o código, a validade e a conta convidada.'
+              : erroVisivel(erro);
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Responder convite')),
+    body: Form(
+      key: _form,
+      child: ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.mail_outline_rounded, color: ciano, size: 34),
+                const SizedBox(height: 10),
+                Text(
+                  'Entrar em uma realidade',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text('Cole o código enviado ao endereço ${widget.email}.'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _token,
+            enabled: !_ocupado,
+            obscureText: !_visivel,
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Código de convite',
+              hintText: '64 caracteres',
+              suffixIcon: IconButton(
+                tooltip: _visivel ? 'Ocultar código' : 'Mostrar código',
+                onPressed: _ocupado
+                    ? null
+                    : () => setState(() => _visivel = !_visivel),
+                icon: Icon(
+                  _visivel
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
+            ),
+            validator: (valor) =>
+                RegExp(r'^[A-Fa-f0-9]{64}$').hasMatch(valor?.trim() ?? '')
+                ? null
+                : 'Cole o código completo de 64 caracteres.',
+          ),
+          const SizedBox(height: 16),
+          if (_erro != null) ...[
+            Aviso(_erro!, erro: true),
+            const SizedBox(height: 12),
+          ],
+          AcaoPrincipal(
+            'Aceitar convite',
+            ocupado: _ocupado,
+            acao: () => _responder(true),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _ocupado ? null : () => _responder(false),
+            child: const Text('Recusar convite'),
+          ),
+        ],
+      ),
+    ),
+  );
+}

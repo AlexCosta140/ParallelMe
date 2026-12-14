@@ -57,3 +57,17 @@ ParallelMe, então use dados e uma conta de desenvolvimento com créditos.
 Abra uma realidade e entre em **Conversas com IA**. As memórias consultadas
 aparecem junto às respostas quando a API registra sua utilização. Bloquear uma
 memória afeta respostas futuras daquela conversa.
+
+## Participantes e convites
+
+Em uma realidade, abra **Participantes** para ver os papéis e os acessos.
+O proprietário pode alterar papéis, remover acessos, enviar ou revogar
+convites e consultar o histórico. A API registra os convites na fila de e-mail.
+A entrega usa a configuração de e-mail transacional do backend.
+
+Para responder a um convite, entre na conta do endereço convidado, abra
+**Responder convite** no **Meu Multiverso** e cole o código recebido por e-mail.
+As solicitações de transferência de propriedade aparecem em **Participantes →
+Transferências** para o proprietário que solicitou e para o destinatário.
+A transferência depende do aceite e da capacidade disponível na conta do
+destinatário.

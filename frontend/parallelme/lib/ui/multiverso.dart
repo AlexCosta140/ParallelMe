@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'conta.dart';
+import 'convites.dart';
 import 'cosmos.dart';
 import 'missoes.dart';
 import 'realidade.dart';
@@ -29,16 +30,37 @@ class _MultiversoTelaState extends State<MultiversoTela> {
     if (aba != 0) _recarregarConta();
   }
 
-  Future<void> _abrir(String vidaId, String usuarioId) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => RealidadeTela(
-            api: widget.api,
-            vidaId: vidaId,
-            usuarioId: usuarioId,
-          ),
+  Future<void> _abrir(String vidaId, String usuarioId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RealidadeTela(
+          api: widget.api,
+          vidaId: vidaId,
+          usuarioId: usuarioId,
         ),
-      );
+      ),
+    );
+    if (mounted) _recarregarVidas();
+  }
+
+  Future<void> _responderConvite(String email) async {
+    final aceito = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ResponderConviteTela(api: widget.api, email: email),
+      ),
+    );
+    if (aceito == null || !mounted) return;
+    if (aceito) _recarregarVidas();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          aceito
+              ? 'Convite aceito. Consulte suas realidades no Multiverso.'
+              : 'Convite recusado.',
+        ),
+      ),
+    );
+  }
 
   Future<void> _criar(String usuarioId) async {
     final id = await Navigator.of(context).push<String>(
@@ -180,10 +202,22 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   ),
                 ],
               ),
-              FilledButton.icon(
-                onPressed: podeCriar ? () => _criar(usuarioId) : null,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Nova realidade'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _responderConvite(perfil['email'] as String),
+                    icon: const Icon(Icons.mail_outline_rounded),
+                    label: const Text('Responder convite'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: podeCriar ? () => _criar(usuarioId) : null,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Nova realidade'),
+                  ),
+                ],
               ),
             ],
           ),
