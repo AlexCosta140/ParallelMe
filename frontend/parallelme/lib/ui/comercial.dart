@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 
@@ -41,7 +42,7 @@ class ComercialTela extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Planos e pagamentos'),
@@ -50,6 +51,7 @@ class ComercialTela extends StatelessWidget {
           tabs: [
             Tab(text: 'Minha assinatura'),
             Tab(text: 'Planos'),
+            Tab(text: 'Créditos'),
             Tab(text: 'Pagamentos'),
           ],
         ),
@@ -58,6 +60,7 @@ class ComercialTela extends StatelessWidget {
         children: [
           _Assinatura(api: api),
           _Planos(api: api),
+          _PacotesCreditos(api: api),
           _Pagamentos(api: api),
         ],
       ),
@@ -263,7 +266,24 @@ class _PlanosState extends State<_Planos> {
                       context,
                     ).formatDecimal(creditos.toInt()),
                   ),
-                if (plano['disponivelParaVenda'] != true)
+                if (plano['disponivelParaVenda'] == true &&
+                    plano['valorMensal'] != null) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _Checkout(
+                          api: widget.api,
+                          tipo: 'ASSINATURA',
+                          produtoId: plano['planoId'] as String,
+                          nome: plano['nome'] as String,
+                          preco: _valor(context, plano, 'valorMensal'),
+                        ),
+                      ),
+                    ),
+                    child: const Text('Revisar contratação'),
+                  ),
+                ] else
                   const Text('Indisponível para contratação'),
               ],
             ),
@@ -371,4 +391,220 @@ class _Campo extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Text('$rotulo · $valor'),
   );
+}
+
+class _PacotesCreditos extends StatelessWidget {
+  const _PacotesCreditos({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => ListaPaginada(
+    api: api,
+    rota: '$_rota/creditos/pacotes',
+    vazia: 'Nenhum pacote de créditos disponível.',
+    montar: (pacotes) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final pacote in pacotes) ...[
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pacote['nome'] as String,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (pacote['descricao'] case final String descricao
+                    when descricao.isNotEmpty)
+                  Text(descricao),
+                _Campo(
+                  'Créditos',
+                  MaterialLocalizations.of(
+                    context,
+                  ).formatDecimal(pacote['quantidadeCreditos'] as int),
+                ),
+                _Campo('Preço', _valor(context, pacote, 'valor')),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _Checkout(
+                        api: api,
+                        tipo: 'CREDITOS',
+                        produtoId: pacote['pacoteCreditoId'] as String,
+                        nome: pacote['nome'] as String,
+                        preco: _valor(context, pacote, 'valor'),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Revisar compra'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    ),
+  );
+}
+
+class _Checkout extends StatefulWidget {
+  const _Checkout({
+    required this.api,
+    required this.tipo,
+    required this.produtoId,
+    required this.nome,
+    required this.preco,
+  });
+
+  final ParallelMeApi api;
+  final String tipo;
+  final String produtoId;
+  final String nome;
+  final String preco;
+
+  @override
+  State<_Checkout> createState() => _CheckoutState();
+}
+
+class _CheckoutState extends State<_Checkout> {
+  final _idempotencia = novoUuid();
+  Dados? _pedido;
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<void> _executar(Future<void> Function() acao) async {
+    if (_ocupado) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await acao();
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _criar() => _executar(() async {
+    final pedido = objeto(
+      await widget.api.gravar('POST', '$_rota/checkout', {
+        'tipo': widget.tipo,
+        'produtoId': widget.produtoId,
+        'idempotencia': _idempotencia,
+      }),
+    );
+    if (mounted) setState(() => _pedido = pedido);
+  });
+
+  Future<void> _simular(Dados pedido, bool aprovar) => _executar(() async {
+    final id = pedido['transacaoId'] as String;
+    await widget.api.gravar('POST', '$_rota/pagamentos/$id/simulacao', {
+      'aprovar': aprovar,
+    });
+    if (!mounted) return;
+    setState(
+      () => _pedido = {...pedido, 'status': aprovar ? 'PAGA' : 'RECUSADA'},
+    );
+  });
+
+  Future<void> _consultar(Dados pedido) => _executar(() async {
+    final id = pedido['transacaoId'] as String;
+    final dados = await widget.api.obter('$_rota/pagamentos/$id');
+    if (mounted)
+      setState(() => _pedido = {...pedido, 'status': dados['statusTransacao']});
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pedido = _pedido;
+    final simulado = pedido?['simulado'] == true;
+    final status = pedido?['status'];
+    final expira = DateTime.tryParse(pedido?['dataExpiracao'] as String? ?? '');
+    final aguardando = status == 'AGUARDANDO_PAGAMENTO';
+    final expirado = expira != null && !expira.isAfter(DateTime.now());
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Revisão do pedido')),
+        body: ColunaCentral(
+          largura: 720,
+          children: [
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.nome,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  _Campo(
+                    'Valor',
+                    pedido == null
+                        ? widget.preco
+                        : _valor(context, pedido, 'valor'),
+                  ),
+                  if (pedido != null) ...[
+                    _Campo(
+                      'Situação',
+                      expirado && aguardando
+                          ? 'Prazo de pagamento encerrado'
+                          : _estado(status),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Identificador da transação'),
+                    SelectableText(pedido['transacaoId'] as String),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (pedido == null || simulado)
+              const Aviso(
+                'Ambiente de simulação. Nenhum dinheiro será movimentado.',
+              ),
+            if (pedido != null && !simulado)
+              const Aviso(
+                'O pagamento simulado está indisponível neste ambiente.',
+              ),
+            if (_erro != null) Aviso(_erro!, erro: true),
+            if (_ocupado) const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+            if (pedido == null)
+              FilledButton(
+                onPressed: _ocupado ? null : _criar,
+                child: const Text('Criar pedido'),
+              )
+            else if (simulado)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (aguardando && !expirado) ...[
+                    FilledButton(
+                      onPressed: _ocupado ? null : () => _simular(pedido, true),
+                      child: const Text('Simular aprovação'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _ocupado
+                          ? null
+                          : () => _simular(pedido, false),
+                      child: const Text('Simular recusa'),
+                    ),
+                  ],
+                  TextButton(
+                    onPressed: _ocupado ? null : () => _consultar(pedido),
+                    child: const Text('Atualizar situação'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
