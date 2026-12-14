@@ -1,0 +1,534 @@
+import 'package:flutter/material.dart';
+
+import '../api/parallelme_api.dart';
+import 'cosmos.dart';
+import 'decisoes_ui.dart';
+import 'missao_etapas.dart';
+import 'missao_lembretes.dart';
+
+const _rotaMissoes = 'api/missoes';
+const _status = {
+  1: 'Pendente',
+  2: 'Em andamento',
+  3: 'Concluída',
+  4: 'Cancelada',
+};
+const _cores = {1: ambarMissao, 2: ciano, 3: verdeMissao, 4: mutado};
+
+Future<void> criarOuAbrirMissao(
+  BuildContext context,
+  ParallelMeApi api, {
+  Dados? origem,
+}) async {
+  final id = await Navigator.of(context).push<String>(
+    MaterialPageRoute(
+      builder: (_) => EditorDecisaoTela(
+        api: api,
+        rota: _rotaMissoes,
+        tipo: TipoDecisao.missao,
+        origem: origem,
+      ),
+    ),
+  );
+  if (id != null && context.mounted) await _abrirMissao(context, api, id);
+}
+
+Future<void> _abrirMissao(BuildContext context, ParallelMeApi api, String id) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _MissaoTela(api: api, rota: '$_rotaMissoes/$id'),
+      ),
+    );
+
+class MissoesPainel extends StatefulWidget {
+  const MissoesPainel({super.key, required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<MissoesPainel> createState() => _MissoesPainelState();
+}
+
+class _MissoesPainelState extends State<MissoesPainel> {
+  int _filtro = 0;
+  int _versao = 0;
+  late Future<Dados> _resumo = widget.api.obter('$_rotaMissoes/resumo');
+
+  void _atualizar() => setState(() {
+    _resumo = widget.api.obter('$_rotaMissoes/resumo');
+    _versao++;
+  });
+
+  Future<void> _nova() async {
+    await criarOuAbrirMissao(context, widget.api);
+    if (mounted) _atualizar();
+  }
+
+  Future<void> _abrir(String id) async {
+    await _abrirMissao(context, widget.api, id);
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListaDecisoes(
+    api: widget.api,
+    rota: _filtro == 0 ? _rotaMissoes : '$_rotaMissoes?status=$_filtro',
+    versao: _versao,
+    vazia: _filtro == 0
+        ? 'Crie sua primeira missão ou transforme uma alternativa em ação.'
+        : 'Nenhuma missão com este status.',
+    cabecalho: [
+      Wrap(
+        spacing: 16,
+        runSpacing: 12,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            'Missões Reais',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          FilledButton.icon(
+            onPressed: _nova,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Nova missão'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      FutureBuilder(
+        future: _resumo,
+        builder: (context, estado) {
+          if (estado.connectionState != ConnectionState.done)
+            return const LinearProgressIndicator();
+          if (estado.hasError)
+            return Row(
+              children: [
+                Expanded(child: Aviso(erroVisivel(estado.error), erro: true)),
+                IconButton(
+                  onPressed: _atualizar,
+                  tooltip: 'Atualizar resumo',
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            );
+          final resumo = estado.data!;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _Indicador(
+                valor: resumo['pendentes'],
+                titulo: 'Pendentes',
+                cor: ambarMissao,
+              ),
+              _Indicador(
+                valor: resumo['emAndamento'],
+                titulo: 'Em andamento',
+                cor: ciano,
+              ),
+              _Indicador(
+                valor: resumo['concluidas'],
+                titulo: 'Concluídas',
+                cor: verdeMissao,
+              ),
+              _Indicador(
+                valor: resumo['vencidas'],
+                titulo: 'Vencidas',
+                cor: ambarMissao,
+              ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 16),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          ChoiceChip(
+            label: const Text('Todas'),
+            selected: _filtro == 0,
+            onSelected: (_) => setState(() => _filtro = 0),
+          ),
+          for (final item in _status.entries)
+            ChoiceChip(
+              label: Text(item.value),
+              selected: _filtro == item.key,
+              onSelected: (_) => setState(() => _filtro = item.key),
+            ),
+        ],
+      ),
+      const SizedBox(height: 14),
+    ],
+    montar: (itens) => Column(
+      children: [
+        for (final item in itens)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Card(
+              child: ListTile(
+                leading: Icon(
+                  Icons.flag_outlined,
+                  color: _cores[item['statusMissao']],
+                ),
+                title: Text(item['titulo'] as String),
+                subtitle: Text(
+                  [
+                    _status[item['statusMissao']] ?? 'Status indisponível',
+                    if (item['prazo'] case final String dia)
+                      'Prazo ${prazoFormatado(context, dia)}',
+                  ].join(' · '),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _abrir(item['missaoId'] as String),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Indicador extends StatelessWidget {
+  const _Indicador({
+    required this.valor,
+    required this.titulo,
+    required this.cor,
+  });
+
+  final Object? valor;
+  final String titulo;
+  final Color cor;
+
+  @override
+  Widget build(BuildContext context) => PainelCosmos(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$valor',
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(color: cor, fontFamily: 'Orbitron'),
+        ),
+        const SizedBox(height: 6),
+        Text(titulo),
+      ],
+    ),
+  );
+}
+
+class _MissaoTela extends StatefulWidget {
+  const _MissaoTela({required this.api, required this.rota});
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_MissaoTela> createState() => _MissaoTelaState();
+}
+
+class _MissaoTelaState extends State<_MissaoTela> {
+  late Future<Dados> _dados = widget.api.obter(widget.rota);
+  bool _ocupada = false;
+  String? _erro;
+
+  void _atualizar() => setState(() {
+    _dados = widget.api.obter(widget.rota);
+  });
+
+  Future<void> _editar(Dados dados) async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => EditorDecisaoTela(
+          api: widget.api,
+          rota: widget.rota,
+          tipo: TipoDecisao.missao,
+          atual: dados,
+        ),
+      ),
+    );
+    if (id != null && mounted) _atualizar();
+  }
+
+  Future<void> _mudarStatus(Dados dados, int status) async {
+    if (_ocupada) return;
+    final confirmacao = switch (status) {
+      3 => (
+        'Concluir missão?',
+        'A missão será marcada como concluída.',
+        'Concluir',
+      ),
+      4 => (
+        'Cancelar missão?',
+        'A missão será encerrada como cancelada.',
+        'Cancelar missão',
+      ),
+      _ => null,
+    };
+    if (confirmacao != null &&
+        !await confirmarAcao(
+          context,
+          confirmacao.$1,
+          confirmacao.$2,
+          confirmacao.$3,
+        ))
+      return;
+    if (!mounted || _ocupada) return;
+    setState(() {
+      _ocupada = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.gravar('PATCH', '${widget.rota}/status', {
+        'statusMissao': status,
+        'versaoRegistro': dados['versaoRegistro'],
+      });
+      if (mounted) _atualizar();
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupada = false);
+    }
+  }
+
+  Future<void> _excluir(Dados dados) async {
+    if (_ocupada) return;
+    if (!await confirmarAcao(
+          context,
+          'Excluir missão?',
+          'A missão, suas etapas e seus lembretes serão removidos.',
+          'Excluir',
+        ) ||
+        !mounted ||
+        _ocupada)
+      return;
+    setState(() {
+      _ocupada = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.excluir(
+        widget.rota,
+        versao: dados['versaoRegistro'] as String,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (erro) {
+      if (mounted)
+        setState(() {
+          _ocupada = false;
+          _erro = erroVisivel(erro);
+        });
+    }
+  }
+
+  Future<void> _abrir(Widget tela) async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => tela));
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Missão real'),
+      actions: [
+        IconButton(
+          onPressed: _ocupada ? null : _atualizar,
+          icon: const Icon(Icons.refresh_rounded),
+          tooltip: 'Atualizar missão',
+        ),
+      ],
+    ),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: _atualizar,
+      montar: (dados) {
+        final status = dados['statusMissao'] as int;
+        final aberta = status == 1 || status == 2;
+        return ColunaCentral(
+          largura: 850,
+          children: [
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Chip(
+                        label: Text(_status[status] ?? 'Status indisponível'),
+                        side: BorderSide(color: _cores[status] ?? borda),
+                      ),
+                      if (dados['alternativaOrigemId'] != null)
+                        const Chip(
+                          avatar: Icon(Icons.alt_route_rounded),
+                          label: Text('Veio de uma alternativa'),
+                        ),
+                      if (dados['prazo'] case final String dia)
+                        Chip(
+                          avatar: const Icon(Icons.event_outlined),
+                          label: Text('Prazo ${prazoFormatado(context, dia)}'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    dados['titulo'] as String,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  SelectableText(dados['acaoPlanejada'] as String),
+                  if (_ocupada) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (_erro != null) ...[
+                    const SizedBox(height: 12),
+                    Aviso(_erro!, erro: true),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (aberta) ...[
+                        FilledButton.tonal(
+                          onPressed: _ocupada
+                              ? null
+                              : () => _mudarStatus(dados, status == 1 ? 2 : 1),
+                          child: Text(
+                            status == 1 ? 'Iniciar' : 'Marcar como pendente',
+                          ),
+                        ),
+                        OutlinedButton(
+                          onPressed: _ocupada
+                              ? null
+                              : () => _mudarStatus(dados, 3),
+                          child: const Text('Concluir'),
+                        ),
+                        TextButton(
+                          onPressed: _ocupada
+                              ? null
+                              : () => _mudarStatus(dados, 4),
+                          child: const Text('Cancelar missão'),
+                        ),
+                        TextButton(
+                          onPressed: _ocupada ? null : () => _editar(dados),
+                          child: const Text('Editar'),
+                        ),
+                      ],
+                      TextButton(
+                        onPressed: _ocupada ? null : () => _excluir(dados),
+                        child: const Text('Excluir'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.checklist_rounded, color: ciano),
+                    title: const Text('Etapas'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _ocupada
+                        ? null
+                        : () => _abrir(
+                            EtapasMissaoTela(
+                              api: widget.api,
+                              rota: '${widget.rota}/etapas',
+                              edita: aberta,
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: _ProgressoMissao(
+                      api: widget.api,
+                      rota: '${widget.rota}/progresso',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: ListTile(
+                leading: const Icon(
+                  Icons.notifications_outlined,
+                  color: violeta,
+                ),
+                title: const Text('Lembretes'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _ocupada
+                    ? null
+                    : () => _abrir(
+                        LembretesMissaoTela(
+                          api: widget.api,
+                          rota: '${widget.rota}/lembretes',
+                          agenda: aberta,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _ProgressoMissao extends StatefulWidget {
+  const _ProgressoMissao({required this.api, required this.rota});
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_ProgressoMissao> createState() => _ProgressoMissaoState();
+}
+
+class _ProgressoMissaoState extends State<_ProgressoMissao> {
+  late final Future<Dados> _dados = widget.api.obter(widget.rota);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _dados,
+    builder: (context, estado) {
+      if (estado.connectionState != ConnectionState.done)
+        return const LinearProgressIndicator();
+      if (estado.hasError) return Aviso(erroVisivel(estado.error), erro: true);
+      final total = estado.data!['total'] as int;
+      final feitas = estado.data!['concluidas'] as int;
+      final vencidas = estado.data!['vencidas'] as int;
+      if (total == 0)
+        return const Align(
+          alignment: Alignment.centerLeft,
+          child: Text('Nenhuma etapa'),
+        );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$feitas de $total etapas concluídas'),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: (feitas / total).clamp(0.0, 1.0).toDouble(),
+            color: verdeMissao,
+          ),
+          if (vencidas > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              vencidas == 1 ? '1 etapa vencida' : '$vencidas etapas vencidas',
+              style: const TextStyle(color: ambarMissao),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+}

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'bifurcacoes.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 
 enum TipoRegistro {
   historia(
@@ -41,14 +43,6 @@ enum TipoRegistro {
   final String categoriasIniciais;
   final IconData icone;
 }
-
-const _classificacoes = {
-  1: 'Fato informado',
-  2: 'Decisão simulada',
-  3: 'Consequência hipotética',
-  4: 'Possibilidade estimada',
-  5: 'Ficção narrativa',
-};
 
 class RealidadeTela extends StatefulWidget {
   const RealidadeTela({
@@ -111,7 +105,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
             const SizedBox(height: 20),
             if (!ativa)
               const Aviso('Esta realidade está inativa.')
-            else
+            else ...[
               for (final tipo in TipoRegistro.values)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
@@ -148,6 +142,28 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                     ),
                   ),
                 ),
+              Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                  leading: const Icon(Icons.alt_route_rounded, color: ciano),
+                  title: const Text('Bifurcações'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => BifurcacoesTela(
+                        api: widget.api,
+                        vidaId: widget.vidaId,
+                        vidaNome: vida['nome'] as String,
+                        edita: edita,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         );
       },
@@ -342,7 +358,7 @@ class _RegistroTelaState extends State<_RegistroTela> {
                         item['visibilidade'] == 2 ? 'Privada' : 'Compartilhada',
                       ),
                     ),
-                    if (_classificacoes[item['classificacao']]
+                    if (classificacoesNarrativas[item['classificacao']]
                         case final String texto)
                       Chip(label: Text(texto)),
                     if (item['dataAcontecimento'] case final String data)
@@ -541,7 +557,7 @@ class _EditorRegistroState extends State<_EditorRegistro> {
               validator: (valor) =>
                   valor == null ? 'Escolha uma classificação.' : null,
               items: [
-                for (final c in _classificacoes.entries)
+                for (final c in classificacoesNarrativas.entries)
                   DropdownMenuItem(value: c.key, child: Text(c.value)),
               ],
               onChanged: _salvando ? null : (valor) => _classificacao = valor,

@@ -4,6 +4,11 @@ O primeiro fluxo usa o design Deep Cosmos em português do Brasil. Inclui acesso
 cadastro, confirmação de e-mail, recuperação de senha, Meu Multiverso, realidades,
 histórias, memórias, notificações no app, primeiros passos e aceite de documentos.
 
+Dentro de uma realidade, abra **Bifurcações** para registrar uma decisão e
+comparar duas alternativas. A partir de uma alternativa, crie uma ação prática
+em **Missões Reais**. A área de missões também permite cadastrar missões
+independentes, acompanhar etapas e agendar lembretes.
+
 ## Rodar com a API
 
 Na pasta `frontend/parallelme`, com Flutter 3.47 ou superior e Dart 3.14 compatível:
@@ -35,3 +40,4 @@ A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
 - A sessão é mantida em memória durante o uso do app, com renovação pela API. Ao fechar ou recarregar o app, entre novamente.
 - A capacidade de realidades e a visibilidade dos registros são determinadas pela API. As edições de histórias e memórias usam a versão devolvida pelo backend.
 - Notificações são exibidas no app. A entrega de push e os logins Google e Apple precisam de integração de plataforma.
+- As telas de decisões e missões usam as rotas existentes de bifurcações, alternativas, revisões, missões, etapas e lembretes. Os lembretes exibem o horário local e são enviados à API em UTC.
