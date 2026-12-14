@@ -120,20 +120,12 @@ class _StatusServicoState extends State<StatusServicoTela> {
             ),
             if (manutencoes.isEmpty)
               const Aviso('Nenhuma manutenção publicada.'),
-            for (final aviso in manutencoes)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.build_outlined, color: ciano),
-                  title: Text(aviso['titulo'] as String),
-                  subtitle: Text(
-                    [
-                      'Início · ${_horario(context, aviso['inicioEm'])}',
-                      'Fim · ${_horario(context, aviso['fimEm'])}',
-                      aviso['mensagem'] as String,
-                    ].join('\n'),
-                  ),
-                ),
-              ),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  _abrir(context, _ManutencoesTela(api: widget.api)),
+              icon: const Icon(Icons.build_outlined),
+              label: const Text('Ver manutenções'),
+            ),
           ],
         );
       },
@@ -383,6 +375,76 @@ class _IncidenteTelaState extends State<_IncidenteTela> {
           ],
         );
       },
+    ),
+  );
+}
+
+class _ManutencoesTela extends StatefulWidget {
+  const _ManutencoesTela({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_ManutencoesTela> createState() => _ManutencoesTelaState();
+}
+
+class _ManutencoesTelaState extends State<_ManutencoesTela> {
+  late Future<List<Dados>> _dados = _carregar();
+  Future<List<Dados>> _carregar() async =>
+      lista(await widget.api.consultarStatus('manutencoes'));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Manutenções publicadas')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = _carregar()),
+      montar: (avisos) => ColunaCentral(
+        largura: 780,
+        children: [
+          if (avisos.isEmpty) const Aviso('Nenhuma manutenção publicada.'),
+          for (final aviso in avisos)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.build_outlined, color: ciano),
+                title: Text(aviso['titulo'] as String),
+                subtitle: Text(_horario(context, aviso['inicioEm'])),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _abrir(context, _DetalheManutencao(aviso: aviso)),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DetalheManutencao extends StatelessWidget {
+  const _DetalheManutencao({required this.aviso});
+  final Dados aviso;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Detalhe da manutenção')),
+    body: ColunaCentral(
+      largura: 760,
+      children: [
+        PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                aviso['titulo'] as String,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 12),
+              Text("Início · ${_horario(context, aviso['inicioEm'])}"),
+              Text("Fim · ${_horario(context, aviso['fimEm'])}"),
+              const Divider(),
+              SelectableText(aviso['mensagem'] as String),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }

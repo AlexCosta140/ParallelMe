@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
 import 'conversa_memorias.dart';
 import 'conversa_preferencias.dart';
+import 'exportar_conversa.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
@@ -371,6 +372,19 @@ class _ConversaSalaState extends State<ConversaSala> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          IconButton(
+            tooltip: 'Exportar conversa',
+            icon: const Icon(Icons.download_outlined),
+            onPressed: _abriu && _livre
+                ? () => _abrir(
+                    ExportarConversaTela(
+                      api: widget.api,
+                      rota: widget.rota,
+                      compartilhamento: _compartilhamento,
+                    ),
+                  )
+                : null,
+          ),
           IconButton(
             tooltip: _item['favorita'] == true
                 ? 'Remover dos favoritos'

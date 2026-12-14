@@ -283,6 +283,25 @@ class ParallelMeApi extends ChangeNotifier {
 
   static const limiteFotoPerfil = 2 * 1024 * 1024;
 
+  Future<Uint8List> baixarConversa(String rota, String formato) {
+    final tipo = switch (formato) {
+      'pdf' => 'application/pdf',
+      'md' => 'text/markdown',
+      _ => 'text/plain',
+    };
+    return _comSessao(rota, (token) async {
+      final pedido = http.Request('GET', _endereco(rota))
+        ..headers['Accept'] = tipo;
+      final resposta = await _transmitir(pedido, token: token);
+      if (resposta.statusCode != 200) _lerJson(resposta);
+      if (resposta.headers['content-type']?.split(';').first.trim() != tipo ||
+          resposta.bodyBytes.isEmpty) {
+        throw const ApiFalha('O arquivo da conversa está indisponível.');
+      }
+      return resposta.bodyBytes;
+    });
+  }
+
   Future<Uint8List> baixarExportacao(String id, String secao, int pagina) {
     final rota =
         'api/privacidade/exportacoes/${Uri.encodeComponent(id)}/${Uri.encodeComponent(secao)}?pagina=$pagina';
