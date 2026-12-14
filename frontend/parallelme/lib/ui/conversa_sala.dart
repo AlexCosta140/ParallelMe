@@ -1,0 +1,706 @@
+import 'package:flutter/material.dart';
+
+import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
+import 'conversa_memorias.dart';
+import 'conversa_preferencias.dart';
+import 'cosmos.dart';
+import 'decisoes_ui.dart';
+
+String tituloConversa(Dados dados) {
+  for (final campo in ['titulo', 'tituloSugerido']) {
+    final titulo = dados[campo] as String?;
+    if (titulo != null && titulo.trim().isNotEmpty) return titulo;
+  }
+  return 'Conversa sem título';
+}
+
+String rotuloAcessoConversa(Dados dados) {
+  if (dados['modo'] == 2) return 'Cópia compartilhada';
+  if (dados['compartilhamentoId'] != null) return 'Conversa compartilhada';
+  return dados['statusConversa'] == 2 ? 'Arquivada' : 'Privada';
+}
+
+String rotaComCompartilhamento(
+  String rota,
+  String? compartilhamento, [
+  Map<String, String> consulta = const {},
+]) => consulta.isEmpty && compartilhamento == null
+    ? rota
+    : Uri.parse(rota)
+          .replace(
+            queryParameters: {
+              ...consulta,
+              if (compartilhamento != null)
+                'compartilhamentoId': compartilhamento,
+            },
+          )
+          .toString();
+
+class ConversaSala extends StatefulWidget {
+  const ConversaSala({
+    super.key,
+    required this.api,
+    required this.rota,
+    required this.item,
+    required this.proprietaria,
+    required this.edita,
+    required this.vidaNome,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados item;
+  final bool proprietaria;
+  final bool edita;
+  final String vidaNome;
+
+  @override
+  State<ConversaSala> createState() => _ConversaSalaState();
+}
+
+class _Pedido {
+  _Pedido({this.texto, this.origem});
+
+  final String id = novoUuid();
+  final String? texto;
+  final String? origem;
+}
+
+class _ConversaSalaState extends State<ConversaSala> {
+  final _texto = TextEditingController();
+  final _rolagem = ScrollController();
+  late Dados _item = {...widget.item};
+  final _mensagens = <Dados>[];
+  late final _compartilhamento = widget.item['compartilhamentoId'] as String?;
+  bool _buscando = false;
+  bool _abriu = false;
+  bool _maisAntigas = false;
+  int _leitura = 0;
+  String? _erroHistorico;
+  String? _erro;
+  String? _aviso;
+  _Pedido? _pedido;
+  bool _enviando = false;
+  bool _interrompendo = false;
+  bool _alterando = false;
+
+  bool get _arquivada => _item['statusConversa'] == 2;
+  bool get _podeEnviar =>
+      widget.proprietaria && widget.edita && !_arquivada && _abriu;
+  bool get _livre =>
+      _pedido == null && !_enviando && !_alterando && !_interrompendo;
+
+  @override
+  void initState() {
+    super.initState();
+    _historico();
+  }
+
+  @override
+  void dispose() {
+    _texto.dispose();
+    _rolagem.dispose();
+    super.dispose();
+  }
+
+  Future<void> _historico({bool antigas = false}) async {
+    if (antigas && (_buscando || _mensagens.isEmpty)) return;
+    final leitura = ++_leitura;
+    setState(() {
+      _buscando = true;
+      _erroHistorico = null;
+    });
+    try {
+      final itens = await widget.api.listar(
+        rotaComCompartilhamento('${widget.rota}/mensagens', _compartilhamento, {
+          'maisRecentes': 'true',
+          if (antigas) 'antesDe': '${_mensagens.last['numeroSequencial']}',
+        }),
+      );
+      if (!mounted || leitura != _leitura) return;
+      setState(() {
+        if (!antigas) _mensagens.clear();
+        _mensagens.addAll(itens);
+        _maisAntigas = itens.length == 30;
+        _abriu = true;
+      });
+      if (!antigas && _rolagem.hasClients) _rolagem.jumpTo(0);
+    } catch (erro) {
+      if (!mounted || leitura != _leitura) return;
+      setState(() {
+        if (erro is ApiFalha && (erro.status == 403 || erro.status == 404)) {
+          _abriu = false;
+          _mensagens.clear();
+          _maisAntigas = false;
+        }
+        _erroHistorico = erroVisivel(erro);
+      });
+    } finally {
+      if (mounted && leitura == _leitura) setState(() => _buscando = false);
+    }
+  }
+
+  void _enviar() {
+    final mensagem = _texto.text.trim();
+    if (!_podeEnviar || !_livre || mensagem.isEmpty || mensagem.length > 4000)
+      return;
+    _texto.clear();
+    _executar(_Pedido(texto: mensagem));
+  }
+
+  void _regenerar(String mensagemId) {
+    if (!_podeEnviar || !_livre) return;
+    _executar(_Pedido(origem: mensagemId));
+  }
+
+  Future<void> _executar(_Pedido pedido) async {
+    if (_enviando || _interrompendo) return;
+    setState(() {
+      _pedido = pedido;
+      _enviando = true;
+      _erro = null;
+      _aviso = null;
+    });
+    try {
+      final origem = pedido.origem;
+      final rota = origem == null
+          ? '${widget.rota}/mensagens'
+          : '${widget.rota}/mensagens/$origem/regenerar';
+      for (var tentativa = 0; tentativa < 3; tentativa++) {
+        final resposta = objeto(
+          await widget.api.gravar('POST', rota, {
+            'operacaoId': pedido.id,
+            'somenteSimulacao': true,
+            if (origem == null) 'mensagem': pedido.texto,
+          }, limite: const Duration(seconds: 45)),
+        );
+        if (!mounted || !identical(_pedido, pedido)) return;
+        if (resposta['conteudo'] is String) {
+          setState(() => _pedido = null);
+          await _historico();
+          return;
+        }
+        if (tentativa < 2) {
+          await Future<void>.delayed(Duration(seconds: tentativa == 0 ? 4 : 8));
+          if (!mounted || !identical(_pedido, pedido) || _interrompendo) return;
+        }
+      }
+      setState(() => _aviso = 'A resposta ainda está em processamento.');
+      await _historico();
+    } catch (erro) {
+      if (!mounted || !identical(_pedido, pedido)) return;
+      final status = erro is ApiFalha ? erro.status : null;
+      final codigo = erro is ApiFalha ? erro.codigo : null;
+      final incerto =
+          status == null ||
+          status == 429 ||
+          (status >= 500 &&
+              codigo != 'GERACAO_IA_FALHOU' &&
+              codigo != 'IA_SIMULACAO_LOCAL_DESATIVADA' &&
+              codigo != 'IA_INDISPONIVEL');
+      setState(() {
+        _erro = erroVisivel(erro);
+        if (!incerto) {
+          _pedido = null;
+          if (pedido.texto case final String texto) _texto.text = texto;
+        }
+      });
+      await _historico();
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  Future<void> _interromper() async {
+    final pendente = _pedido;
+    if (pendente == null || _interrompendo) return;
+    setState(() => _interrompendo = true);
+    try {
+      await widget.api.gravar(
+        'POST',
+        '${widget.rota}/geracoes/${pendente.id}/interromper',
+        {},
+      );
+      if (!mounted || !identical(_pedido, pendente)) return;
+      setState(() {
+        _pedido = null;
+        _erro = null;
+        _aviso = 'Geração interrompida.';
+        if (pendente.texto case final String texto) _texto.text = texto;
+      });
+      await _historico();
+    } catch (erro) {
+      if (!mounted || !identical(_pedido, pendente)) return;
+      if (erro is ApiFalha && erro.codigo == 'GERACAO_IA_JA_FINALIZADA') {
+        setState(() {
+          _aviso = 'A geração já foi finalizada.';
+          _pedido = null;
+        });
+        await _historico();
+      } else {
+        setState(() => _erro = erroVisivel(erro));
+      }
+    } finally {
+      if (mounted) setState(() => _interrompendo = false);
+    }
+  }
+
+  Future<void> _alterar(String acao, {String? titulo}) async {
+    if (_alterando || !_livre) return;
+    setState(() {
+      _alterando = true;
+      _erro = null;
+    });
+    try {
+      switch (acao) {
+        case 'favorito':
+          final favorito = _item['favorita'] != true;
+          final rota = rotaComCompartilhamento(
+            '${widget.rota}/favorito',
+            _compartilhamento,
+          );
+          if (favorito) {
+            await widget.api.gravar('PUT', rota, {});
+          } else {
+            await widget.api.excluir(rota);
+          }
+          if (mounted) setState(() => _item['favorita'] = favorito);
+          break;
+        case 'arquivo':
+          if (_arquivada) {
+            await widget.api.excluir('${widget.rota}/arquivo');
+          } else {
+            await widget.api.gravar('PUT', '${widget.rota}/arquivo', {});
+          }
+          if (mounted)
+            setState(() => _item['statusConversa'] = _arquivada ? 1 : 2);
+          break;
+        case 'titulo':
+          await widget.api.gravar('PUT', '${widget.rota}/titulo', {
+            'titulo': titulo,
+          });
+          if (mounted)
+            setState(() {
+              _item['titulo'] = titulo;
+              _item['tituloSugerido'] = null;
+            });
+      }
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _alterando = false);
+    }
+  }
+
+  Future<void> _renomear() async {
+    var titulo =
+        _item['titulo'] as String? ?? _item['tituloSugerido'] as String? ?? '';
+    final novo = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Renomear conversa'),
+        content: TextFormField(
+          initialValue: titulo,
+          maxLength: 200,
+          autofocus: true,
+          onChanged: (valor) => titulo = valor,
+          decoration: const InputDecoration(labelText: 'Título'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Voltar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, titulo.trim()),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    if (novo != null && mounted)
+      await _alterar('titulo', titulo: novo.isEmpty ? null : novo);
+  }
+
+  void _abrir(Widget tela) =>
+      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => tela));
+
+  @override
+  Widget build(BuildContext context) {
+    final originais = _mensagens
+        .takeWhile((m) => m['papel'] != 2)
+        .where((m) => m['papel'] == 3 && m['respostaOriginalId'] == null);
+    final ultimaOriginal = originais.isEmpty ? null : originais.first;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tituloConversa(_item),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          IconButton(
+            tooltip: _item['favorita'] == true
+                ? 'Remover dos favoritos'
+                : 'Favoritar conversa',
+            onPressed: _abriu && _livre ? () => _alterar('favorito') : null,
+            icon: Icon(
+              _item['favorita'] == true
+                  ? Icons.star_rounded
+                  : Icons.star_outline_rounded,
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Opções da conversa',
+            enabled: _abriu && _livre,
+            onSelected: (opcao) {
+              switch (opcao) {
+                case 'titulo':
+                  _renomear();
+                  break;
+                case 'arquivo':
+                  _alterar('arquivo');
+                  break;
+                case 'resumo':
+                  _abrir(
+                    ResumoConversaTela(
+                      api: widget.api,
+                      rota: rotaComCompartilhamento(
+                        '${widget.rota}/resumo',
+                        _compartilhamento,
+                      ),
+                    ),
+                  );
+                  break;
+                case 'memorias':
+                  _abrir(
+                    MemoriasConversaTela(
+                      api: widget.api,
+                      rota: widget.rota,
+                      edita: _podeEnviar,
+                      bloqueadas: _arquivada,
+                    ),
+                  );
+                  break;
+                case 'personalidade':
+                  _abrir(
+                    PersonalidadeConversaTela(
+                      api: widget.api,
+                      rota: '${widget.rota}/personalidade',
+                    ),
+                  );
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'resumo',
+                child: Text('Resumo da conversa'),
+              ),
+              if (widget.proprietaria) ...[
+                const PopupMenuItem(value: 'titulo', child: Text('Renomear')),
+                PopupMenuItem(
+                  value: 'arquivo',
+                  child: Text(_arquivada ? 'Desarquivar' : 'Arquivar'),
+                ),
+                const PopupMenuItem(
+                  value: 'memorias',
+                  child: Text('Memórias e bloqueios'),
+                ),
+                if (_podeEnviar)
+                  const PopupMenuItem(
+                    value: 'personalidade',
+                    child: Text('Personalidade da IA'),
+                  ),
+              ],
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.auto_awesome_outlined, color: ciano),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${widget.vidaNome} · ${rotuloAcessoConversa(_item)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: mutado),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Atualizar conversa',
+                        onPressed: _buscando ? null : () => _historico(),
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: borda),
+                if (_erroHistorico != null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Aviso(_erroHistorico!, erro: true),
+                  ),
+                Expanded(
+                  child: _mensagens.isEmpty
+                      ? Center(
+                          child: _buscando
+                              ? const CircularProgressIndicator()
+                              : _erroHistorico != null
+                              ? OutlinedButton(
+                                  onPressed: () => _historico(),
+                                  child: const Text('Recarregar histórico'),
+                                )
+                              : const Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Text(
+                                    'O começo de um diálogo com seu eu paralelo.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                        )
+                      : ListView.builder(
+                          controller: _rolagem,
+                          reverse: true,
+                          padding: const EdgeInsets.all(14),
+                          itemCount: _mensagens.length + (_maisAntigas ? 1 : 0),
+                          itemBuilder: (context, indice) {
+                            if (indice == _mensagens.length)
+                              return Center(
+                                child: TextButton.icon(
+                                  onPressed: _buscando
+                                      ? null
+                                      : () => _historico(antigas: true),
+                                  icon: const Icon(Icons.history_rounded),
+                                  label: const Text(
+                                    'Carregar mensagens anteriores',
+                                  ),
+                                ),
+                              );
+                            final item = _mensagens[indice];
+                            return _Balao(
+                              key: ValueKey(item['mensagemId']),
+                              api: widget.api,
+                              rota: widget.rota,
+                              dados: item,
+                              compartilhamento: _compartilhamento,
+                              proprietaria: widget.proprietaria,
+                              podeBloquear: _podeEnviar && _livre,
+                              regenerar:
+                                  _podeEnviar &&
+                                      _livre &&
+                                      identical(ultimaOriginal, item)
+                                  ? () =>
+                                        _regenerar(item['mensagemId'] as String)
+                                  : null,
+                            );
+                          },
+                        ),
+                ),
+                if (_erro != null || _aviso != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+                    child: Aviso(_erro ?? _aviso!, erro: _erro != null),
+                  ),
+                if (_podeEnviar)
+                  _compositor()
+                else if (_abriu)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                    child: Text(
+                      _arquivada
+                          ? 'Conversa arquivada'
+                          : 'Conversa disponível para leitura',
+                      style: const TextStyle(color: mutado),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compositor() => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.science_outlined, size: 16, color: violeta),
+                SizedBox(width: 6),
+                Text('Simulação local', style: TextStyle(color: mutado)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_pedido case final _Pedido pedido) ...[
+              if (_enviando) const LinearProgressIndicator(),
+              if (pedido.texto case final String texto) ...[
+                const SizedBox(height: 8),
+                Text(texto, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  if (!_enviando)
+                    TextButton(
+                      onPressed: _interrompendo
+                          ? null
+                          : () => _executar(pedido),
+                      child: const Text('Retomar envio'),
+                    ),
+                  OutlinedButton(
+                    onPressed: _interrompendo ? null : _interromper,
+                    child: Text(
+                      _interrompendo ? 'Interrompendo…' : 'Interromper',
+                    ),
+                  ),
+                ],
+              ),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _texto,
+                      minLines: 1,
+                      maxLines: 5,
+                      maxLength: 4000,
+                      enabled: _livre,
+                      textInputAction: TextInputAction.newline,
+                      decoration: const InputDecoration(
+                        labelText: 'Mensagem',
+                        alignLabelWithHint: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ValueListenableBuilder(
+                    valueListenable: _texto,
+                    builder: (context, valor, _) => IconButton.filled(
+                      onPressed:
+                          !_livre || _enviando || valor.text.trim().isEmpty
+                          ? null
+                          : _enviar,
+                      tooltip: 'Enviar mensagem',
+                      icon: const Icon(Icons.send_rounded),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _Balao extends StatelessWidget {
+  const _Balao({
+    super.key,
+    required this.api,
+    required this.rota,
+    required this.dados,
+    required this.compartilhamento,
+    required this.proprietaria,
+    required this.podeBloquear,
+    this.regenerar,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados dados;
+  final String? compartilhamento;
+  final bool proprietaria;
+  final bool podeBloquear;
+  final VoidCallback? regenerar;
+
+  @override
+  Widget build(BuildContext context) {
+    final resposta = dados['papel'] == 3;
+    final cor = resposta ? violeta : ciano;
+    final memorias = rotaComCompartilhamento(
+      '$rota/mensagens/${dados['mensagemId']}/memorias',
+      compartilhamento,
+    );
+    return Align(
+      alignment: resposta ? Alignment.centerLeft : Alignment.centerRight,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 690),
+        margin: const EdgeInsets.only(bottom: 13),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(cor.withValues(alpha: .07), painel),
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: cor.withValues(alpha: .33)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Icon(
+                  resposta
+                      ? Icons.auto_awesome_outlined
+                      : Icons.person_outline_rounded,
+                  color: cor,
+                  size: 17,
+                ),
+                Text(
+                  resposta
+                      ? 'Eu paralelo'
+                      : proprietaria
+                      ? 'Você'
+                      : 'Autor da conversa',
+                  style: TextStyle(color: cor, fontWeight: FontWeight.w600),
+                ),
+                if (dados['respostaOriginalId'] != null)
+                  const Text('Nova versão', style: TextStyle(color: mutado)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SelectableText(dados['conteudo'] as String),
+            if (resposta) ...[
+              const SizedBox(height: 8),
+              ChipsMemoriasResposta(
+                api: api,
+                rota: memorias,
+                rotaConversa: rota,
+                podeBloquear: podeBloquear,
+              ),
+              if (regenerar != null)
+                TextButton.icon(
+                  onPressed: regenerar,
+                  icon: const Icon(Icons.replay_rounded),
+                  label: const Text('Gerar outra versão'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

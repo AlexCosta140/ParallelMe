@@ -49,14 +49,21 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
     }
 
     public async Task<IReadOnlyList<MensagemConversa>?> MensagensAsync(Guid usuario, Guid vida, Guid conversa,
-        Guid? compartilhamento, int pagina, CancellationToken ct)
+        Guid? compartilhamento, int pagina, CancellationToken ct, bool maisRecentes = false, long? antesDe = null)
     {
         var fontes = Conversas(usuario, vida).Where(c => c.ConversaId == conversa && c.CompartilhamentoId == compartilhamento);
         if (!await fontes.AnyAsync(ct))
             return null;
 
-        return await MensagensVisiveis(fontes, conversa, compartilhamento).OrderBy(m => m.NumeroSequencial)
-            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+        var visiveis = MensagensVisiveis(fontes, conversa, compartilhamento);
+        if (antesDe is long limite)
+            return await visiveis.Where(m => m.NumeroSequencial < limite)
+                .OrderByDescending(m => m.NumeroSequencial).Take(TamanhoPagina).ToListAsync(ct);
+
+        var ordenadas = maisRecentes
+            ? visiveis.OrderByDescending(m => m.NumeroSequencial)
+            : visiveis.OrderBy(m => m.NumeroSequencial);
+        return await ordenadas.Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
 
     private IQueryable<MensagemConversa> MensagensVisiveis(IQueryable<ConversaAcessivel> fontes, Guid conversa,

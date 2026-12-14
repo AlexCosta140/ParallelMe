@@ -91,7 +91,7 @@ class _LembretesMissaoTelaState extends State<LembretesMissaoTela> {
         ),
       ],
     ),
-    body: ListaDecisoes(
+    body: ListaPaginada(
       api: widget.api,
       rota: widget.rota,
       versao: _versao,

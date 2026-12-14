@@ -8,9 +8,10 @@ public sealed class EnviarMensagemConversaRequest
     public string Mensagem { get; init; } = "";
 
     public Guid OperacaoId { get; init; }
+    public bool SomenteSimulacao { get; init; }
 }
 
-public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId);
+public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId, bool SomenteSimulacao = false);
 
 public sealed record RespostaGeradaConversa(Guid OperacaoId, Guid MensagemId, string? Conteudo)
 {
