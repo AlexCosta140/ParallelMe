@@ -7,6 +7,7 @@ import 'convites.dart';
 import 'cosmos.dart';
 import 'editor_vida.dart';
 import 'missoes.dart';
+import 'notificacoes.dart';
 import 'realidade.dart';
 
 class MultiversoTela extends StatefulWidget {
