@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'exclusoes_realidades.dart';
 import 'decisoes_ui.dart';
 import 'exportacoes_dados.dart';
 import 'encerramento_conta.dart';
@@ -93,6 +94,14 @@ class _PrivacidadeTelaState extends State<PrivacidadeTela> {
                 ),
               ),
               child: const Text('Encerramento de conta'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ComprovantesExclusaoTela(api: widget.api),
+                ),
+              ),
+              child: const Text('Comprovantes de realidades'),
             ),
           ],
         ),

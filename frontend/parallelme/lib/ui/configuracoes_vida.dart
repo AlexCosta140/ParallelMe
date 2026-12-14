@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'exclusoes_realidades.dart';
 import 'decisoes_ui.dart';
 import 'editor_vida.dart';
 
@@ -349,6 +350,15 @@ class _LixeiraVidasTelaState extends State<LixeiraVidasTela> {
       title: const Text('Lixeira de realidades'),
       actions: [
         IconButton(
+          tooltip: 'Comprovantes de exclusão',
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => ComprovantesExclusaoTela(api: widget.api),
+            ),
+          ),
+          icon: const Icon(Icons.receipt_long_outlined),
+        ),
+        IconButton(
           tooltip: 'Atualizar lixeira',
           onPressed: _ocupado
               ? null
@@ -395,6 +405,21 @@ class _LixeiraVidasTelaState extends State<LixeiraVidasTela> {
                         item['prazoExpirado'] == true
                             ? 'Prazo de recuperação encerrado'
                             : 'Recuperável até ${horarioFormatado(context, item['exclusaoDefinitivaPrevistaEm'] as String)}',
+                      ),
+                      TextButton.icon(
+                        onPressed: _ocupado
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => SituacaoExclusaoTela(
+                                    api: widget.api,
+                                    id: item['vidaId'] as String,
+                                    nome: item['nome'] as String,
+                                  ),
+                                ),
+                              ),
+                        icon: const Icon(Icons.history_rounded),
+                        label: const Text('Acompanhar exclusão'),
                       ),
                       if (item['prazoExpirado'] != true) ...[
                         const SizedBox(height: 12),
