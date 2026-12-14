@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 import 'exportacoes_dados.dart';
+import 'encerramento_conta.dart';
 
 const _rota = 'api/privacidade/solicitacoes';
 const _tipos = {
@@ -84,6 +85,14 @@ class _PrivacidadeTelaState extends State<PrivacidadeTela> {
                 ),
               ),
               child: const Text('Exportar meus dados'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => EncerramentoContaTela(api: widget.api),
+                ),
+              ),
+              child: const Text('Encerramento de conta'),
             ),
           ],
         ),

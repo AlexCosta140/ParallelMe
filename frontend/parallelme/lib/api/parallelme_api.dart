@@ -249,6 +249,28 @@ class ParallelMeApi extends ChangeNotifier {
     aviso: 'E-mail alterado. Entre com o novo endereço.',
   );
 
+  Future<void> confirmarEncerramento(String id, String senha) async {
+    try {
+      await _encerrarApos(
+        'api/privacidade/encerramentos/${Uri.encodeComponent(id)}/confirmacao',
+        dados: {'senhaAtual': senha, 'confirmoEncerramento': true},
+        aviso: 'Sua conta foi encerrada.',
+      );
+    } on ApiFalha catch (erro) {
+      if (erro.status == 403) {
+        throw const ApiFalha(
+          'Não foi possível confirmar sua identidade. Confira a senha atual.',
+        );
+      }
+      if (erro.codigo == 'ENCERRAMENTO_COM_PENDENCIAS') {
+        throw const ApiFalha(
+          'A conta tem pendências. Atualize a tela para consultá-las.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _encerrarApos(String rota, {Dados? dados, String? aviso}) async {
     if (_sessao == null) return;
     final geracao = _geracao;
