@@ -5,6 +5,7 @@ import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 
+part 'downgrade_plano.dart';
 part 'upgrade_plano.dart';
 
 const _rota = 'api/comercial';
@@ -240,6 +241,25 @@ class _AssinaturaState extends State<_Assinatura> {
                           },
                     icon: const Icon(Icons.upgrade_rounded),
                     label: const Text('Upgrade de plano'),
+                  ),
+                if (!automatica)
+                  OutlinedButton.icon(
+                    onPressed: _ocupado
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => _DowngradePlano(
+                                  api: widget.api,
+                                  assinaturaId:
+                                      assinatura['assinaturaId'] as String,
+                                ),
+                              ),
+                            );
+                            if (mounted) setState(() => _dados = _carregar());
+                          },
+                    icon: const Icon(Icons.arrow_downward_rounded),
+                    label: const Text('Mudar para um plano menor'),
                   ),
                 if (podeAgendar) ...[
                   const SizedBox(height: 12),
@@ -742,6 +762,15 @@ class CheckoutComercialTela extends StatefulWidget {
     required this.preco,
   }) : rotaPedido = '$rotaUpgrade/checkout',
        dadosPedido = {'planoId': planoId, 'valorEsperado': valorEsperado};
+
+  CheckoutComercialTela.downgrade({
+    super.key,
+    required this.api,
+    required String rotaMudanca,
+  }) : rotaPedido = '$rotaMudanca/checkout',
+       dadosPedido = const {},
+       nome = 'Próximo ciclo no novo plano',
+       preco = null;
 
   final ParallelMeApi api;
   final String rotaPedido;
