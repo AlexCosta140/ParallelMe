@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'ajuda.dart';
 import 'cosmos.dart';
+import 'privacidade.dart';
 import 'foto_perfil.dart';
 import 'perfil_conta.dart';
 import 'preferencias_conta.dart';
@@ -193,6 +194,21 @@ class _ContaPainelState extends State<ContaPainel> {
                 : () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => AjudaTela(api: widget.api),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacidade e LGPD'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => PrivacidadeTela(api: widget.api),
                     ),
                   ),
           ),
