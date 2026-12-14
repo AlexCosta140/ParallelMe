@@ -215,6 +215,14 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
           onChanged: (valor) =>
               _atualizar(() => _filtro = valor == '' ? null : valor),
         ),
+      ..._botoesGestao(
+        context,
+        widget.api,
+        widget.codigos,
+        'lista-${widget.chave}',
+        () => _atualizar(),
+        id: widget.id,
+      ),
       const SizedBox(height: 12),
     ];
     return Scaffold(
@@ -300,6 +308,15 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                       '${campo.value} · ${_valor(campo.key, item[campo.key])}',
                     ),
                   ),
+              ..._botoesGestao(
+                context,
+                widget.api,
+                widget.codigos,
+                widget.chave,
+                () => _atualizar(),
+                item: item,
+                id: item[_consulta.identificador]?.toString() ?? widget.id,
+              ),
               for (final destino in _consulta.destinos)
                 if (_permitida(_consultasDisponiveis[destino]!, widget.codigos))
                   if (item[_consulta.identificador]?.toString() ?? widget.id

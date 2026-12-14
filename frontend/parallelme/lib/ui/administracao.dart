@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
 part 'operacao_administrativa.dart';
 part 'consultas_operacionais.dart';
 part 'consultas_gestao.dart';
+part 'formularios_gestao.dart';
+part 'acoes_gestao.dart';
 
 const _base = 'api/admin/sistema';
 const _acesso = 'api/admin/me/permissoes';
@@ -198,6 +201,7 @@ class _CatalogoAdministrativo extends StatefulWidget {
 }
 
 class _CatalogoAdministrativoState extends State<_CatalogoAdministrativo> {
+  int _versaoAcoes = 0;
   bool _inativos = false;
   DateTimeRange? _periodo;
   String? _moduloFiltro;
@@ -228,6 +232,7 @@ class _CatalogoAdministrativoState extends State<_CatalogoAdministrativo> {
       body: ListaPaginada(
         api: widget.api,
         rota: rota,
+        versao: _versaoAcoes,
         vazia: 'Nenhum registro encontrado.',
         cabecalho: [
           if (_modulo == _Modulo.auditoria) ...[
@@ -272,6 +277,14 @@ class _CatalogoAdministrativoState extends State<_CatalogoAdministrativo> {
                 limite: 60,
               ),
           ],
+          if (widget.rota == null)
+            ..._botoesGestao(
+              context,
+              widget.api,
+              widget.codigos,
+              'lista-${_modulo.rota}',
+              () => setState(() => _versaoAcoes++),
+            ),
           const SizedBox(height: 10),
         ],
         montar: (itens) => Column(
@@ -333,6 +346,7 @@ class _DetalheAdministrativoState extends State<_DetalheAdministrativo> {
         final codigos = widget.codigos;
         final campos = switch (modulo) {
           _Modulo.perfis => {
+            'Identificador': item['perfilId'],
             'Código': item['codigo'],
             'Descrição': item['descricao'],
             'Tipo': item['sistema'] == true
@@ -340,6 +354,7 @@ class _DetalheAdministrativoState extends State<_DetalheAdministrativo> {
                 : 'Perfil personalizado',
           },
           _Modulo.permissoes => {
+            'Identificador': item['permissaoId'],
             'Código': item['codigo'],
             'Módulo': item['modulo'],
             'Descrição': item['descricao'],
@@ -381,6 +396,15 @@ class _DetalheAdministrativoState extends State<_DetalheAdministrativo> {
                       ),
                 ],
               ),
+            ),
+            ..._botoesGestao(
+              context,
+              widget.api,
+              codigos,
+              'detalhe-${modulo.rota}',
+              () => setState(() => _dados = widget.api.obter(_rota)),
+              item: item,
+              id: widget.id,
             ),
             if (modulo == _Modulo.perfis) ...[
               const SizedBox(height: 12),
