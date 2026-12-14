@@ -1,17 +1,37 @@
-# parallelme
+# ParallelMe Flutter
 
-A new Flutter project.
+O primeiro fluxo usa o design Deep Cosmos em português do Brasil. Inclui acesso,
+cadastro, confirmação de e-mail, recuperação de senha, Meu Multiverso, realidades,
+histórias, memórias, notificações no app, primeiros passos e aceite de documentos.
 
-## Getting Started
+## Rodar com a API
 
-This project is a starting point for a Flutter application.
+Na pasta `frontend/parallelme`, com Flutter 3.47 ou superior e Dart 3.14 compatível:
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+flutter pub get
+flutter run --dart-define=PARALLELME_API_BASE_URL=https://api.seu-dominio.com.br
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Use a origem da API com HTTPS, sem acrescentar `/api`. Para Web no mesmo domínio,
+o endereço é opcional e os caminhos `/api/*` são atendidos pela mesma origem.
+Se a aplicação Web e a API usarem origens diferentes, configure a API com
+`FlutterWeb__Origens__0` igual à origem do Flutter Web, incluindo a porta, quando
+aplicável. Por exemplo, para rodar Web local apontando para uma API HTTPS com
+certificado confiável:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter run -d chrome --web-port=5173 \
+  --dart-define=PARALLELME_API_BASE_URL=https://api.seu-dominio.com.br
+```
+
+Configure `FlutterWeb__Origens__0=http://localhost:5173` no processo da API.
+Para Web publicada em outro domínio, informe a origem HTTPS da aplicação.
+A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
+
+## Integração
+
+- O cadastro busca as regras de idade e senha e os termos vigentes. A confirmação e a recuperação dependem da entrega de e-mail configurada no backend.
+- A sessão é mantida em memória durante o uso do app, com renovação pela API. Ao fechar ou recarregar o app, entre novamente.
+- A capacidade de realidades e a visibilidade dos registros são determinadas pela API. As edições de histórias e memórias usam a versão devolvida pelo backend.
+- Notificações são exibidas no app. A entrega de push e os logins Google e Apple precisam de integração de plataforma.

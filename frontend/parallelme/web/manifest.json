@@ -1,12 +1,12 @@
 {
-    "name": "parallelme",
-    "short_name": "parallelme",
+    "name": "ParallelMe",
+    "short_name": "ParallelMe",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#030612",
+    "theme_color": "#030612",
+    "description": "Realidades, histórias e memórias do ParallelMe.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
