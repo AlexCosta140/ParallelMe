@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'comercial.dart';
 import 'preferencias_visuais.dart';
 
 const _rota = 'api/comercial/armazenamento';
@@ -42,6 +43,15 @@ class ArmazenamentoTela extends StatelessWidget {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Armazenamento'),
+        actions: [
+          IconButton(
+            tooltip: 'Espaço extra',
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => _EspacoExtra(api: api)),
+            ),
+          ),
+        ],
         bottom: const TabBar(
           isScrollable: true,
           tabs: [
@@ -367,6 +377,270 @@ class _Linha extends StatelessWidget {
         const SizedBox(width: 12),
         Text(valor, style: Theme.of(context).textTheme.titleSmall),
       ],
+    ),
+  );
+}
+
+class _EspacoExtra extends StatelessWidget {
+  const _EspacoExtra({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Espaço extra'),
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'Pacotes'),
+            Tab(text: 'Vigentes'),
+            Tab(text: 'Histórico'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        children: [
+          ListaPaginada(
+            api: api,
+            rota: '$_rota/pacotes',
+            vazia: 'Nenhum pacote de espaço disponível.',
+            montar: (pacotes) => Column(
+              children: [
+                for (final pacote in pacotes)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.storage_rounded, color: ciano),
+                      title: Text(pacote['nome'] as String),
+                      subtitle: Text(_bytes(pacote['espacoBytes'] as num)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => _CotacaoEspaco(
+                            api: api,
+                            pacoteId: pacote['pacoteEspacoId'] as int,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          _ComprasEspaco(api: api, apenasVigentes: true),
+          _ComprasEspaco(api: api, apenasVigentes: false),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CotacaoEspaco extends StatefulWidget {
+  const _CotacaoEspaco({required this.api, required this.pacoteId});
+  final ParallelMeApi api;
+  final int pacoteId;
+
+  @override
+  State<_CotacaoEspaco> createState() => _CotacaoEspacoState();
+}
+
+class _CotacaoEspacoState extends State<_CotacaoEspaco> {
+  late Future<Dados?> _dados = _cotar();
+
+  Future<Dados?> _cotar() async {
+    try {
+      return await widget.api.obter(
+        '$_rota/pacotes/${widget.pacoteId}/cotacao',
+      );
+    } on ApiFalha catch (erro) {
+      if (erro.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  void _atualizar() => setState(() => _dados = _cotar());
+
+  Future<void> _comprar(Dados cotacao) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CheckoutComercialTela.espaco(
+          api: widget.api,
+          pacoteId: widget.pacoteId,
+          valor: cotacao['valor'] as num,
+          nome: cotacao['nome'] as String,
+          preco: valorComercial(context, cotacao, 'valor'),
+        ),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Cotação de espaço extra'),
+      actions: [
+        IconButton(
+          tooltip: 'Atualizar cotação',
+          onPressed: _atualizar,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
+    body: Leitura<Dados?>(
+      futuro: _dados,
+      recarregar: _atualizar,
+      montar: (cotacao) => ColunaCentral(
+        largura: 720,
+        children: [
+          if (cotacao == null)
+            const Aviso(
+              'Este pacote está indisponível para a sua conta no momento.',
+            )
+          else
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    cotacao['nome'] as String,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  _Linha(
+                    'Espaço adicional',
+                    _bytes(cotacao['espacoBytes'] as num),
+                  ),
+                  _Linha(
+                    'Valor mensal de referência',
+                    valorComercial(context, cotacao, 'valorMensal'),
+                  ),
+                  _Linha(
+                    'Valor proporcional',
+                    valorComercial(context, cotacao, 'valor'),
+                  ),
+                  _Linha(
+                    'Espaço válido até',
+                    _data(context, cotacao['validaAte']),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => _comprar(cotacao),
+                    child: const Text('Revisar compra simulada'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ComprasEspaco extends StatelessWidget {
+  const _ComprasEspaco({required this.api, required this.apenasVigentes});
+  final ParallelMeApi api;
+  final bool apenasVigentes;
+
+  @override
+  Widget build(BuildContext context) => ListaPaginada(
+    api: api,
+    rota: apenasVigentes ? '$_rota/compras/vigentes' : '$_rota/compras',
+    vazia: apenasVigentes
+        ? 'Nenhum pacote vigente.'
+        : 'Nenhuma compra de espaço registrada.',
+    montar: (compras) => Column(
+      children: [
+        for (final compra in compras)
+          Card(
+            child: ListTile(
+              title: Text(compra['nome'] as String),
+              subtitle: Text(
+                "${_rotulo(compra['estado'])} · ${_bytes(compra['espacoBytes'] as num)}",
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => _CompraEspaco(
+                    api: api,
+                    id: compra['transacaoId'] as String,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _CompraEspaco extends StatefulWidget {
+  const _CompraEspaco({required this.api, required this.id});
+  final ParallelMeApi api;
+  final String id;
+
+  @override
+  State<_CompraEspaco> createState() => _CompraEspacoState();
+}
+
+class _CompraEspacoState extends State<_CompraEspaco> {
+  String get _caminho => '$_rota/compras/${widget.id}';
+  late Future<Dados> _dados = widget.api.obter(_caminho);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Compra de espaço')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = widget.api.obter(_caminho)),
+      montar: (compra) => ListaPaginada(
+        api: widget.api,
+        rota: '$_caminho/eventos',
+        vazia: 'Nenhum evento registrado.',
+        cabecalho: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  compra['nome'] as String,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
+                _Linha(
+                  'Espaço adicional',
+                  _bytes(compra['espacoBytes'] as num),
+                ),
+                _Linha('Valor', valorComercial(context, compra, 'valor')),
+                _Linha('Situação do pacote', _rotulo(compra['estado'])),
+                _Linha('Pagamento', _rotulo(compra['estadoPagamento'])),
+                _Linha(
+                  'Espaço válido até',
+                  _data(context, compra['validaAte']),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Histórico da compra',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ],
+        montar: (eventos) => Column(
+          children: [
+            for (final evento in eventos)
+              Card(
+                child: ListTile(
+                  title: Text(_rotulo(evento['evento'])),
+                  subtitle: Text(
+                    "${_data(context, evento['dataEvento'])} · ${_rotulo(evento['estadoNovo'])}",
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }
