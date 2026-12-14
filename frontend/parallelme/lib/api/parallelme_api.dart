@@ -346,6 +346,35 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
+  static const formatosPreviaImagem = {
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+  };
+
+  Future<Uint8List> visualizarImagemHistoria(String rota) {
+    return _comSessao(rota, (token) async {
+      final pedido = http.Request('GET', _endereco(rota))
+        ..headers['Accept'] = formatosPreviaImagem.join(', ');
+      final resposta = await _transmitir(pedido, token: token);
+      if (resposta.statusCode != 200) _lerJson(resposta);
+      final tipo = resposta.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      if (resposta.statusCode != 200 ||
+          !formatosPreviaImagem.contains(tipo) ||
+          resposta.bodyBytes.isEmpty) {
+        throw const ApiFalha(
+          'A API não retornou uma imagem que possa ser visualizada.',
+        );
+      }
+      return resposta.bodyBytes;
+    });
+  }
+
   Future<Uint8List> obterFotoPerfil(String usuarioId) {
     final rota = 'api/usuarios/${Uri.encodeComponent(usuarioId)}/foto';
     return _comSessao(rota, (token) async {

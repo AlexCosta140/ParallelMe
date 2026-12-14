@@ -8,6 +8,8 @@ import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
+part 'galeria_historia.dart';
+
 class ArquivosRealidadeTela extends StatefulWidget {
   const ArquivosRealidadeTela({
     super.key,
@@ -39,15 +41,29 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   @override
   Widget build(BuildContext context) {
     final historia = widget.historiaId;
-    final anexos = historia != null && widget.gerenciaAnexos
+    final rotaHistoria = historia != null
         ? '${widget.rotaVida}/historias/$historia/anexos'
         : null;
+    final anexos = widget.gerenciaAnexos ? rotaHistoria : null;
     return Scaffold(
       appBar: AppBar(
         title: Text(
           historia == null ? 'Arquivos da realidade' : 'Arquivos da história',
         ),
         actions: [
+          if (rotaHistoria != null)
+            IconButton(
+              tooltip: 'Galeria da história',
+              onPressed: () => _abrir(
+                _GaleriaHistoria(
+                  api: widget.api,
+                  rotaVida: widget.rotaVida,
+                  rotaAnexos: rotaHistoria,
+                  gerenciaAnexos: widget.gerenciaAnexos,
+                ),
+              ),
+              icon: const Icon(Icons.collections_outlined),
+            ),
           if (anexos != null)
             IconButton(
               tooltip: 'Lixeira de anexos',
@@ -119,11 +135,13 @@ class _ArquivoDetalhe extends StatefulWidget {
     required this.rotaVida,
     required this.arquivo,
     this.rotaAnexos,
+    this.rotaMidia,
   });
   final ParallelMeApi api;
   final String rotaVida;
   final Dados arquivo;
   final String? rotaAnexos;
+  final String? rotaMidia;
 
   @override
   State<_ArquivoDetalhe> createState() => _ArquivoDetalheState();
@@ -181,6 +199,24 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
     }
   }
 
+  void _visualizar() {
+    final arquivo = widget.arquivo;
+    final raiz =
+        widget.rotaMidia ??
+        widget.rotaAnexos ??
+        "${widget.rotaVida}/historias/${arquivo['historiaId']}/anexos";
+    final rota = "$raiz/${arquivo['arquivoId']}/visualizacao";
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _PreviaImagem(
+          api: widget.api,
+          rota: rota,
+          nome: arquivo['nomeOriginal'] as String,
+        ),
+      ),
+    );
+  }
+
   Future<void> _excluir() async {
     final rota = widget.rotaAnexos;
     if (rota == null ||
@@ -225,7 +261,8 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 12),
-                Text("História · ${arquivo['historia']}"),
+                if (arquivo['historia'] case final String historia)
+                  Text('História · $historia'),
                 Text(
                   arquivo['capa'] == true
                       ? 'Capa da história'
@@ -239,6 +276,15 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                   "Enviado em ${horarioFormatado(context, arquivo['dataUpload'] as String)}",
                 ),
                 const SizedBox(height: 12),
+                if (ParallelMeApi.formatosPreviaImagem.contains(
+                      arquivo['tipoMime'],
+                    ) &&
+                    arquivo['visualizavel'] != false)
+                  OutlinedButton.icon(
+                    onPressed: _ocupado ? null : _visualizar,
+                    icon: const Icon(Icons.visibility_outlined),
+                    label: const Text('Visualizar imagem'),
+                  ),
                 FilledButton.icon(
                   onPressed: _ocupado ? null : _baixar,
                   icon: const Icon(Icons.download_rounded),
