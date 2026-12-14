@@ -7,6 +7,8 @@ import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
+part 'historico_registros.dart';
+
 enum TipoRegistro {
   historia(
     'histórias',
@@ -226,6 +228,22 @@ class _RegistroTelaState extends State<RegistroTela> {
     if (mounted) setState(() => _versaoCapa++);
   }
 
+  Future<void> _historico() async {
+    final restaurou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _HistoricoRegistro(
+          api: widget.api,
+          rota: widget.rota,
+          tipo: widget.tipo,
+          edita: widget.edita,
+          usuarioId: widget.usuarioId,
+          categorias: widget.categorias,
+        ),
+      ),
+    );
+    if (mounted && restaurou == true) Navigator.of(context).pop(true);
+  }
+
   Future<void> _editar(Dados dados) async {
     final alterou = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -247,6 +265,11 @@ class _RegistroTelaState extends State<RegistroTela> {
     appBar: AppBar(
       title: Text(widget.tipo.nome),
       actions: [
+        IconButton(
+          tooltip: 'Histórico de versões',
+          icon: const Icon(Icons.history_rounded),
+          onPressed: _historico,
+        ),
         if (widget.tipo == TipoRegistro.historia)
           IconButton(
             tooltip: 'Arquivos desta história',
