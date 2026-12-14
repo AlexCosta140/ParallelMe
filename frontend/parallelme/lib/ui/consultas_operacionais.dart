@@ -649,6 +649,7 @@ const _consultasOperacionais = {
     "api/admin/sistema/componentes-status/{id}",
     _FormatoConsulta.detalhe,
     {
+      "componenteId": "ID do componente",
       "slug": "Identificador público",
       "descricao": "Descrição",
       "ordem": "Ordem",

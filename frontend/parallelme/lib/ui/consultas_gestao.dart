@@ -472,6 +472,7 @@ const _consultasGestao = {
     "api/admin/comercial/planos/{id}",
     _FormatoConsulta.detalhe,
     {
+      "planoId": "ID do plano",
       "codigoPlano": "Código",
       "ativo": "Ativo",
       "disponivelParaVenda": "Disponível para venda",
@@ -495,6 +496,7 @@ const _consultasGestao = {
       "ativo": "Ativo",
     },
     campoTitulo: "nome",
+    identificador: "pacoteCreditoId",
   ),
   "catalogo-espaco": _ConsultaOperacional(
     "Catálogo de pacotes de armazenamento",
@@ -509,6 +511,7 @@ const _consultasGestao = {
       "disponivelParaVenda": "Disponível para venda",
     },
     campoTitulo: "nome",
+    identificador: "pacoteEspacoId",
   ),
   "catalogo-GOOGLE_PLAY": _ConsultaOperacional(
     "Produtos da Google Play",
