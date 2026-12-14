@@ -304,6 +304,27 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
+  Future<Uint8List> baixarArquivoVida(String rotaVida, String arquivoId) {
+    final rota = '$rotaVida/arquivos/${Uri.encodeComponent(arquivoId)}';
+    return _comSessao(rota, (token) async {
+      final pedido = http.Request('GET', _endereco(rota))
+        ..headers['Accept'] = 'application/octet-stream';
+      final resposta = await _transmitir(pedido, token: token);
+      if (resposta.statusCode != 200) _lerJson(resposta);
+      final tipo = resposta.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      if (resposta.statusCode != 200 ||
+          tipo != 'application/octet-stream' ||
+          resposta.bodyBytes.isEmpty) {
+        throw const ApiFalha('A API não retornou um arquivo válido.');
+      }
+      return resposta.bodyBytes;
+    });
+  }
+
   Future<Uint8List> obterFotoPerfil(String usuarioId) {
     final rota = 'api/usuarios/${Uri.encodeComponent(usuarioId)}/foto';
     return _comSessao(rota, (token) async {
