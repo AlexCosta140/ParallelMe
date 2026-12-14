@@ -5,6 +5,7 @@ import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 
+part 'contratos_adicionais.dart';
 part 'downgrade_plano.dart';
 part 'upgrade_plano.dart';
 part 'vidas_adicionais.dart';
@@ -272,6 +273,18 @@ class _AssinaturaState extends State<_Assinatura> {
                         ),
                   icon: const Icon(Icons.add_circle_outline_rounded),
                   label: const Text('Vidas adicionais'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _ocupado
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                ContratosAdicionaisTela(api: widget.api),
+                          ),
+                        ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('Contratos adicionais'),
                 ),
                 if (podeAgendar) ...[
                   const SizedBox(height: 12),

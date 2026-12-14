@@ -541,3 +541,13 @@ class _ListaPaginadaState extends State<ListaPaginada> {
     ),
   );
 }
+
+String formatarBytes(num valor) {
+  const unidades = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+  var unidade = 0;
+  while (valor.abs() >= 1024 && unidade < unidades.length - 1) {
+    valor /= 1024;
+    unidade++;
+  }
+  return '${valor.toStringAsFixed(unidade == 0 ? 0 : 1).replaceAll('.', ',')} ${unidades[unidade]}';
+}
