@@ -207,6 +207,8 @@ const _consultasOperacionais = {
       "RESOLVIDO": "Resolvido",
       "ENCERRADO": "Encerrado",
     },
+    identificador: "chamadoId",
+    destinos: ["chamado-gestao"],
   ),
   "fila-resumo": _ConsultaOperacional(
     "Fila por situação",
@@ -711,5 +713,7 @@ const _consultasOperacionais = {
       "dataAlteracao": "Atualizado em",
     },
     campoTitulo: "nome",
+    identificador: "chave",
+    destinos: ["parametro-historico"],
   ),
 };
