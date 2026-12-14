@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'administracao.dart';
 import 'ajuda.dart';
 import 'armazenamento.dart';
 import 'cosmos.dart';
@@ -247,6 +248,7 @@ class _ContaPainelState extends State<ContaPainel> {
           ),
         ),
         const SizedBox(height: 10),
+        AcessoPainelAdministrativo(api: widget.api),
         if (widget.conta['temPoliticasPendentes'] == true)
           Card(
             child: ListTile(
