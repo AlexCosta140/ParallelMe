@@ -199,6 +199,27 @@ class _AssinaturaState extends State<_Assinatura> {
                     'Cancelamento agendado',
                     _data(context, assinatura['dataCancelamentoEfetivo']),
                   ),
+                if (!automatica) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    onPressed: _ocupado
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => _Renovacao(
+                                  api: widget.api,
+                                  assinaturaId:
+                                      assinatura['assinaturaId'] as String,
+                                  nomePlano: assinatura['nomePlano'] as String,
+                                ),
+                              ),
+                            );
+                            if (mounted) setState(() => _dados = _carregar());
+                          },
+                    child: const Text('Consultar renovação'),
+                  ),
+                ],
                 if (podeAgendar) ...[
                   const SizedBox(height: 12),
                   OutlinedButton(
@@ -670,11 +691,20 @@ class CheckoutComercialTela extends StatefulWidget {
   }) : rotaPedido = '$_rota/armazenamento/compras',
        dadosPedido = {'pacoteId': pacoteId, 'valor': valor};
 
+  CheckoutComercialTela.renovacao({
+    super.key,
+    required this.api,
+    required String assinaturaId,
+    required this.nome,
+  }) : rotaPedido = '$_rota/assinaturas/$assinaturaId/renovacao/checkout',
+       dadosPedido = const {},
+       preco = null;
+
   final ParallelMeApi api;
   final String rotaPedido;
   final Dados dadosPedido;
   final String nome;
-  final String preco;
+  final String? preco;
 
   @override
   State<CheckoutComercialTela> createState() => _CheckoutState();
@@ -764,7 +794,7 @@ class _CheckoutState extends State<CheckoutComercialTela> {
                   _Campo(
                     'Valor',
                     pedido == null
-                        ? widget.preco
+                        ? widget.preco ?? 'Disponível após criar o pedido'
                         : valorComercial(context, pedido, 'valor'),
                   ),
                   if (pedido != null) ...[
@@ -826,4 +856,242 @@ class _CheckoutState extends State<CheckoutComercialTela> {
       ),
     );
   }
+}
+
+class _Renovacao extends StatefulWidget {
+  const _Renovacao({
+    required this.api,
+    required this.assinaturaId,
+    required this.nomePlano,
+  });
+
+  final ParallelMeApi api;
+  final String assinaturaId;
+  final String nomePlano;
+
+  @override
+  State<_Renovacao> createState() => _RenovacaoState();
+}
+
+class _RenovacaoState extends State<_Renovacao> {
+  String get _caminho => '$_rota/assinaturas/${widget.assinaturaId}/renovacao';
+  late Future<Dados?> _dados = _carregar();
+
+  Future<Dados?> _carregar() async {
+    try {
+      return await widget.api.obter(_caminho);
+    } on ApiFalha catch (erro) {
+      if (erro.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  void _atualizar() => setState(() => _dados = _carregar());
+
+  Future<void> _renovar() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CheckoutComercialTela.renovacao(
+          api: widget.api,
+          assinaturaId: widget.assinaturaId,
+          nome: widget.nomePlano,
+        ),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Renovação'),
+        actions: [
+          IconButton(
+            tooltip: 'Atualizar situação da renovação',
+            onPressed: _atualizar,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'Situação'),
+            Tab(text: 'Ciclos'),
+            Tab(text: 'Histórico'),
+          ],
+        ),
+      ),
+      body: Leitura<Dados?>(
+        futuro: _dados,
+        recarregar: _atualizar,
+        montar: (dados) {
+          if (dados == null) {
+            return const ColunaCentral(
+              children: [
+                Aviso(
+                  'A renovação pelo ParallelMe está indisponível para esta assinatura.',
+                ),
+              ],
+            );
+          }
+          return TabBarView(
+            children: [
+              ColunaCentral(
+                largura: 760,
+                children: [
+                  PainelCosmos(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.nomePlano,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 12),
+                        _Campo('Situação', _estado(dados['status'])),
+                        if (dados['fimPeriodoPago'] != null)
+                          _Campo(
+                            'Período pago até',
+                            _data(context, dados['fimPeriodoPago']),
+                          ),
+                        if (dados['fimTolerancia'] != null)
+                          _Campo(
+                            'Prazo de tolerância',
+                            _data(context, dados['fimTolerancia']),
+                          ),
+                        if (dados['diaCobrancaOriginal'] != null)
+                          _Campo(
+                            'Dia de cobrança original',
+                            "${dados['diaCobrancaOriginal']}",
+                          ),
+                        const SizedBox(height: 12),
+                        if (dados['cancelamentoAgendado'] == true)
+                          const Aviso(
+                            'Há um cancelamento agendado para esta assinatura.',
+                          )
+                        else if (dados['checkoutDisponivel'] == true)
+                          FilledButton(
+                            onPressed: _renovar,
+                            child: const Text('Revisar renovação simulada'),
+                          )
+                        else
+                          const Aviso(
+                            'A renovação está indisponível no momento.',
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              ListaPaginada(
+                api: widget.api,
+                rota: '$_caminho/ciclos',
+                vazia: 'Nenhum ciclo de assinatura registrado.',
+                montar: (ciclos) => Column(
+                  children: [
+                    for (final ciclo in ciclos)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.date_range_outlined,
+                            color: ciano,
+                          ),
+                          title: Text("Ciclo ${ciclo['numero']}"),
+                          subtitle: Text(
+                            "${_data(context, ciclo['inicio'])} a ${_data(context, ciclo['fim'])} · ${_estado(ciclo['status'])}",
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _CicloRenovacao(
+                                api: widget.api,
+                                rota: "$_caminho/ciclos/${ciclo['id']}",
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ListaPaginada(
+                api: widget.api,
+                rota: '$_caminho/historico',
+                vazia: 'Nenhum evento de assinatura registrado.',
+                montar: (eventos) => Column(
+                  children: [
+                    for (final evento in eventos)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.history_rounded,
+                            color: ciano,
+                          ),
+                          title: Text(_estado(evento['evento'])),
+                          subtitle: Text(
+                            [
+                              _data(context, evento['dataEvento']),
+                              if (evento['statusAnterior'] != null)
+                                'Anterior: ${_estado(evento['statusAnterior'])}',
+                              if (evento['statusNovo'] != null)
+                                'Novo: ${_estado(evento['statusNovo'])}',
+                            ].join(' · '),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _CicloRenovacao extends StatefulWidget {
+  const _CicloRenovacao({required this.api, required this.rota});
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_CicloRenovacao> createState() => _CicloRenovacaoState();
+}
+
+class _CicloRenovacaoState extends State<_CicloRenovacao> {
+  late Future<Dados> _dados = widget.api.obter(widget.rota);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Ciclo da assinatura')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = widget.api.obter(widget.rota)),
+      montar: (ciclo) => ColunaCentral(
+        largura: 760,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Ciclo ${ciclo['numero']}",
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
+                _Campo('Situação', _estado(ciclo['status'])),
+                _Campo('Início', _data(context, ciclo['inicio'])),
+                _Campo('Fim', _data(context, ciclo['fim'])),
+                _Campo('Valor', valorComercial(context, ciclo, 'valor')),
+                if (ciclo['pagoEm'] != null)
+                  _Campo('Pago em', _data(context, ciclo['pagoEm'])),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
