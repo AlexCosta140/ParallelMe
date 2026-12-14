@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
 import 'arquivos_realidade.dart';
 import 'capa_historia.dart';
 import 'cosmos.dart';
@@ -9,6 +10,10 @@ import 'decisoes_ui.dart';
 
 part 'historico_registros.dart';
 part 'categorias_registros.dart';
+
+part 'lixeira_registros.dart';
+part 'colecoes_registros.dart';
+part 'comentarios_registros.dart';
 
 enum TipoRegistro {
   historia(
@@ -285,6 +290,29 @@ class _RegistroTelaState extends State<RegistroTela> {
     if (mounted && restaurou == true) Navigator.of(context).pop(true);
   }
 
+  Future<void> _excluirRegistro(Dados item) async {
+    if (!await confirmarAcao(
+          context,
+          'Mover para a lixeira?',
+          'O registro poderá ser restaurado durante o prazo de recuperação.',
+          'Mover para lixeira',
+        ) ||
+        !mounted)
+      return;
+    try {
+      await widget.api.excluir(
+        widget.rota,
+        versao: item['versaoRegistro'] as String,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (erro) {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(erroVisivel(erro))));
+    }
+  }
+
   Future<void> _editar(Dados dados) async {
     final alterou = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -331,6 +359,43 @@ class _RegistroTelaState extends State<RegistroTela> {
       montar: (item) => ColunaCentral(
         largura: 760,
         children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (item['visibilidade'] == 1)
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _ComentariosTela(
+                        api: widget.api,
+                        rota: '${widget.rota}/comentarios',
+                        usuario: widget.usuarioId,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Comentários'),
+                ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _ColecoesDoRegistro(
+                      api: widget.api,
+                      rotaRegistro: widget.rota,
+                      tipo: widget.tipo,
+                    ),
+                  ),
+                ),
+                child: const Text('Minhas coleções'),
+              ),
+              if (widget.edita &&
+                  item['criadoPorUsuarioId'] == widget.usuarioId)
+                TextButton(
+                  onPressed: () => _excluirRegistro(item),
+                  child: const Text('Mover para lixeira'),
+                ),
+            ],
+          ),
           if (widget.tipo == TipoRegistro.historia)
             CapaHistoria(
               key: ValueKey(_versaoCapa),

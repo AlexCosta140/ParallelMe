@@ -243,6 +243,43 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                 ),
               ),
               const SizedBox(height: 14),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.collections_bookmark_outlined,
+                    color: ciano,
+                  ),
+                  title: const Text('Coleções privadas'),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => ColecoesRegistrosTela(
+                        api: widget.api,
+                        rotaVida: _rota,
+                        usuario: widget.usuarioId,
+                        edita: edita,
+                        inicio: dados,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: ciano,
+                  ),
+                  title: const Text('Lixeira de histórias e memórias'),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => LixeiraRegistrosTela(
+                        api: widget.api,
+                        rotaVida: _rota,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               for (final tipo in TipoRegistro.values)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
