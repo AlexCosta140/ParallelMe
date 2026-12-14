@@ -179,7 +179,9 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
                     participantes.length == 1
                         ? '1 participante'
                         : '${participantes.length} participantes',
-                    style: const TextStyle(color: mutado),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   if (papelAtual != null) ...[
                     const SizedBox(height: 8),
@@ -297,7 +299,9 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
           title: Text(item['nomeExibicao'] as String),
           subtitle: Text(
             '${papel?.nome ?? 'Papel indisponível'}${voce ? ' · Você' : ''}',
-            style: TextStyle(color: papel?.cor ?? mutado),
+            style: TextStyle(
+              color: corEmSuperficie(context, papel?.cor ?? mutado),
+            ),
           ),
           trailing: editavel
               ? PopupMenuButton<String>(

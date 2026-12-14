@@ -170,7 +170,9 @@ class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
                   papel.nome,
                 'Validade ${horarioFormatado(context, item['expiraEm'] as String)}',
               ].join(' · '),
-              style: const TextStyle(color: mutado),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             if (estado == 1 || estado == 4)
               Wrap(

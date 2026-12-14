@@ -85,3 +85,15 @@ categoria, ícone e cor, inativar ou reativar a realidade e enviá-la à lixeira
 No **Meu Multiverso**, use **Mostrar inativas** para encontrá-las e **Lixeira de
 realidades** para recuperar uma realidade antes do prazo indicado pela API.
 A recuperação e a reativação dependem de uma vaga disponível na conta.
+
+## Perfil, preferências e segurança
+
+Em **Minha conta**, abra **Editar perfil** para atualizar nome, sobrenome e data
+de nascimento. Em **Preferências**, escolha o tema, contraste, tamanho do texto,
+movimento reduzido e formatos exibidos de data e hora. As opções são salvas na
+conta e carregadas no login e ao atualizar o resumo da conta.
+
+Em **Segurança da conta**, você pode trocar a senha, confirmar um novo e-mail
+com o código recebido ou revisar e encerrar sessões. Após uma troca confirmada
+de senha ou e-mail, a API encerra as sessões da conta e o Flutter volta ao
+login. O envio do código depende do e-mail transacional configurado na API.

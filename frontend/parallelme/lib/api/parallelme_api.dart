@@ -54,10 +54,15 @@ class ParallelMeApi extends ChangeNotifier {
   Future<Sessao?>? _renovacao;
   int _geracao = 0;
   bool _sessaoExpirada = false;
+  String? _avisoAcesso;
+  Dados? _preferencias;
+  int _versaoPreferencias = 0;
 
   bool get autenticado => _sessao != null;
   bool get configurada => _base != null;
   bool get sessaoExpirada => _sessaoExpirada;
+  String? get avisoAcesso => _avisoAcesso;
+  Dados? get preferencias => _preferencias;
 
   static Uri? _lerEndereco() {
     const valor = String.fromEnvironment('PARALLELME_API_BASE_URL');
@@ -86,6 +91,38 @@ class ParallelMeApi extends ChangeNotifier {
   }
 
   Future<Dados> obter(String rota) async => objeto(await consultar(rota));
+
+  Future<Dados> obterConta() async {
+    final geracao = _geracao;
+    final versao = ++_versaoPreferencias;
+    final dados = await obter('api/app/conta');
+    if (geracao == _geracao && versao == _versaoPreferencias) {
+      _atualizarPreferencias(dados['preferencias'] as Dados?);
+    }
+    return dados;
+  }
+
+  Future<void> salvarPreferencias(Dados alteracoes) async {
+    const rota = 'api/usuarios/me/preferencias';
+    final geracao = _geracao;
+    final atuais = await obter(rota);
+    if (geracao != _geracao)
+      throw const ApiFalha('Entre novamente para salvar.');
+    final novas = {...atuais, ...alteracoes};
+    await gravar('PUT', rota, novas);
+    if (geracao == _geracao) {
+      _versaoPreferencias++;
+      _atualizarPreferencias(novas);
+    }
+  }
+
+  void _atualizarPreferencias(Dados? dados) {
+    if (mapEquals(_preferencias, dados)) return;
+    _preferencias = dados == null
+        ? null
+        : Map<String, dynamic>.unmodifiable(dados);
+    notifyListeners();
+  }
 
   Future<List<Dados>> listar(String rota) async => lista(await consultar(rota));
 
@@ -169,6 +206,7 @@ class ParallelMeApi extends ChangeNotifier {
       _geracao++;
       _sessao = sessao;
       _sessaoExpirada = false;
+      _avisoAcesso = null;
       notifyListeners();
     }
     return sessao;
@@ -187,11 +225,34 @@ class ParallelMeApi extends ChangeNotifier {
     );
   }
 
-  Future<void> sair() async {
+  Future<void> sair() => _encerrarApos('api/autenticacao/logout');
+
+  Future<void> sairEmTodosDispositivos() => _encerrarApos(
+    'api/autenticacao/logout-todos',
+    aviso: 'Todas as sessões foram encerradas.',
+  );
+
+  Future<void> alterarSenha(String atual, String nova) => _encerrarApos(
+    'api/autenticacao/alterar-senha',
+    dados: {'senhaAtual': atual, 'novaSenha': nova},
+    aviso: 'Senha alterada. Entre com a nova senha.',
+  );
+
+  Future<void> confirmarAlteracaoEmail(
+    String email,
+    String senha,
+    String codigo,
+  ) => _encerrarApos(
+    'api/usuarios/me/email/confirmar',
+    dados: {'novoEmail': email, 'senhaAtual': senha, 'codigo': codigo},
+    aviso: 'E-mail alterado. Entre com o novo endereço.',
+  );
+
+  Future<void> _encerrarApos(String rota, {Dados? dados, String? aviso}) async {
     if (_sessao == null) return;
     final geracao = _geracao;
-    await _autenticada('POST', 'api/autenticacao/logout');
-    if (_geracao == geracao) _limparSessao();
+    await _autenticada('POST', rota, dados: dados);
+    if (_geracao == geracao) _limparSessao(aviso: aviso);
   }
 
   Future<Object?> _autenticada(
@@ -212,7 +273,10 @@ class ParallelMeApi extends ChangeNotifier {
         limite: limite,
       );
     } on ApiFalha catch (erro) {
-      if (erro.status != 401 || geracao != _geracao) rethrow;
+      if (erro.status != 401 ||
+          erro.codigo == 'REAUTENTICACAO_FALHOU' ||
+          geracao != _geracao)
+        rethrow;
       final atual = await _atualizarSessao(anterior);
       if (atual == null || geracao != _geracao) {
         throw const ApiFalha('Sua sessão expirou. Entre novamente.');
@@ -226,7 +290,9 @@ class ParallelMeApi extends ChangeNotifier {
           limite: limite,
         );
       } on ApiFalha catch (erro) {
-        if (erro.status == 401 && identical(_sessao, atual))
+        if (erro.status == 401 &&
+            erro.codigo != 'REAUTENTICACAO_FALHOU' &&
+            identical(_sessao, atual))
           _limparSessao(expirada: true);
         rethrow;
       }
@@ -276,11 +342,13 @@ class ParallelMeApi extends ChangeNotifier {
     }
   }
 
-  void _limparSessao({bool expirada = false}) {
+  void _limparSessao({bool expirada = false, String? aviso}) {
     if (_sessao == null) return;
     _geracao++;
     _sessao = null;
     _sessaoExpirada = expirada;
+    _avisoAcesso = aviso;
+    _preferencias = null;
     notifyListeners();
   }
 
@@ -337,6 +405,10 @@ class ParallelMeApi extends ChangeNotifier {
       'CONFIRMACAO_EMAIL_INVALIDA' => 'O código é inválido ou expirou.',
       'RECUPERACAO_SENHA_INVALIDA' =>
         'O código de recuperação é inválido ou expirou.',
+      'REAUTENTICACAO_FALHOU' =>
+        'Não foi possível confirmar sua identidade. Confira a senha atual e tente novamente.',
+      'ALTERACAO_EMAIL_INVALIDA' =>
+        'Não foi possível confirmar o novo e-mail. Confira o código e o endereço informado.',
       'VIDA_LIMITE_ATINGIDO' => 'Você atingiu o limite de realidades da conta.',
       'VIDA_CAPACIDADE_INDISPONIVEL' =>
         'A capacidade da conta está indisponível agora.',

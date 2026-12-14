@@ -35,9 +35,11 @@ class _ResumoConversaTelaState extends State<ResumoConversaTela> {
               ),
               const SizedBox(height: 12),
               if (dados['temMensagensAnteriores'] == true) ...[
-                const Text(
+                Text(
                   'As mensagens anteriores permanecem no histórico.',
-                  style: TextStyle(color: mutado),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -50,7 +52,9 @@ class _ResumoConversaTelaState extends State<ResumoConversaTela> {
                       children: [
                         Text(
                           trecho['papel'] == 3 ? 'Eu paralelo' : 'Pessoa',
-                          style: const TextStyle(color: ciano),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(height: 7),
                         SelectableText(trecho['conteudo'] as String),
@@ -197,7 +201,12 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
                 ),
                 if (descricao != null) ...[
                   const SizedBox(height: 8),
-                  Text(descricao, style: const TextStyle(color: mutado)),
+                  Text(
+                    descricao,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
                 if (personalizada) ...[
                   const SizedBox(height: 14),

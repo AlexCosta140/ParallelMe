@@ -104,9 +104,15 @@ class EntradaFrame extends StatelessWidget {
 }
 
 class AcessoTela extends StatefulWidget {
-  const AcessoTela({super.key, required this.api, this.sessaoExpirada = false});
+  const AcessoTela({
+    super.key,
+    required this.api,
+    this.sessaoExpirada = false,
+    this.avisoAcesso,
+  });
   final ParallelMeApi api;
   final bool sessaoExpirada;
+  final String? avisoAcesso;
 
   @override
   State<AcessoTela> createState() => _AcessoTelaState();
@@ -224,8 +230,14 @@ class _AcessoTelaState extends State<AcessoTela> {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (_aviso != null || widget.sessaoExpirada) ...[
-                Aviso(_aviso ?? 'Sua sessão expirou. Entre novamente.'),
+              if (_aviso != null ||
+                  widget.avisoAcesso != null ||
+                  widget.sessaoExpirada) ...[
+                Aviso(
+                  _aviso ??
+                      widget.avisoAcesso ??
+                      'Sua sessão expirou. Entre novamente.',
+                ),
                 const SizedBox(height: 16),
               ],
               if (!emTroca) ...[

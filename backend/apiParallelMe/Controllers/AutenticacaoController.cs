@@ -191,10 +191,10 @@ public class AutenticacaoController : ControllerBase
 
         if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var usuarioId) ||
             !Guid.TryParse(User.FindFirst("sid")?.Value, out var sessaoId) ||
-            usuarioId == Guid.Empty || sessaoId == Guid.Empty ||
-            !await servico.AlterarAsync(usuarioId, sessaoId, obrigatoria,
-                request.SenhaAtual, request.NovaSenha, ct))
+            usuarioId == Guid.Empty || sessaoId == Guid.Empty)
             return Unauthorized();
+        if (!await servico.AlterarAsync(usuarioId, sessaoId, obrigatoria, request.SenhaAtual, request.NovaSenha, ct))
+            return Unauthorized(new { codigo = "REAUTENTICACAO_FALHOU" });
 
         return NoContent();
     }

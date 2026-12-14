@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'preferencias_visuais.dart';
 
 const classificacoesNarrativas = {
   1: 'Fato informado',
@@ -15,16 +16,15 @@ const verdeMissao = Color(0xFF2EF2A7);
 const ambarMissao = Color(0xFFFFB84D);
 
 String prazoFormatado(BuildContext context, String dia) =>
-    MaterialLocalizations.of(context).formatCompactDate(DateTime.parse(dia));
+    dataPreferida(context, DateTime.parse(dia));
 
 String horarioFormatado(BuildContext context, String data) {
   final instante = DateTime.parse(data);
   // Revisões em datetime2 chegam em UTC, sem deslocamento no JSON.
   final local = (instante.isUtc ? instante : DateTime.parse('${data}Z'))
       .toLocal();
-  final formatar = MaterialLocalizations.of(context);
-  return '${formatar.formatCompactDate(local)} · '
-      '${formatar.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+  return '${dataPreferida(context, local)} · '
+      '${horaPreferida(context, TimeOfDay.fromDateTime(local))}';
 }
 
 Future<DateTime?> escolherPrazo(
@@ -77,9 +77,7 @@ class PrazoCampo extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.event_outlined),
       title: Text(
-        dia == null
-            ? 'Prazo (opcional)'
-            : MaterialLocalizations.of(context).formatCompactDate(dia),
+        dia == null ? 'Prazo (opcional)' : dataPreferida(context, dia),
       ),
       onTap: atualizar == null
           ? null

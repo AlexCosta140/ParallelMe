@@ -16,9 +16,10 @@ public sealed class AlteracaoEmailController(IAlteracaoEmail alteracao) : Contro
     [HttpPost("solicitar")]
     public async Task<IActionResult> Solicitar(SolicitarAlteracaoEmail dados, CancellationToken ct)
     {
-        if (!Identificar(out var usuario, out var sessao) ||
-            !await alteracao.SolicitarAsync(usuario, sessao, dados.NovoEmail, dados.SenhaAtual, ct))
+        if (!Identificar(out var usuario, out var sessao))
             return Unauthorized();
+        if (!await alteracao.SolicitarAsync(usuario, sessao, dados.NovoEmail, dados.SenhaAtual, ct))
+            return Unauthorized(new { codigo = "REAUTENTICACAO_FALHOU" });
 
         return Accepted();
     }
@@ -33,7 +34,7 @@ public sealed class AlteracaoEmailController(IAlteracaoEmail alteracao) : Contro
         {
             true => NoContent(),
             false => BadRequest(new { codigo = "ALTERACAO_EMAIL_INVALIDA" }),
-            null => Unauthorized()
+            null => Unauthorized(new { codigo = "REAUTENTICACAO_FALHOU" })
         };
     }
 

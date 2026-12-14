@@ -11,42 +11,81 @@ const violeta = Color(0xFFB871FF);
 const mutado = Color(0xFF9DB2D9);
 const borda = Color(0xFF263552);
 
-ThemeData temaParallelMe() {
+Color corEmSuperficie(BuildContext context, Color cor) {
+  final esquema = Theme.of(context).colorScheme;
+  return esquema.brightness == Brightness.light
+      ? Color.lerp(cor, esquema.onSurface, .63)!
+      : cor;
+}
+
+ThemeData temaParallelMe({
+  Brightness brilho = Brightness.dark,
+  bool altoContraste = false,
+  bool movimentoReduzido = false,
+}) {
+  final escuro = brilho == Brightness.dark;
+  final esquema = escuro
+      ? ColorScheme.dark(
+          primary: altoContraste ? const Color(0xFF91DDFF) : ciano,
+          onPrimary: const Color(0xFF031521),
+          secondary: altoContraste ? const Color(0xFFD5A9FF) : violeta,
+          surface: painel,
+          onSurface: altoContraste ? Colors.white : const Color(0xFFEEF4FF),
+          onSurfaceVariant: altoContraste ? const Color(0xFFD8E6FF) : mutado,
+          outline: altoContraste ? const Color(0xFF829ABC) : borda,
+          error: const Color(0xFFFF9AAE),
+        )
+      : ColorScheme.light(
+          primary: const Color(0xFF065781),
+          onPrimary: Colors.white,
+          secondary: const Color(0xFF6735A1),
+          surface: const Color(0xFFF8FAFF),
+          onSurface: altoContraste
+              ? const Color(0xFF080D19)
+              : const Color(0xFF18223A),
+          onSurfaceVariant: altoContraste
+              ? const Color(0xFF253047)
+              : const Color(0xFF485B77),
+          outline: altoContraste
+              ? const Color(0xFF4F6383)
+              : const Color(0xFFBCCCE3),
+          error: const Color(0xFFAD1647),
+        );
+  final base = escuro ? fundo : const Color(0xFFEAF0FA);
   final tema = ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: brilho,
     fontFamily: 'Inter',
-    colorScheme: const ColorScheme.dark(
-      primary: ciano,
-      onPrimary: Color(0xFF031521),
-      secondary: violeta,
-      surface: painel,
-      onSurface: Color(0xFFEEF4FF),
-      onSurfaceVariant: mutado,
-      outline: borda,
-      error: Color(0xFFFF9AAE),
-    ),
-    scaffoldBackgroundColor: fundo,
+    colorScheme: esquema,
+    scaffoldBackgroundColor: base,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFF091122),
-      prefixIconColor: mutado,
+      fillColor: escuro ? const Color(0xFF091122) : Colors.white,
+      prefixIconColor: esquema.onSurfaceVariant,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: borda),
+        borderSide: BorderSide(color: esquema.outline),
       ),
     ),
-    cardTheme: const CardThemeData(
-      color: painel,
+    cardTheme: CardThemeData(
+      color: esquema.surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(20)),
-        side: BorderSide(color: borda),
+        borderRadius: const BorderRadius.all(Radius.circular(20)),
+        side: BorderSide(color: esquema.outline),
       ),
     ),
-    appBarTheme: const AppBarTheme(backgroundColor: fundo, elevation: 0),
+    appBarTheme: AppBarTheme(backgroundColor: base, elevation: 0),
+    pageTransitionsTheme: movimentoReduzido
+        ? PageTransitionsTheme(
+            builders: {
+              for (final plataforma in TargetPlatform.values)
+                plataforma: const _SemTransicao(),
+            },
+          )
+        : null,
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 49),
@@ -68,6 +107,25 @@ ThemeData temaParallelMe() {
       ),
     ),
   );
+}
+
+class _SemTransicao extends PageTransitionsBuilder {
+  const _SemTransicao();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
 }
 
 class MarcaParallelMe extends StatelessWidget {
@@ -223,7 +281,8 @@ class Aviso extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cor = erro ? Theme.of(context).colorScheme.error : ciano;
+    final esquema = Theme.of(context).colorScheme;
+    final cor = erro ? esquema.error : esquema.primary;
     return Semantics(
       liveRegion: true,
       child: Container(

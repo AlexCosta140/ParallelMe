@@ -209,7 +209,11 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
                       if (item['versaoMemoriaUtilizada'] case final int versao)
                         Text(
                           'Versão consultada $versao',
-                          style: const TextStyle(color: mutado),
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       if (widget.edita)
                         Align(

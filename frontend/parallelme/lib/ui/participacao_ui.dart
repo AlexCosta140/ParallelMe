@@ -60,7 +60,10 @@ class SelecionarPapelVida extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 8),
-      Text(papel.descricao, style: const TextStyle(color: mutado)),
+      Text(
+        papel.descricao,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
     ],
   );
 }
@@ -72,7 +75,7 @@ class StatusAcesso extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Chip(
-    label: Text(rotulo, style: TextStyle(color: cor)),
+    label: Text(rotulo, style: TextStyle(color: corEmSuperficie(context, cor))),
     side: BorderSide(color: cor.withValues(alpha: .45)),
   );
 }
