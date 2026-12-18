@@ -5,6 +5,8 @@ using apiParallelMe.Middlewares;
 using apiParallelMe.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ParallelMe.Application.Abstractions.Seguranca;
@@ -36,7 +38,7 @@ if (origensFlutterWeb.Length > 0)
 
     builder.Services.AddCors(opcoes => opcoes.AddPolicy("FlutterWeb", politica => politica
         .WithOrigins(origensFlutterWeb)
-        .WithHeaders("Authorization", "Content-Type", "Accept")
+        .WithHeaders("Authorization", "Content-Type", "Accept", "If-Match")
         .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")));
 }
 
@@ -461,6 +463,33 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+var pastaFlutter = builder.Configuration["FlutterWeb:DiretorioBuild"];
+if (!string.IsNullOrWhiteSpace(pastaFlutter))
+{
+    var diretorio = Path.GetFullPath(pastaFlutter, app.Environment.ContentRootPath);
+    if (!File.Exists(Path.Combine(diretorio, "index.html")) ||
+        !File.Exists(Path.Combine(diretorio, "flutter_bootstrap.js")))
+        throw new InvalidOperationException("FlutterWeb:DiretorioBuild deve apontar para o build Web do Flutter.");
+
+    var arquivos = new PhysicalFileProvider(diretorio);
+    app.Lifetime.ApplicationStopped.Register(arquivos.Dispose);
+    var tipos = new FileExtensionContentTypeProvider();
+    tipos.Mappings[".wasm"] = "application/wasm";
+
+    app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api") &&
+        !context.Request.Path.StartsWithSegments("/health") &&
+        !context.Request.Path.StartsWithSegments("/openapi"), web =>
+    {
+        web.UseDefaultFiles(new DefaultFilesOptions { FileProvider = arquivos });
+        web.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = arquivos,
+            ContentTypeProvider = tipos,
+            OnPrepareResponse = resposta => resposta.Context.Response.Headers.CacheControl = "no-cache"
+        });
+    });
+}
 
 app.UseRouting();
 
