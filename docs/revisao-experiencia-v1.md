@@ -18,6 +18,13 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 | Ajuda e comunicações essenciais | Doc. 02, §7. Docs. 04–05. | Ajuda, chamado, seus anexos, mensagens e status. Alertas transacionais e críticos. | Histórico e anexos no chamado. Preferências aplicáveis em Notificações. | Conferir abertura, resposta e mudança de status. E-mail e push dependem de configuração ou integração de entrega. |
 | Plano e operação | Docs. 03 e 05 e decisão posterior no chat. | Informações do plano, capacidade, créditos e operações administrativas por papel. Pagamentos em simulação neste ciclo. | Plano em Minha conta. Administração em área própria com acesso restrito. | Conferir as regras de saldo/capacidade e operações no provedor fake antes de qualquer transação real. |
 
+## Diferenças em relação ao protótipo e à narrativa
+
+- A Home atual usa navegação lateral ou inferior, ilustração orbital e cartões com rolagem. O palco do protótipo v3.16 ainda pede avatar articulado, portais pulsantes, telemetria e painéis recolhidos. A primeira homologação usa a Home Flutter existente para exercitar os fluxos. A simplificação dentro da realidade dá prioridade ao conteúdo conforme o padrão híbrido do Doc. 06 §2.2, com atalhos e um grupo expansível.
+- A criação manual já tem formulário. A jornada completa de criação assistida, com biografia e personalidade geradas, precisa de validação separada conforme o Doc. 01, Ato III. Os primeiros passos disponíveis na conta também devem ser comparados com a entrevista inicial guiada e pulável do Ato I.
+- O compartilhamento por cópia congelada faz parte do cenário do Doc. 01, Ato V. A decisão do Extra trata das subdivisões de consulta e histórico do público em torno desse fluxo.
+- A integração e o aceite da v1 exigem demonstração de autorização, persistência e recuperação na API. A experiência local de simulação serve para revisar navegação, textos e hierarquia visual.
+
 ## Triagem da rodada de telas para membros (PR #150)
 
 | Conjunto encontrado | Decisão sugerida |
