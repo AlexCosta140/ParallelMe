@@ -34,6 +34,26 @@ Configure `FlutterWeb__Origens__0=http://localhost:5173` no processo da API.
 Para Web publicada em outro domínio, informe a origem HTTPS da aplicação.
 A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
 
+### Flutter Web e API no mesmo endereço
+
+Gere o Web com `flutter build web`, sem definir `PARALLELME_API_BASE_URL`.
+Configure `FlutterWeb__DiretorioBuild` no processo da API com o caminho
+absoluto da pasta gerada `build/web`. A raiz HTTPS do serviço vai servir
+o Flutter, e o aplicativo usará `/api/*` na mesma origem. A configuração
+deve apontar somente para os arquivos publicados pelo Flutter.
+
+Para homologação, use `ConnectionStrings__ParallelMe` com o banco
+`ParallelMe_Test` ou `ParallelMe_Dev` e configure as credenciais da API
+no ambiente do servidor. Confirme `GET /health/live` e `GET /health/ready`
+antes de abrir o app. Se a prontidão falhar por incompatibilidade de esquema,
+execute `database/homologacao/Verificar_Esquema_Para_Flutter.sql` nesse banco
+com a conta da API para ver quais objetos ou colunas faltam.
+
+Valide o acesso com uma conta de homologação, crie uma realidade, grave
+uma história e uma memória e abra a conversa em simulação. Saia e entre
+de novo para conferir que os registros vieram do SQL Server. Use a
+integração simulada de pagamentos que a API registra neste ciclo.
+
 ## Integração
 
 - O cadastro busca as regras de idade e senha e os termos vigentes. A confirmação e a recuperação dependem da entrega de e-mail configurada no backend.
