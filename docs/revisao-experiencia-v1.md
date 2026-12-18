@@ -45,3 +45,7 @@ Outros recursos já documentados para v2 incluem exportação de conversas, comu
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
 2. **Homologação integrada.** Repetir as jornadas no Flutter apontado para a API e o SQL Server de homologação. Conferir persistência, visibilidade entre papéis e os casos sem permissão, sem vagas e com falha de rede. Para chat, usar a simulação do backend e uma conta com saldo de desenvolvimento.
 3. **Aceite para uso.** Validar em Web, Android e iOS. Priorizar tamanhos pequenos, teclado, acessibilidade, convite e recuperação por e-mail. Conferir privacidade e separação entre dinheiro simulado e real antes de distribuir.
+
+## Resultado da primeira prévia
+
+O Flutter Web compilou com Flutter 3.50.3. No Chromium, em larguras de 1280 e 390 px, foi possível entrar, criar e abrir uma realidade, expandir as ferramentas, salvar e reencontrar uma história e uma memória, abrir uma conversa e receber uma resposta simulada. O servidor da prévia usa dados fictícios em memória. Para o aceite integrado, ainda é necessário repetir as jornadas com o backend e SQL Server de homologação.
