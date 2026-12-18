@@ -347,8 +347,12 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
-  Future<Uint8List> baixarArquivoVida(String rotaVida, String arquivoId) {
-    final rota = '$rotaVida/arquivos/${Uri.encodeComponent(arquivoId)}';
+  Future<Uint8List> baixarArquivoVida(String rotaVida, String arquivoId) =>
+      baixarArquivoAutenticado(
+        '$rotaVida/arquivos/${Uri.encodeComponent(arquivoId)}',
+      );
+
+  Future<Uint8List> baixarArquivoAutenticado(String rota) {
     return _comSessao(rota, (token) async {
       final pedido = http.Request('GET', _endereco(rota))
         ..headers['Accept'] = 'application/octet-stream';
@@ -462,7 +466,9 @@ class ParallelMeApi extends ChangeNotifier {
       erro.status == 401 &&
       erro.codigo != 'REAUTENTICACAO_FALHOU' &&
       !(erro.codigo == 'AUTENTICACAO_INVALIDA' &&
-          rota.startsWith('api/autenticacao/dois-fatores/'));
+          (rota.startsWith('api/autenticacao/dois-fatores/') ||
+              (rota.startsWith('api/autenticacao/identidades/') &&
+                  rota.endsWith('/desvinculacao'))));
 
   Future<T> _comSessao<T>(
     String rota,

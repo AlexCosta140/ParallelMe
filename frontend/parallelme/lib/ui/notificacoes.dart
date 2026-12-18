@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'funcionalidades_usuario.dart';
 
 const _rota = 'api/notificacoes';
 
@@ -125,6 +126,15 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
                   ),
                   icon: const Icon(Icons.mail_outline_rounded),
                   label: const Text('Alertas por e-mail'),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.tune_rounded),
+                  label: const Text('Canais de notificação'),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => CanaisUsuarioTela(api: widget.api),
+                    ),
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Atualizar notificações',
