@@ -132,7 +132,7 @@ class _LinhaTempoTelaState extends State<LinhaTempoTela> {
           ),
           IconButton(
             tooltip: 'Próximos marcos',
-            icon: const Icon(Icons.event_upcoming_outlined),
+            icon: const Icon(Icons.upcoming_outlined),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => _ProximosMarcos(
