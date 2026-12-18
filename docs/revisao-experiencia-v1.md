@@ -1,0 +1,40 @@
+# Revisão da experiência do usuário para a primeira homologação
+
+A primeira sessão deve permitir entrar, criar uma realidade, registrar uma história ou memória e abrir uma conversa. A unidade de acompanhamento é a jornada concluída. Uma lista, um filtro e o detalhe de um item podem pertencer à mesma jornada.
+
+## Mapa de jornadas
+
+| Jornada | Base documental | Essencial para a v1 | Onde agrupar | Situação no código e aceite |
+| --- | --- | --- | --- | --- |
+| Entrar e iniciar | Doc. 01, Ato I. Doc. 02, §2. | Cadastro, confirmação, entrada, recuperação, primeiros passos e aceites. | Conta reúne perfil e preferências depois da entrada. | Conferir cadastro com e-mail de homologação, entrada, recuperação e retorno ao Multiverso. |
+| Criar realidade | Docs. 01, Atos II e III, 02, §3.1, e 06, §§2.1–2.2. | Multiverso, lista de realidades, formulário e abertura da realidade criada. | Identidade visual e categoria no formulário. Gestão, inativas e lixeira em contexto do Multiverso. | O editor salva em `POST /api/vidas`. O Multiverso abre a realidade retornada e atualiza a lista. Conferir capacidade e sessão de uma conta nova. |
+| Registrar história | Doc. 02, §4.1. Doc. 06, §2.2. | Lista, criação, detalhe, edição e histórico. | Categorias no cabeçalho da lista. Anexos, versões e capa no detalhe. Linha do tempo como consulta complementar. | O atalho de Histórias está em destaque na realidade. Conferir criação, volta à lista, edição e histórico. |
+| Registrar memória | Docs. 01, Ato IV, e 02, §4.2. | Lista, criação, detalhe, edição e visibilidade. | Classificação, importância e privacidade no editor. Sugestões surgem no contexto da conversa quando disponíveis. | A entrada está em destaque na realidade. Conferir gravação, visibilidade por papel e recuperação da memória no chat de homologação. |
+| Conversar com o Eu Paralelo | Docs. 01, Ato IV, 02, §§4.3 e 5.1, 03 e 06, §2.2. | Lista de conversas, abertura, envio, histórico e memórias usadas pela resposta. | Preferências e ações do chat na própria conversa. | O Flutter exige que o backend confirme o modo de simulação para habilitar envio. Validar criação, envio, resposta, histórico e controles de memória com o simulador do backend antes de usar um provedor pago. |
+| Participar e administrar uma realidade | Doc. 02, §§3.2–3.4. | Participantes, convites, papéis, transferência e exclusão em etapas. | **Ferramentas da realidade → Participantes / Configurações**. Lixeira de realidades na home. | A organização mantém as condições existentes de proprietário e estado ativo. Conferir com proprietário, editor e leitor em contas distintas. |
+| Buscar e consultar anexos | Doc. 02, §6. | Busca por palavras-chave, anexos no registro e cotas. | Busca, linha do tempo e lixeira de registros em **Ferramentas da realidade**. | Busca e anexos possuem rotas Flutter. Conferir resultados com papéis distintos e cota no backend. Galeria global de arquivos é v2. |
+| Explorar uma decisão e agir | Doc. 01, Atos V–VI. Doc. 02, §5.2. | Bifurcação, comparação de alternativas e missão real. | Bifurcações na realidade. Missões no acesso global. Etapas e lembretes no detalhe da missão. | As telas existem. Conferir a distinção entre hipótese e ação, da alternativa à missão. |
+| Conta, segurança, privacidade e acesso | Doc. 02, §§2 e 8. Doc. 04. | Perfil, ajustes de acessibilidade, segurança, consentimentos e direitos LGPD. | **Minha conta**, com seções Segurança e Privacidade. | Conferir 2FA, reautenticação para dados e exclusão, uso por teclado e escala de texto. Acesso com Apple/Google depende da integração da plataforma. |
+| Ajuda e comunicações essenciais | Doc. 02, §7. Docs. 04–05. | Ajuda, chamado, seus anexos, mensagens e status. Alertas transacionais e críticos. | Histórico e anexos no chamado. Preferências aplicáveis em Notificações. | Conferir abertura, resposta e mudança de status. E-mail e push dependem de configuração ou integração de entrega. |
+| Plano e operação | Docs. 03 e 05 e decisão posterior no chat. | Informações do plano, capacidade, créditos e operações administrativas por papel. Pagamentos em simulação neste ciclo. | Plano em Minha conta. Administração em área própria com acesso restrito. | Conferir as regras de saldo/capacidade e operações no provedor fake antes de qualquer transação real. |
+
+## Triagem da rodada de telas para membros (PR #150)
+
+| Conjunto encontrado | Decisão sugerida |
+| --- | --- |
+| Canais, tipos, categorias e histórico de notificação no app, por e-mail e push | Escopo já documentado para **v2+** (§9). Para a v1, priorizar notificações essenciais. Consolidar as variantes sob Notificações quando a central ampliada entrar. |
+| Compartilhamentos de conversa enviados e recebidos, público e histórico | Manter no contexto de Conversas. Aprovar no **Extra** a exposição dos painéis detalhados de distribuição e histórico, comparando com as permissões previstas para conversas. |
+| Contas externas vinculadas, provedor e detalhe de vínculo | Agrupar em **Minha conta → Segurança**. Revisar o histórico detalhado de vínculos no **Extra**. |
+| Dispositivos de push | Associar à central ampliada e à integração da plataforma. Manter alertas críticos de novo dispositivo no escopo de segurança da v1. |
+| Histórico de aceites | Agrupar em **Privacidade** junto aos documentos e consentimentos. |
+| Histórico e anexos de chamados | Agrupar no detalhe do chamado, pois são parte do suporte previsto. |
+| Prazos de SLA visíveis ao usuário no detalhe | Revisar no **Extra** junto às regras operacionais do Doc. 05. |
+| Avaliação do atendimento | **v2+** (§9). Quando habilitada, oferecer ao encerrar o chamado. |
+
+Outros recursos já documentados para v2 incluem exportação de conversas, comunicação social e comentários, pesquisa semântica, galeria central de arquivos, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
+
+## Critérios de fechamento
+
+1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
+2. **Homologação integrada.** Repetir as jornadas no Flutter apontado para a API e o SQL Server de homologação. Conferir persistência, visibilidade entre papéis e os casos sem permissão, sem vagas e com falha de rede. Para chat, usar a simulação do backend e uma conta com saldo de desenvolvimento.
+3. **Aceite para uso.** Validar em Web, Android e iOS. Priorizar tamanhos pequenos, teclado, acessibilidade, convite e recuperação por e-mail. Conferir privacidade e separação entre dinheiro simulado e real antes de distribuir.

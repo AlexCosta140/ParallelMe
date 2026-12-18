@@ -89,25 +89,6 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                 rotaVida: _rota,
                 altura: 240,
               ),
-            if (proprietaria && ativa)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => EditarCapaRealidadeTela(
-                          api: widget.api,
-                          rotaVida: _rota,
-                        ),
-                      ),
-                    );
-                    if (mounted) setState(() => _inicio = _carregar());
-                  },
-                  icon: const Icon(Icons.photo_outlined),
-                  label: const Text('Gerenciar capa da realidade'),
-                ),
-              ),
             PainelCosmos(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,147 +120,9 @@ class _RealidadeTelaState extends State<RealidadeTela> {
               ),
             ),
             const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  leading: const Icon(Icons.groups_outlined, color: ciano),
-                  title: const Text('Participantes'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _participantes(vida),
-                ),
-              ),
-            ),
-            if (proprietaria)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    leading: const Icon(Icons.settings_outlined, color: ciano),
-                    title: const Text('Configurações'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: _configuracoes,
-                  ),
-                ),
-              ),
             if (!ativa)
               const Aviso('Esta realidade está inativa.')
             else ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    leading: const Icon(Icons.search_rounded, color: ciano),
-                    title: const Text('Pesquisar nesta realidade'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => PesquisaVidaTela(
-                          api: widget.api,
-                          rotaVida: _rota,
-                          vidaNome: vida['nome'] as String,
-                          usuarioId: widget.usuarioId,
-                          edita: edita,
-                          inicio: dados,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    leading: const Icon(
-                      Icons.folder_open_rounded,
-                      color: ciano,
-                    ),
-                    title: const Text('Arquivos da realidade'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => ArquivosRealidadeTela(
-                          api: widget.api,
-                          rotaVida: _rota,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.timeline_rounded, color: ciano),
-                  title: const Text('Linha do tempo'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => LinhaTempoTela(
-                        api: widget.api,
-                        rotaVida: _rota,
-                        usuarioId: widget.usuarioId,
-                        editaRegistros: edita,
-                        inicio: dados,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.collections_bookmark_outlined,
-                    color: ciano,
-                  ),
-                  title: const Text('Coleções privadas'),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => ColecoesRegistrosTela(
-                        api: widget.api,
-                        rotaVida: _rota,
-                        usuario: widget.usuarioId,
-                        edita: edita,
-                        inicio: dados,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: ciano,
-                  ),
-                  title: const Text('Lixeira de histórias e memórias'),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => LixeiraRegistrosTela(
-                        api: widget.api,
-                        rotaVida: _rota,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               for (final tipo in TipoRegistro.values)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
@@ -342,28 +185,197 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                   ),
                 ),
               ),
-              Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  leading: const Icon(Icons.alt_route_rounded, color: ciano),
-                  title: const Text('Bifurcações'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => BifurcacoesTela(
-                        api: widget.api,
-                        vidaId: widget.vidaId,
-                        vidaNome: vida['nome'] as String,
-                        edita: edita,
+            ],
+            Card(
+              child: ExpansionTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('Ferramentas da realidade'),
+                childrenPadding: const EdgeInsets.all(12),
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Card(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
+                        leading: const Icon(Icons.groups_outlined, color: ciano),
+                        title: const Text('Participantes'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _participantes(vida),
                       ),
                     ),
                   ),
-                ),
+                  if (proprietaria)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Card(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                          leading: const Icon(Icons.settings_outlined, color: ciano),
+                          title: const Text('Configurações'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _configuracoes,
+                        ),
+                      ),
+                    ),
+                  if (proprietaria && ativa)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () async {
+                          await Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => EditarCapaRealidadeTela(
+                                api: widget.api,
+                                rotaVida: _rota,
+                              ),
+                            ),
+                          );
+                          if (mounted) setState(() => _inicio = _carregar());
+                        },
+                        icon: const Icon(Icons.photo_outlined),
+                        label: const Text('Gerenciar capa da realidade'),
+                      ),
+                    ),
+                  if (ativa) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Card(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                          leading: const Icon(Icons.search_rounded, color: ciano),
+                          title: const Text('Pesquisar nesta realidade'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => PesquisaVidaTela(
+                                api: widget.api,
+                                rotaVida: _rota,
+                                vidaNome: vida['nome'] as String,
+                                usuarioId: widget.usuarioId,
+                                edita: edita,
+                                inicio: dados,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Card(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                          leading: const Icon(
+                            Icons.folder_open_rounded,
+                            color: ciano,
+                          ),
+                          title: const Text('Arquivos da realidade'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => ArquivosRealidadeTela(
+                                api: widget.api,
+                                rotaVida: _rota,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.timeline_rounded, color: ciano),
+                        title: const Text('Linha do tempo'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => LinhaTempoTela(
+                              api: widget.api,
+                              rotaVida: _rota,
+                              usuarioId: widget.usuarioId,
+                              editaRegistros: edita,
+                              inicio: dados,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.collections_bookmark_outlined,
+                          color: ciano,
+                        ),
+                        title: const Text('Coleções privadas'),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => ColecoesRegistrosTela(
+                              api: widget.api,
+                              rotaVida: _rota,
+                              usuario: widget.usuarioId,
+                              edita: edita,
+                              inicio: dados,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: ciano,
+                        ),
+                        title: const Text('Lixeira de histórias e memórias'),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => LixeiraRegistrosTela(
+                              api: widget.api,
+                              rotaVida: _rota,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
+                        leading: const Icon(Icons.alt_route_rounded, color: ciano),
+                        title: const Text('Bifurcações'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => BifurcacoesTela(
+                              api: widget.api,
+                              vidaId: widget.vidaId,
+                              vidaNome: vida['nome'] as String,
+                              edita: edita,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ],
         );
       },
