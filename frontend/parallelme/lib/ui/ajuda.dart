@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'funcionalidades_usuario.dart';
 import 'status_servico.dart';
 
 const _suporte = 'api/suporte';
@@ -309,6 +310,7 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
         versao: _versao,
         vazia: 'Nenhuma mensagem registrada.',
         cabecalho: [
+          AtalhosChamadoUsuario(api: widget.api, rota: _rota),
           PainelCosmos(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

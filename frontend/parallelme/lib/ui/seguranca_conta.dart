@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'funcionalidades_usuario.dart';
 import 'dois_fatores.dart';
 
 class SegurancaContaTela extends StatelessWidget {
@@ -20,6 +21,8 @@ class SegurancaContaTela extends StatelessWidget {
     body: ColunaCentral(
       largura: 740,
       children: [
+        AcessoIdentidadesUsuario(api: api),
+
         Card(
           child: ListTile(
             leading: Icon(

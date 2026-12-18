@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import 'conversa_sala.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'funcionalidades_usuario.dart';
 
 part 'pastas_conversas.dart';
 
@@ -141,6 +142,22 @@ class _ConversasTelaState extends State<ConversasTela> {
     appBar: AppBar(
       title: const Text('Conversas com IA'),
       actions: [
+        IconButton(
+          icon: const Icon(Icons.share_outlined),
+          tooltip: 'Compartilhamentos',
+          onPressed: () async {
+            await Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => CompartilhamentosUsuarioTela(
+                  api: widget.api,
+                  rotaConversas: _rota,
+                  abrirConversa: _abrir,
+                ),
+              ),
+            );
+            if (mounted) setState(() => _versao++);
+          },
+        ),
         IconButton(
           onPressed: _pastas,
           tooltip: 'Pastas pessoais',

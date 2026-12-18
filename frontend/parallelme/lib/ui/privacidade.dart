@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'exclusoes_realidades.dart';
 import 'decisoes_ui.dart';
+import 'funcionalidades_usuario.dart';
 import 'exportacoes_dados.dart';
 import 'encerramento_conta.dart';
 
@@ -87,6 +88,8 @@ class _PrivacidadeTelaState extends State<PrivacidadeTela> {
               ),
               child: const Text('Exportar meus dados'),
             ),
+
+            AcessoAceitesUsuario(api: widget.api),
             TextButton(
               onPressed: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
