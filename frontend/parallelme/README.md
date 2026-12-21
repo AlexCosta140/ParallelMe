@@ -34,6 +34,29 @@ Configure `FlutterWeb__Origens__0=http://localhost:5173` no processo da API.
 Para Web publicada em outro domínio, informe a origem HTTPS da aplicação.
 A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
 
+### Android e iOS
+
+- **Emulador Android**. Com a API do VAIO disponível em HTTP na porta 5110,
+  execute `flutter run -d <id-do-emulador> --dart-define=PARALLELME_API_BASE_URL=http://10.0.2.2:5110`.
+  O manifesto permite rede em todos os builds. O arquivo de rede do build
+  debug libera HTTP apenas para localhost, 127.0.0.1 e 10.0.2.2.
+- **Android para distribuição**. Defina o ID definitivo via propriedade
+  Gradle `parallelmeApplicationId` ou pela variável
+  `ORG_GRADLE_PROJECT_parallelmeApplicationId`. Para assinar, crie
+  `android/key.properties` com `storeFile`, `storePassword`, `keyAlias` e
+  `keyPassword`. O caminho relativo do keystore é resolvido em `android/`.
+  O build release usa essa assinatura quando configurada.
+- **iOS**. No Mac, crie `ios/Flutter/Local.xcconfig` com
+  `PARALLELME_BUNDLE_ID = seu.identificador` e
+  `PARALLELME_DEVELOPMENT_TEAM = SEU_TEAM_ID` para identificar e assinar o
+  aplicativo no Xcode. Para dispositivos, use uma origem HTTPS com
+  certificado confiável e acessível pela rede do aparelho. O simulador
+  usa o localhost do Mac, portanto uma API em outro computador precisa
+  de um endereço acessível pelo Mac.
+
+Ambas as plataformas mantêm `com.example.parallelme` como identificador
+de desenvolvimento até que o identificador definitivo seja configurado.
+
 ### Flutter Web e API no mesmo endereço
 
 Gere o Web com `flutter build web`, sem definir `PARALLELME_API_BASE_URL`.

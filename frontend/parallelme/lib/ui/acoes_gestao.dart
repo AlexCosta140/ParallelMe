@@ -156,6 +156,26 @@ const _textoPolitica = [
 
 const _acoesGestao = [
   _AcaoGestao(
+    'parametros',
+    'Editar parâmetro do sistema',
+    'PUT',
+    '$_sistema/parametros/{id}',
+    _parametrosGestao,
+    versao: 'versaoRegistro',
+    campoEstado: 'editavel',
+    estadoExigido: true,
+    campos: [
+      _CampoGestao(
+        'valor',
+        'Novo valor',
+        tipo: _TipoCampo.inteiro,
+        minimo: 0,
+        maximo: 2147483647,
+      ),
+      _motivo,
+    ],
+  ),
+  _AcaoGestao(
     'lista-perfis',
     'Criar perfil',
     'POST',

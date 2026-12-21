@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -13,6 +15,7 @@ part 'acoes_gestao.dart';
 part 'privacidade_continuidade_admin.dart';
 part 'atendimento_conciliacao_admin.dart';
 part 'catalogos_admin.dart';
+part 'restauracao_parametros.dart';
 
 const _base = 'api/admin/sistema';
 const _acesso = 'api/admin/me/permissoes';
