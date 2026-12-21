@@ -401,6 +401,26 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
+  Future<({Dados? estado, Uint8List? imagem})> obterAvatarPrivado(
+    String rota,
+  ) => _comSessao(rota, (token) async {
+    final pedido = http.Request('GET', _endereco(rota))
+      ..headers['Accept'] = 'application/json, image/png';
+    final resposta = await _transmitir(pedido, token: token);
+    if (resposta.statusCode != 200) _lerJson(resposta);
+    final tipo = resposta.headers['content-type']?.split(';').first.trim();
+    if (resposta.statusCode == 200 &&
+        tipo == 'image/png' &&
+        resposta.bodyBytes.isNotEmpty &&
+        resposta.bodyBytes.length <= limiteFotoPerfil) {
+      return (estado: null, imagem: resposta.bodyBytes);
+    }
+    if (resposta.statusCode == 200 && tipo == 'application/json') {
+      return (estado: objeto(_lerJson(resposta)), imagem: null);
+    }
+    throw const ApiFalha('A API não retornou uma prévia válida do avatar.');
+  });
+
   Future<void> removerCapaVida(String rotaVida, String versao) async {
     final rota = '$rotaVida/capa';
     await _comSessao(rota, (token) async {
@@ -627,6 +647,12 @@ class ParallelMeApi extends ChangeNotifier {
       'VIDA_CATEGORIA_INDISPONIVEL' =>
         'A categoria selecionada está indisponível. Escolha outra categoria.',
       'VIDA_INATIVA' => 'Reative a realidade para editar seus dados.',
+      'AVATAR_PROVEDOR_INDISPONIVEL' =>
+        'A geração de avatares está indisponível.',
+      'AVATAR_GERACAO_FALHOU' =>
+        'A geração falhou. Consulte a galeria antes de iniciar outro pedido.',
+      'AVATAR_ESTADO_FOTO_OU_LIMITE_INCOMPATIVEL' =>
+        'Confira sua foto de perfil e o limite de avatares ativos.',
       'CHAT_DADOS_INVALIDOS' =>
         'Confira se as pessoas escolhidas ainda participam da realidade.',
       'CHAT_ESTADO_INCOMPATIVEL' =>
