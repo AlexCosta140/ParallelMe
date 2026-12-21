@@ -627,6 +627,10 @@ class ParallelMeApi extends ChangeNotifier {
       'VIDA_CATEGORIA_INDISPONIVEL' =>
         'A categoria selecionada está indisponível. Escolha outra categoria.',
       'VIDA_INATIVA' => 'Reative a realidade para editar seus dados.',
+      'CHAT_DADOS_INVALIDOS' =>
+        'Confira se as pessoas escolhidas ainda participam da realidade.',
+      'CHAT_ESTADO_INCOMPATIVEL' =>
+        'O chat mudou. Atualize a tela e confira os participantes.',
       'VIDA_NOME_CONFIRMACAO_INVALIDO' =>
         'O nome informado não corresponde ao nome atual da realidade.',
       'VIDA_EXCLUSAO_JA_SOLICITADA' => 'Esta realidade já está na lixeira.',

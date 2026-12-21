@@ -81,6 +81,13 @@ memória afeta respostas futuras daquela conversa.
 ## Participantes e convites
 
 Em uma realidade, abra **Participantes** para ver os papéis e os acessos.
+Em **Ferramentas da realidade → Chat entre participantes**, você pode iniciar
+um chat direto ou criar um grupo com pessoas da mesma realidade. A sala
+permite enviar mensagens, atualizar a leitura e carregar mensagens anteriores.
+Abra **Membros do chat** para sair ou, se administrar o grupo, adicionar e
+remover membros. As ações usam a API de chats da realidade e precisam do
+esquema do script 101 já aplicado no SQL Server.
+
 O proprietário pode alterar papéis, remover acessos, enviar ou revogar
 convites e consultar o histórico. A API registra os convites na fila de e-mail.
 A entrega usa a configuração de e-mail transacional do backend.

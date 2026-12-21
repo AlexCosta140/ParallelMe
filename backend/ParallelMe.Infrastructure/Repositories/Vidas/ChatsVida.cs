@@ -10,7 +10,7 @@ namespace ParallelMe.Infrastructure.Repositories.Vidas;
 public enum ResultadoChat { Sucesso, NaoEncontrado, Proibido, ParticipantesInvalidos, Conflito }
 
 public sealed record ChatVida(Guid ChatId, string Tipo, string? Titulo, DateTimeOffset AtividadeEm,
-    Guid? AdministradorId, int TotalMembros);
+    Guid? AdministradorId, int TotalMembros, string? InterlocutorNome);
 public sealed record DetalheChatVida(ChatVida Chat, List<Guid> Membros);
 public sealed record MensagemChatVida(long MensagemId, Guid AutorId, string Texto, DateTimeOffset EnviadaEm);
 
@@ -195,11 +195,19 @@ public sealed class ChatsVida(ParallelMeDbContext db)
         => db.Database.SqlQuery<ChatVida>($"""
             SELECT c.ChatId, c.Tipo, c.Titulo, TODATETIMEOFFSET(c.AtividadeEm, '+00:00') AS AtividadeEm,
                 CASE WHEN c.Tipo = 'GRUPO' THEN administrador.UsuarioId END AS AdministradorId,
-                (SELECT COUNT(*) FROM vidas.MembrosChatVidaAtuais t WHERE t.ChatId = c.ChatId) AS TotalMembros
+                (SELECT COUNT(*) FROM vidas.MembrosChatVidaAtuais t WHERE t.ChatId = c.ChatId) AS TotalMembros,
+                interlocutor.Nome AS InterlocutorNome
             FROM vidas.ChatsVida c JOIN vidas.MembrosChatVidaAtuais a ON a.ChatId = c.ChatId AND a.UsuarioId = {usuario}
             OUTER APPLY (
                 SELECT TOP (1) m.UsuarioId FROM vidas.MembrosChatVidaAtuais m WHERE m.ChatId = c.ChatId ORDER BY m.MembroId
             ) administrador
+            OUTER APPLY (
+                SELECT TOP (1) CONCAT(u.Nome, N' ', u.Sobrenome) AS Nome
+                FROM vidas.MembrosChatVidaAtuais m
+                JOIN usuarios.Usuarios u ON u.UsuarioId = m.UsuarioId
+                WHERE c.Tipo = 'DIRETO' AND m.ChatId = c.ChatId AND m.UsuarioId <> {usuario}
+                ORDER BY m.MembroId
+            ) interlocutor
             WHERE c.VidaId = {vida}
             """).Where(_ => Seguranca.VidasAcessiveis(usuario, vida).Any());
 
