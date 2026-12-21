@@ -219,10 +219,51 @@ class _SecaoExportacaoState extends State<_SecaoExportacao> {
                       ],
                     );
                   }
+                  final registro = registros[indice];
+                  final tipo = _tiposExportados[widget.secao];
+                  if (tipo != null && registro is Dados) {
+                    final data = registro[tipo.chaveData];
+                    final texto = registro[tipo.chaveTexto];
+                    final versao = registro['versao'];
+                    return Card(
+                      child: ListTile(
+                        title: Text(
+                          tipo.nome(registro),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (versao != null) Text('Versão $versao'),
+                            if (data is String)
+                              Text(_dataExportada(context, data)),
+                            if (texto is String && texto.trim().isNotEmpty)
+                              Text(
+                                texto.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => _RegistroExportado(
+                              api: widget.api,
+                              id: widget.id,
+                              tipo: tipo,
+                              registro: registro,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: PainelCosmos(
-                      child: _CamposExportados(valor: registros[indice]),
+                      child: _CamposExportados(valor: registro),
                     ),
                   );
                 },
@@ -293,4 +334,13 @@ class _CamposExportados extends StatelessWidget {
     if (frase.isEmpty) return 'Campo';
     return frase[0].toUpperCase() + frase.substring(1);
   }
+}
+
+String _dataExportada(BuildContext context, String texto) {
+  final data = DateTime.tryParse(texto);
+  if (data == null) return texto;
+  if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(texto)) {
+    return MaterialLocalizations.of(context).formatCompactDate(data);
+  }
+  return horarioFormatado(context, texto);
 }

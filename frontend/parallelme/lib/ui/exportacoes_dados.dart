@@ -9,6 +9,7 @@ import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
 part 'visualizacao_exportacoes.dart';
+part 'detalhes_exportacao.dart';
 
 const _rota = 'api/privacidade/exportacoes';
 const _secoes = {
