@@ -78,6 +78,11 @@ Abra uma realidade e entre em **Conversas com IA**. As memórias consultadas
 aparecem junto às respostas quando a API registra sua utilização. Bloquear uma
 memória afeta respostas futuras daquela conversa.
 
+Em **Ferramentas da realidade → Avatares privados**, a galeria mostra os
+avatares da sua conta naquela realidade. A criação depende da configuração
+do provedor de imagens, de uma foto de perfil e da autorização no formulário.
+O custo em créditos é informado pela API antes do envio.
+
 ## Participantes e convites
 
 Em uma realidade, abra **Participantes** para ver os papéis e os acessos.

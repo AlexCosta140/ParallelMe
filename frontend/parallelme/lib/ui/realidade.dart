@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'arquivos_realidade.dart';
+import 'avatares_privados.dart';
 import 'bifurcacoes.dart';
 import 'capa_realidade.dart';
 import 'chats_vida.dart';
@@ -221,6 +222,23 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                               api: widget.api,
                               rotaVida: _rota,
                               usuarioId: widget.usuarioId,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (ativa)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.face_outlined, color: ciano),
+                        title: const Text('Avatares privados'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => AvataresPrivadosTela(
+                              api: widget.api,
+                              rotaVida: _rota,
+                              edita: edita,
                             ),
                           ),
                         ),
