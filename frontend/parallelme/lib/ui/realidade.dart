@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import 'arquivos_realidade.dart';
 import 'bifurcacoes.dart';
 import 'capa_realidade.dart';
+import 'chats_vida.dart';
 import 'configuracoes_vida.dart';
 import 'conversas.dart';
 import 'cosmos.dart';
@@ -208,6 +209,23 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                       ),
                     ),
                   ),
+                  if (ativa)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.forum_outlined, color: ciano),
+                        title: const Text('Chat entre participantes'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => ChatsVidaTela(
+                              api: widget.api,
+                              rotaVida: _rota,
+                              usuarioId: widget.usuarioId,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (proprietaria)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 14),
