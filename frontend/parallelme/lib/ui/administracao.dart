@@ -10,6 +10,9 @@ part 'consultas_operacionais.dart';
 part 'consultas_gestao.dart';
 part 'formularios_gestao.dart';
 part 'acoes_gestao.dart';
+part 'privacidade_continuidade_admin.dart';
+part 'atendimento_conciliacao_admin.dart';
+part 'catalogos_admin.dart';
 
 const _base = 'api/admin/sistema';
 const _acesso = 'api/admin/me/permissoes';
@@ -165,6 +168,29 @@ class _PainelAdministrativoState extends State<_PainelAdministrativo> {
                   ),
                 ),
             ..._atalhosOperacionais(context, widget.api, codigos),
+            if (codigos.contains(_prepararDesidentificacao) ||
+                codigos.contains(_revisarDesidentificacao))
+              Card(
+                child: ExpansionTile(
+                  leading: const Icon(Icons.privacy_tip_outlined, color: ciano),
+                  title: const Text('Desidentificação de contas'),
+                  children: [
+                    for (final chave in ['contas-encerradas', 'pedidos-desidentificacao'])
+                      ListTile(
+                        title: Text(_consultasPrivacidade[chave]!.titulo),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _abrir(
+                          context,
+                          _ConsultaOperacionalTela(
+                            api: widget.api,
+                            chave: chave,
+                            codigos: codigos,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
           ],
         );
       },

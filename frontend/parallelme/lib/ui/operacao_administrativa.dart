@@ -1,6 +1,12 @@
 part of 'administracao.dart';
 
-const _consultasDisponiveis = {..._consultasOperacionais, ..._consultasGestao};
+const _consultasDisponiveis = {
+  ..._consultasOperacionais,
+  ..._consultasGestao,
+  ..._consultasPrivacidade,
+  ..._consultasAtendimento,
+  ..._consultasCatalogos,
+};
 
 enum _FormatoConsulta { lista, paginada, detalhe, parametros }
 
@@ -19,6 +25,7 @@ class _ConsultaOperacional {
     this.filtro,
     this.opcoes = const {},
     this.permissaoExtra,
+    this.projetar,
   });
 
   final String titulo;
@@ -34,6 +41,7 @@ class _ConsultaOperacional {
   final String? filtro;
   final Map<String, String> opcoes;
   final String? permissaoExtra;
+  final Dados Function(Dados)? projetar;
 }
 
 List<Widget> _atalhosOperacionais(
@@ -78,12 +86,14 @@ class _ConsultaOperacionalTela extends StatefulWidget {
     required this.codigos,
     this.id,
     this.pai,
+    this.estadoPai,
   });
   final ParallelMeApi api;
   final String chave;
   final Set<String> codigos;
   final String? id;
   final String? pai;
+  final String? estadoPai;
 
   @override
   State<_ConsultaOperacionalTela> createState() => _ConsultaOperacionalState();
@@ -287,7 +297,12 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
   }
 
   List<Widget> _cartoes(List<Dados> itens) => [
-    for (final item in itens)
+    for (final item in itens.map(
+      (dado) => {
+        ...(_consulta.projetar?.call(dado) ?? dado),
+        if (widget.estadoPai != null) 'estadoPedido': widget.estadoPai,
+      },
+    ))
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: PainelCosmos(
@@ -330,6 +345,9 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                           chave: destino,
                           id: id,
                           pai: item['backupId'] as String?,
+                          estadoPai: item['status'] is String
+                              ? item['status'] as String
+                              : null,
                           codigos: widget.codigos,
                         ),
                       ),
