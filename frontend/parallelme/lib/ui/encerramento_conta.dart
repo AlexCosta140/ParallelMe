@@ -299,15 +299,17 @@ class _PedidoTelaState extends State<_PedidoTela> {
                     ),
               child: Text('Realidades pendentes · ${dados['vidasPendentes']}'),
             ),
-          for (final campo in {
-            'assinaturas': 'Assinaturas',
-            'vidasAdicionais': 'Vidas adicionais',
-            'pacotesEspaco': 'Pacotes de espaço',
-            'pagamentos': 'Pagamentos',
-            'estornos': 'Estornos',
-          }.entries)
-            if ((financeiro[campo.key] as int) > 0)
-              Text('${campo.value} · ${financeiro[campo.key]}'),
+          if (financeiro['temPendencias'] == true)
+            TextButton(
+              onPressed: _ocupado
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _PendenciasFinanceiras(api: widget.api),
+                      ),
+                    ),
+              child: const Text('Consultar pendências financeiras'),
+            ),
         ],
       ),
     );
@@ -375,5 +377,52 @@ class _ConfirmarEncerramentoState extends State<_ConfirmarEncerramento> {
         child: const Text('Encerrar conta'),
       ),
     ],
+  );
+}
+
+class _PendenciasFinanceiras extends StatefulWidget {
+  const _PendenciasFinanceiras({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_PendenciasFinanceiras> createState() => _PendenciasFinanceirasState();
+}
+
+class _PendenciasFinanceirasState extends State<_PendenciasFinanceiras> {
+  late Future<Dados> _dados = _carregar();
+
+  Future<Dados> _carregar() =>
+      widget.api.obter('$_rota/pendencias-financeiras');
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pendências financeiras')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = _carregar()),
+      montar: (dados) => ColunaCentral(
+        largura: 680,
+        children: [
+          if (dados['temPendencias'] != true)
+            const Aviso('Nenhuma pendência financeira para o encerramento.'),
+          for (final campo in const {
+            'assinaturas': 'Assinaturas',
+            'vidasAdicionais': 'Vidas adicionais',
+            'pacotesEspaco': 'Pacotes de espaço',
+            'pagamentos': 'Pagamentos',
+            'estornos': 'Estornos',
+          }.entries)
+            if (dados[campo.key] case final int quantidade when quantidade > 0)
+              Card(
+                child: ListTile(
+                  title: Text(campo.value),
+                  trailing: Text(
+                    MaterialLocalizations.of(context).formatDecimal(quantidade),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    ),
   );
 }

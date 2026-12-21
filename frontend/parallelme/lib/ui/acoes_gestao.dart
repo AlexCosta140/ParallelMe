@@ -156,6 +156,25 @@ const _textoPolitica = [
 
 const _acoesGestao = [
   _AcaoGestao(
+    'preco-vagas-admin',
+    'Editar preço de vaga',
+    'PUT',
+    _precoVagasAdmin,
+    'COMERCIAL.GERIR_PRECO_VAGAS_WEB',
+    versao: 'versaoRegistro',
+    campos: [
+      _CampoGestao(
+        'valorMensal',
+        'Mensalidade por vaga',
+        tipo: _TipoCampo.decimal,
+        minimo: 0.01,
+        maximo: 9999999.99,
+      ),
+      _CampoGestao('habilitado', 'Venda habilitada', tipo: _TipoCampo.booleano),
+      _CampoGestao('motivo', 'Motivo da alteração', minTexto: 10, max: 500),
+    ],
+  ),
+  _AcaoGestao(
     'configuracao-ia',
     'Editar modelo e limites da função',
     'PUT',

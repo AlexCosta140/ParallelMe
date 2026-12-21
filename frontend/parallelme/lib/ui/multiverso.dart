@@ -252,6 +252,22 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     icon: const Icon(Icons.auto_awesome_outlined),
                     label: const Text('Imaginar realidade'),
                   ),
+                  if (vidas.isEmpty && podeCriar)
+                    TextButton.icon(
+                      onPressed: () async {
+                        final id = await Navigator.of(context).push<String>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                GuiaPrimeiraRealidade(api: widget.api),
+                          ),
+                        );
+                        if (!mounted || id == null) return;
+                        _recarregarVidas();
+                        await _abrir(id, usuarioId);
+                      },
+                      icon: const Icon(Icons.explore_outlined),
+                      label: const Text('Começar com um guia'),
+                    ),
                   FilledButton.icon(
                     onPressed: podeCriar ? () => _criar(usuarioId) : null,
                     icon: const Icon(Icons.add_rounded),

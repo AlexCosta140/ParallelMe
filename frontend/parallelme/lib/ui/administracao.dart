@@ -10,6 +10,7 @@ import 'decisoes_ui.dart';
 part 'operacao_administrativa.dart';
 part 'consultas_operacionais.dart';
 part 'consultas_gestao.dart';
+part 'consultas_comerciais_admin.dart';
 part 'formularios_gestao.dart';
 part 'acoes_gestao.dart';
 part 'privacidade_continuidade_admin.dart';

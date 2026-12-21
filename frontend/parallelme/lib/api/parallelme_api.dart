@@ -153,6 +153,9 @@ class ParallelMeApi extends ChangeNotifier {
     );
   }
 
+  Future<List<Dados>> politicasObrigatorias() async =>
+      lista(await _enviar('GET', 'api/privacidade/politicas-obrigatorias'));
+
   Future<Dados> configuracaoCadastro() async =>
       objeto(await _enviar('GET', 'api/app/cadastro'));
 

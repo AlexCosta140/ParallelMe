@@ -199,12 +199,14 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
     }
   }
 
+  String get _raizMidia =>
+      widget.rotaMidia ??
+      widget.rotaAnexos ??
+      "${widget.rotaVida}/historias/${widget.arquivo['historiaId']}/anexos";
+
   void _visualizar() {
     final arquivo = widget.arquivo;
-    final raiz =
-        widget.rotaMidia ??
-        widget.rotaAnexos ??
-        "${widget.rotaVida}/historias/${arquivo['historiaId']}/anexos";
+    final raiz = _raizMidia;
     final rota = "$raiz/${arquivo['arquivoId']}/visualizacao";
     Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -284,6 +286,24 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                     onPressed: _ocupado ? null : _visualizar,
                     icon: const Icon(Icons.visibility_outlined),
                     label: const Text('Visualizar imagem'),
+                  ),
+                if (widget.rotaMidia != null ||
+                    widget.rotaAnexos != null ||
+                    arquivo['historiaId'] is String)
+                  TextButton.icon(
+                    onPressed: _ocupado
+                        ? null
+                        : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _MetadadosAnexo(
+                                api: widget.api,
+                                rota:
+                                    "$_raizMidia/${arquivo['arquivoId']}/metadados",
+                              ),
+                            ),
+                          ),
+                    icon: const Icon(Icons.info_outline_rounded),
+                    label: const Text('Consultar dados técnicos'),
                   ),
                 FilledButton.icon(
                   onPressed: _ocupado ? null : _baixar,
@@ -400,6 +420,17 @@ class _EnviarAnexoState extends State<_EnviarAnexo> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Tamanho máximo · ${formatarBytes(limite)}'),
+                    TextButton.icon(
+                      onPressed: _ocupado
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => _FormatosAnexo(dados: formatos),
+                              ),
+                            ),
+                      icon: const Icon(Icons.description_outlined),
+                      label: const Text('Consultar formatos reconhecidos'),
+                    ),
                     if (arquivo != null) SelectableText(arquivo.name),
                     const SizedBox(height: 12),
                     Wrap(
@@ -503,6 +534,85 @@ class _LixeiraAnexosState extends State<_LixeiraAnexos> {
           ],
         ),
       ),
+    ),
+  );
+}
+
+class _MetadadosAnexo extends StatefulWidget {
+  const _MetadadosAnexo({required this.api, required this.rota});
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_MetadadosAnexo> createState() => _MetadadosAnexoState();
+}
+
+class _MetadadosAnexoState extends State<_MetadadosAnexo> {
+  late Future<Dados> _dados = widget.api.obter(widget.rota);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Dados técnicos do anexo')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = widget.api.obter(widget.rota)),
+      montar: (arquivo) => ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(
+                  arquivo['nomeOriginal'] as String,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                SelectableText('Identificador · ${arquivo['arquivoId']}'),
+                SelectableText('Tipo MIME · ${arquivo['tipoMime']}'),
+                SelectableText(
+                  'Tamanho · ${formatarBytes(arquivo['tamanhoBytes'] as num)}',
+                ),
+                Text(
+                  'Enviado em ${horarioFormatado(context, arquivo['dataUpload'] as String)}',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _FormatosAnexo extends StatelessWidget {
+  const _FormatosAnexo({required this.dados});
+  final Dados dados;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Formatos de anexo reconhecidos')),
+    body: ColunaCentral(
+      largura: 700,
+      children: [
+        Text(
+          'Limite por arquivo · ${formatarBytes(dados['limiteBytes'] as num)}',
+        ),
+        const SizedBox(height: 12),
+        for (final formato in lista(dados['reconhecidos']))
+          Card(
+            child: ListTile(
+              title: Text(formato['tipoMime'] as String),
+              subtitle: Text(switch (formato['categoria']) {
+                'imagem' => 'Imagem',
+                'audio' => 'Áudio',
+                'video' => 'Vídeo',
+                'documento' => 'Documento',
+                _ => 'Outro',
+              }),
+            ),
+          ),
+      ],
     ),
   );
 }
