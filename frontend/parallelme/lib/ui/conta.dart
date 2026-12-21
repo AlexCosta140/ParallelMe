@@ -249,15 +249,17 @@ class _ContaPainelState extends State<ContaPainel> {
         ),
         const SizedBox(height: 10),
         AcessoPainelAdministrativo(api: widget.api),
-        if (widget.conta['temPoliticasPendentes'] == true)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.verified_user_outlined, color: violeta),
-              title: const Text('Documentos pendentes de aceite'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _ocupado ? null : _politicas,
-            ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.verified_user_outlined, color: violeta),
+            title: const Text('Termos e privacidade'),
+            subtitle: widget.conta['temPoliticasPendentes'] == true
+                ? const Text('Há documentos pendentes de aceite')
+                : null,
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado ? null : _politicas,
           ),
+        ),
         if (onboarding is Dados && lista(onboarding['etapas']).isNotEmpty) ...[
           const SizedBox(height: 18),
           Text(
@@ -397,6 +399,16 @@ class _PoliticasTelaState extends State<_PoliticasTela> {
       montar: (dados) => ColunaCentral(
         largura: 800,
         children: [
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _PoliticasVigentes(api: widget.api),
+              ),
+            ),
+            icon: const Icon(Icons.description_outlined),
+            label: const Text('Consultar documentos vigentes'),
+          ),
+          const SizedBox(height: 12),
           if (dados.isEmpty)
             Aviso(
               _pagina == 1
@@ -500,6 +512,60 @@ class _AceitePoliticaState extends State<_AceitePolitica> {
           ocupado: _ocupado,
         ),
       ],
+    ),
+  );
+}
+
+class _PoliticasVigentes extends StatefulWidget {
+  const _PoliticasVigentes({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_PoliticasVigentes> createState() => _PoliticasVigentesState();
+}
+
+class _PoliticasVigentesState extends State<_PoliticasVigentes> {
+  late Future<List<Dados>> _dados = widget.api.politicasObrigatorias();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Documentos vigentes')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () =>
+          setState(() => _dados = widget.api.politicasObrigatorias()),
+      montar: (documentos) => ColunaCentral(
+        largura: 800,
+        children: [
+          if (documentos.isEmpty)
+            const Aviso('Nenhum documento vigente disponível.'),
+          for (final doc in documentos)
+            Card(
+              child: ListTile(
+                title: Text(doc['titulo'] as String),
+                subtitle: Text('Versão ${doc['versao']}'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: Text(doc['titulo'] as String)),
+                      body: ColunaCentral(
+                        largura: 800,
+                        children: [
+                          Text('Versão ${doc['versao']}'),
+                          const SizedBox(height: 12),
+                          PainelCosmos(
+                            child: SelectableText(doc['conteudo'] as String),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }

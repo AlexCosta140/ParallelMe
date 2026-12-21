@@ -9,9 +9,14 @@ import 'editor_vida.dart';
 const _rota = 'api/vidas/sugestoes-ia';
 
 class SugestaoRealidadeTela extends StatefulWidget {
-  const SugestaoRealidadeTela({super.key, required this.api});
+  const SugestaoRealidadeTela({
+    super.key,
+    required this.api,
+    this.cenarioInicial,
+  });
 
   final ParallelMeApi api;
+  final String? cenarioInicial;
 
   @override
   State<SugestaoRealidadeTela> createState() => _SugestaoRealidadeTelaState();
@@ -19,7 +24,7 @@ class SugestaoRealidadeTela extends StatefulWidget {
 
 class _SugestaoRealidadeTelaState extends State<SugestaoRealidadeTela> {
   final _form = GlobalKey<FormState>();
-  final _cenario = TextEditingController();
+  late final _cenario = TextEditingController(text: widget.cenarioInicial);
   String? _cenarioEnviado;
   String? _operacao;
   bool _ocupado = false;
@@ -240,6 +245,112 @@ class _RevisaoSugestaoState extends State<_RevisaoSugestao> {
           );
         },
       ),
+    ),
+  );
+}
+
+class GuiaPrimeiraRealidade extends StatefulWidget {
+  const GuiaPrimeiraRealidade({super.key, required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<GuiaPrimeiraRealidade> createState() => _GuiaPrimeiraRealidadeState();
+}
+
+class _GuiaPrimeiraRealidadeState extends State<GuiaPrimeiraRealidade> {
+  static const _perguntas = [
+    'Como você descreveria seu momento atual?',
+    'Qual sonho você deixou para depois?',
+    'Que hábito você gostaria de mudar?',
+  ];
+  static const _rotulos = ['Momento atual', 'Sonho adiado', 'Hábito'];
+  final _respostas = List.generate(
+    _perguntas.length,
+    (_) => TextEditingController(),
+  );
+  int _passo = 0;
+
+  @override
+  void dispose() {
+    for (final resposta in _respostas) {
+      resposta.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _continuar({bool manual = false}) async {
+    final contexto = [
+      for (var i = 0; i < _respostas.length; i++)
+        if (_respostas[i].text.trim().isNotEmpty)
+          '${_rotulos[i]}: ${_respostas[i].text.trim()}',
+    ].join('\n');
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => manual
+            ? EditorVidaTela(api: widget.api)
+            : SugestaoRealidadeTela(
+                api: widget.api,
+                cenarioInicial: contexto.isEmpty ? null : contexto,
+              ),
+      ),
+    );
+    if (mounted && id != null) Navigator.pop(context, id);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Sua primeira realidade')),
+    body: ColunaCentral(
+      largura: 680,
+      children: [
+        Text(
+          'Explore um caminho que você poderia ter seguido.',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 12),
+        const Aviso(
+          'As respostas são opcionais. Você poderá editar o cenário antes de enviá-lo ao simulador.',
+        ),
+        const SizedBox(height: 16),
+        LinearProgressIndicator(
+          value: (_passo + 1) / _perguntas.length,
+          semanticsLabel: 'Pergunta ${_passo + 1} de ${_perguntas.length}',
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: ValueKey(_passo),
+          controller: _respostas[_passo],
+          decoration: InputDecoration(labelText: _perguntas[_passo]),
+          minLines: 3,
+          maxLines: 5,
+          maxLength: 300,
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            if (_passo > 0)
+              OutlinedButton(
+                onPressed: () => setState(() => _passo--),
+                child: const Text('Pergunta anterior'),
+              ),
+            FilledButton(
+              onPressed: _passo < _perguntas.length - 1
+                  ? () => setState(() => _passo++)
+                  : () => _continuar(),
+              child: Text(
+                _passo < _perguntas.length - 1
+                    ? 'Próxima pergunta'
+                    : 'Revisar cenário',
+              ),
+            ),
+            TextButton(
+              onPressed: () => _continuar(manual: true),
+              child: const Text('Criar manualmente'),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }

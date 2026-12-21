@@ -53,8 +53,12 @@ public sealed class ComentariosConteudo(ParallelMeDbContext db)
         }, ct);
 
     public Task<(ResultadoComentario, ComentarioConteudo?)> ObterAsync(Guid usuario, AlvoComentario alvo, Guid id, CancellationToken ct)
-        => LerAsync<ComentarioConteudo>(usuario, alvo, false, async _ =>
-            (await Registros(alvo).SingleOrDefaultAsync(c => c.ComentarioId == id && c.Visivel, ct))?.ParaResposta(), ct);
+        => LerAsync<ComentarioConteudo>(usuario, alvo, false, async papel =>
+        {
+            var podeLerOculto = papel == PapelParticipanteVidaEnum.Proprietario;
+            return (await Registros(alvo).SingleOrDefaultAsync(c => c.ComentarioId == id &&
+                (c.Visivel || (podeLerOculto && c.Oculto && !c.Excluido)), ct))?.ParaResposta();
+        }, ct);
 
     public Task<(ResultadoComentario, ResumoComentarios?)> ResumoAsync(Guid usuario, AlvoComentario alvo, CancellationToken ct)
         => LerAsync<ResumoComentarios>(usuario, alvo, false, async papel =>

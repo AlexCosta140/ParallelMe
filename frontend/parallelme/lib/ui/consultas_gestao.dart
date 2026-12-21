@@ -479,7 +479,7 @@ const _consultasGestao = {
     },
     campoTitulo: "nome",
     identificador: "planoId",
-    destinos: ["catalogo-plano"],
+    destinos: ["catalogo-plano", "preco-vagas-admin"],
   ),
   "catalogo-plano": _ConsultaOperacional(
     "Detalhe do plano cadastrado",

@@ -7,6 +7,7 @@ const _consultasDisponiveis = {
   ..._consultasAtendimento,
   ..._consultasCatalogos,
   ..._consultasIa,
+  ..._consultasComerciaisAdmin,
 };
 
 enum _FormatoConsulta { lista, paginada, detalhe, parametros }
@@ -28,6 +29,7 @@ class _ConsultaOperacional {
     this.opcoes = const {},
     this.permissaoExtra,
     this.projetar,
+    this.dadosAusentes,
   });
 
   final String titulo;
@@ -45,6 +47,7 @@ class _ConsultaOperacional {
   final Map<String, String> opcoes;
   final String? permissaoExtra;
   final Dados Function(Dados)? projetar;
+  final Dados? dadosAusentes;
 }
 
 List<Widget> _atalhosOperacionais(
@@ -52,7 +55,11 @@ List<Widget> _atalhosOperacionais(
   ParallelMeApi api,
   Set<String> codigos,
 ) => [
-  for (final grupo in {..._gruposOperacionais, ..._gruposGestao}.entries)
+  for (final grupo in {
+    ..._gruposOperacionais,
+    ..._gruposGestao,
+    ..._gruposComerciais,
+  }.entries)
     if (codigos.contains(grupo.key.$2))
       Card(
         child: ExpansionTile(
@@ -109,7 +116,18 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
   int _dias = 30;
   int _versao = 0;
   String? _filtro;
-  late Future<Object?> _dados = widget.api.consultar(_rota);
+  late Future<Object?> _dados = _carregar();
+
+  Future<Object?> _carregar() async {
+    try {
+      return await widget.api.consultar(_rota);
+    } on ApiFalha catch (erro) {
+      if (erro.status == 404 && _consulta.dadosAusentes != null) {
+        return _consulta.dadosAusentes;
+      }
+      rethrow;
+    }
+  }
 
   String get _rota {
     final consulta = _consulta;
@@ -136,7 +154,7 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
     mudar?.call();
     _versao++;
     if (_consulta.formato != _FormatoConsulta.paginada) {
-      _dados = widget.api.consultar(_rota);
+      _dados = _carregar();
     }
   });
 

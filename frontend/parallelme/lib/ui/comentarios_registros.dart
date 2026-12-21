@@ -5,10 +5,12 @@ class _ComentariosTela extends StatefulWidget {
     required this.api,
     required this.rota,
     required this.usuario,
+    this.ocultos = false,
   });
   final ParallelMeApi api;
   final String rota;
   final String usuario;
+  final bool ocultos;
 
   @override
   State<_ComentariosTela> createState() => _ComentariosTelaState();
@@ -25,65 +27,92 @@ class _ComentariosTelaState extends State<_ComentariosTela> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Comentários')),
+    appBar: AppBar(
+      title: Text(widget.ocultos ? 'Comentários ocultos' : 'Comentários'),
+    ),
     body: Leitura(
       futuro: _resumo,
       recarregar: _atualizar,
-      montar: (resumo) => ListaPaginada(
-        api: widget.api,
-        rota: _meus ? '${widget.rota}/meus' : widget.rota,
-        versao: _versao,
-        vazia: 'Nenhum comentário nesta lista.',
-        cabecalho: [
-          SwitchListTile(
-            title: const Text('Mostrar meus comentários'),
-            value: _meus,
-            onChanged: (valor) => setState(() => _meus = valor),
-          ),
-          if (resumo['podeComentar'] == true)
-            TextButton.icon(
-              onPressed: () async {
-                final mudou = await _abrirRegistroTela<bool>(
-                  context,
-                  _EditorComentario(api: widget.api, rota: widget.rota),
-                );
-                if (mounted && mudou == true) _atualizar();
-              },
-              icon: const Icon(Icons.add_comment_outlined),
-              label: const Text('Novo comentário'),
-            ),
-        ],
-        montar: (itens) => Column(
-          children: [
-            for (final item in itens)
-              Card(
-                child: ListTile(
-                  title: Text(
-                    item['texto'] as String? ?? 'Comentário indisponível',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    horarioFormatado(context, item['criadoEm'] as String),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    await _abrirRegistroTela<void>(
-                      context,
-                      _DetalheComentario(
-                        origem: widget,
-                        id: item['comentarioId'] as String,
-                        podeComentar: resumo['podeComentar'] == true,
-                        podeModerar: resumo['podeModerar'] == true,
-                      ),
-                    );
-                    if (mounted) _atualizar();
-                  },
-                ),
+      montar: (resumo) {
+        if (widget.ocultos && resumo['podeModerar'] != true) {
+          return const Center(child: Aviso('A moderação não está disponível.'));
+        }
+        return ListaPaginada(
+          api: widget.api,
+          rota: widget.ocultos
+              ? '${widget.rota}/ocultos'
+              : (_meus ? '${widget.rota}/meus' : widget.rota),
+          versao: _versao,
+          vazia: 'Nenhum comentário nesta lista.',
+          cabecalho: [
+            if (!widget.ocultos)
+              SwitchListTile(
+                title: const Text('Mostrar meus comentários'),
+                value: _meus,
+                onChanged: (valor) => setState(() => _meus = valor),
+              ),
+            if (!widget.ocultos && resumo['podeModerar'] == true)
+              TextButton.icon(
+                onPressed: () async {
+                  await _abrirRegistroTela<void>(
+                    context,
+                    _ComentariosTela(
+                      api: widget.api,
+                      rota: widget.rota,
+                      usuario: widget.usuario,
+                      ocultos: true,
+                    ),
+                  );
+                  if (mounted) _atualizar();
+                },
+                icon: const Icon(Icons.visibility_off_outlined),
+                label: const Text('Comentários ocultos'),
+              ),
+            if (!widget.ocultos && resumo['podeComentar'] == true)
+              TextButton.icon(
+                onPressed: () async {
+                  final mudou = await _abrirRegistroTela<bool>(
+                    context,
+                    _EditorComentario(api: widget.api, rota: widget.rota),
+                  );
+                  if (mounted && mudou == true) _atualizar();
+                },
+                icon: const Icon(Icons.add_comment_outlined),
+                label: const Text('Novo comentário'),
               ),
           ],
-        ),
-      ),
+          montar: (itens) => Column(
+            children: [
+              for (final item in itens)
+                Card(
+                  child: ListTile(
+                    title: Text(
+                      item['texto'] as String? ?? 'Comentário indisponível',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      horarioFormatado(context, item['criadoEm'] as String),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () async {
+                      await _abrirRegistroTela<void>(
+                        context,
+                        _DetalheComentario(
+                          origem: widget,
+                          id: item['comentarioId'] as String,
+                          podeComentar: resumo['podeComentar'] == true,
+                          podeModerar: resumo['podeModerar'] == true,
+                        ),
+                      );
+                      if (mounted) _atualizar();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     ),
   );
 }
@@ -110,6 +139,46 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
   late Future<Dados> _dados = _api.obter(_rota);
 
   void _atualizar() => setState(() => _dados = _api.obter(_rota));
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<void> _moderar(Dados item, String acao) async {
+    if (_ocupado) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await _api.gravar(acao == 'fixacao' ? 'PUT' : 'POST', '$_rota/$acao', {
+        'versaoRegistro': item['versaoRegistro'],
+      });
+      if (mounted) _atualizar();
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _ocultar(Dados item) async {
+    final mudou = await _abrirRegistroTela<bool>(
+      context,
+      _OcultarComentario(api: _api, rota: _rota, item: item),
+    );
+    if (mounted && mudou == true) _atualizar();
+  }
+
+  Future<void> _restaurar(Dados item) async {
+    if (await confirmarAcao(
+          context,
+          'Restaurar comentário?',
+          'O comentário voltará a aparecer para quem tem acesso ao registro.',
+          'Restaurar',
+        ) &&
+        mounted) {
+      await _moderar(item, 'restauracao');
+    }
+  }
 
   Future<void> _editar(Dados? item) async {
     final mudou = await _abrirRegistroTela<bool>(
@@ -158,6 +227,33 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
                         onPressed: () => _editar(item),
                         child: const Text('Editar comentário'),
                       ),
+                    if (widget.podeModerar && texto != null) ...[
+                      if (item['oculto'] == true)
+                        TextButton(
+                          onPressed: _ocupado ? null : () => _restaurar(item),
+                          child: const Text('Restaurar comentário'),
+                        )
+                      else ...[
+                        if (principal)
+                          TextButton(
+                            onPressed: _ocupado
+                                ? null
+                                : () => _moderar(
+                                    item,
+                                    item['fixado'] == true
+                                        ? 'desfixacao'
+                                        : 'fixacao',
+                                  ),
+                            child: Text(
+                              item['fixado'] == true ? 'Desfixar' : 'Fixar',
+                            ),
+                          ),
+                        TextButton(
+                          onPressed: _ocupado ? null : () => _ocultar(item),
+                          child: const Text('Ocultar comentário'),
+                        ),
+                      ],
+                    ],
                     if (widget.podeModerar)
                       TextButton(
                         onPressed: () => _abrirRegistroTela<void>(
@@ -171,8 +267,10 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
               ],
             ),
           ),
+          if (_erro case final String erro) Aviso(erro, erro: true),
         ];
-        if (!principal) return ColunaCentral(children: cabecalho);
+        if (!principal || item['oculto'] == true)
+          return ColunaCentral(children: cabecalho);
         return ListaPaginada(
           api: _api,
           rota: '$_rota/respostas',
@@ -340,6 +438,87 @@ class _ModeracaoComentario extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    ),
+  );
+}
+
+class _OcultarComentario extends StatefulWidget {
+  const _OcultarComentario({
+    required this.api,
+    required this.rota,
+    required this.item,
+  });
+  final ParallelMeApi api;
+  final String rota;
+  final Dados item;
+
+  @override
+  State<_OcultarComentario> createState() => _OcultarComentarioState();
+}
+
+class _OcultarComentarioState extends State<_OcultarComentario> {
+  final _form = GlobalKey<FormState>();
+  final _motivo = TextEditingController();
+  bool _ocupado = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _motivo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enviar() async {
+    if (_ocupado || !_form.currentState!.validate()) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.gravar('POST', '${widget.rota}/ocultacao', {
+        'versaoRegistro': widget.item['versaoRegistro'],
+        'motivo': _motivo.text.trim(),
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_ocupado,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Ocultar comentário')),
+      body: Form(
+        key: _form,
+        child: ColunaCentral(
+          largura: 680,
+          children: [
+            const Aviso('O motivo ficará no histórico de moderação.'),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _motivo,
+              enabled: !_ocupado,
+              maxLength: 500,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Motivo da moderação',
+              ),
+              validator: (valor) =>
+                  (valor ?? '').trim().isEmpty ? 'Informe o motivo.' : null,
+            ),
+            if (_erro case final String erro) Aviso(erro, erro: true),
+            AcaoPrincipal(
+              'Confirmar ocultação',
+              ocupado: _ocupado,
+              acao: _enviar,
+            ),
+          ],
+        ),
       ),
     ),
   );
