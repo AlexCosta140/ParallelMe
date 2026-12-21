@@ -332,6 +332,15 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                 item: item,
                 id: item[_consulta.identificador]?.toString() ?? widget.id,
               ),
+              ..._botaoRestaurarParametro(
+                context,
+                widget.api,
+                widget.codigos,
+                widget.chave,
+                widget.id,
+                item,
+                () => _atualizar(),
+              ),
               for (final destino in _consulta.destinos)
                 if (_permitida(_consultasDisponiveis[destino]!, widget.codigos))
                   if (item[_consulta.identificador]?.toString() ?? widget.id

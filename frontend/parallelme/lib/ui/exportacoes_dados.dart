@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -5,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+
+part 'visualizacao_exportacoes.dart';
 
 const _rota = 'api/privacidade/exportacoes';
 const _secoes = {
@@ -300,6 +304,17 @@ class _ExportacaoTelaState extends State<_ExportacaoTela> {
                           'Esta autorização foi criada em outra sessão. Crie uma autorização nesta sessão para baixar os dados.',
                         ),
                       if (baixar) ...[
+                        OutlinedButton.icon(
+                          onPressed: _ocupado ? null : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _ExplorarExportacao(api: widget.api, id: _id!),
+                            ),
+                          ),
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text('Consultar dados no app'),
+                        ),
+                        const SizedBox(height: 12),
+
                         DropdownButtonFormField<String>(
                           initialValue: _secao,
                           isExpanded: true,
