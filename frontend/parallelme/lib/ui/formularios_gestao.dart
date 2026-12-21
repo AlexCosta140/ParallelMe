@@ -189,8 +189,10 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
   Object? _valor(_CampoGestao campo) {
     if (campo.tipo == _TipoCampo.booleano)
       return _escolhas[campo.chave] ?? _inicial(campo) ?? false;
-    if (campo.opcoes.isNotEmpty)
-      return _escolhas[campo.chave] ?? _inicial(campo);
+    if (campo.opcoes.isNotEmpty) {
+      final escolha = _escolhas[campo.chave] ?? _inicial(campo);
+      return escolha == '' ? null : escolha;
+    }
     final entrada = _controle(campo).text;
     final texto = campo.senha ? entrada : entrada.trim();
     if (texto.isEmpty) return null;
@@ -335,14 +337,20 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
     if (campo.opcoes.isNotEmpty) {
       final inicial = _valor(campo) as String?;
       return DropdownButtonFormField<String>(
-        initialValue: campo.opcoes.containsKey(inicial) ? inicial : null,
+        initialValue: campo.opcoes.containsKey(inicial)
+            ? inicial
+            : (campo.opcional ? '' : null),
         isExpanded: true,
         decoration: InputDecoration(labelText: rotulo),
         items: [
+          if (campo.opcional)
+            const DropdownMenuItem(value: '', child: Text('Sem alteração')),
           for (final opcao in campo.opcoes.entries)
             DropdownMenuItem(value: opcao.key, child: Text(opcao.value)),
         ],
-        validator: (valor) => valor == null ? 'Selecione uma opção.' : null,
+        validator: (valor) => valor == null && !campo.opcional
+            ? 'Selecione uma opção.'
+            : null,
         onChanged: _ocupado
             ? null
             : (valor) => setState(() => _escolhas[campo.chave] = valor),

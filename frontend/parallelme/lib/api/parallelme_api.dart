@@ -696,6 +696,14 @@ class ParallelMeApi extends ChangeNotifier {
         'Confira se a missão está ativa, se o horário é futuro e se o lembrete ainda está pendente. Atualize a lista antes de tentar novamente.',
       'IA_SIMULACAO_LOCAL_DESATIVADA' =>
         'A simulação precisa ser habilitada no ambiente de desenvolvimento da API.',
+      'IA_CONFIGURACAO_INVALIDA' =>
+        'Confira se o provedor e os modelos estão ativos e se os limites são válidos.',
+      'IA_CONFIGURACAO_DESATUALIZADA' =>
+        'A configuração foi alterada. Volte à lista e atualize antes de editar novamente.',
+      'SUPORTE_ATENDIMENTO_VAZIO' =>
+        'Escreva uma mensagem ou selecione um novo status para registrar o atendimento.',
+      'SUPORTE_TRANSICAO_INVALIDA' =>
+        'O status escolhido não pode ser aplicado a este chamado.',
       'CREDITOS_IA_INSUFICIENTES' =>
         'O saldo de créditos da conta é insuficiente para esta operação.',
       'IA_INDISPONIVEL' =>

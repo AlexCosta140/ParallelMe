@@ -6,6 +6,7 @@ const _consultasDisponiveis = {
   ..._consultasPrivacidade,
   ..._consultasAtendimento,
   ..._consultasCatalogos,
+  ..._consultasIa,
 };
 
 enum _FormatoConsulta { lista, paginada, detalhe, parametros }
@@ -18,6 +19,7 @@ class _ConsultaOperacional {
     this.campos, {
     this.campoTitulo,
     this.identificador,
+    this.campoPai = 'backupId',
     this.destinos = const [],
     this.periodo = false,
     this.categoria = false,
@@ -34,6 +36,7 @@ class _ConsultaOperacional {
   final Map<String, String> campos;
   final String? campoTitulo;
   final String? identificador;
+  final String campoPai;
   final List<String> destinos;
   final bool periodo;
   final bool categoria;
@@ -353,7 +356,7 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                           api: widget.api,
                           chave: destino,
                           id: id,
-                          pai: item['backupId'] as String?,
+                          pai: item[_consulta.campoPai] as String?,
                           estadoPai: item['status'] is String
                               ? item['status'] as String
                               : null,

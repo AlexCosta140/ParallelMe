@@ -203,6 +203,61 @@ class _ArtigoTelaState extends State<_ArtigoTela> {
           ),
           const SizedBox(height: 16),
           PainelCosmos(child: SelectableText(dados['conteudo'] as String)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _ArtigosRelacionados(api: widget.api, slug: widget.slug),
+              ),
+            ),
+            icon: const Icon(Icons.auto_stories_outlined),
+            label: const Text('Artigos relacionados'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ArtigosRelacionados extends StatefulWidget {
+  const _ArtigosRelacionados({required this.api, required this.slug});
+  final ParallelMeApi api;
+  final String slug;
+
+  @override
+  State<_ArtigosRelacionados> createState() => _ArtigosRelacionadosState();
+}
+
+class _ArtigosRelacionadosState extends State<_ArtigosRelacionados> {
+  late Future<List<Dados>> _artigos = _carregar();
+
+  Future<List<Dados>> _carregar() => widget.api.listar(
+    '$_suporte/artigos/${Uri.encodeComponent(widget.slug)}/relacionados',
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Artigos relacionados')),
+    body: Leitura(
+      futuro: _artigos,
+      recarregar: () => setState(() => _artigos = _carregar()),
+      montar: (artigos) => ColunaCentral(
+        largura: 760,
+        children: [
+          if (artigos.isEmpty)
+            const Aviso('Nenhum outro artigo publicado nesta categoria.'),
+          for (final artigo in artigos)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.description_outlined),
+                title: Text(artigo['titulo'] as String),
+                subtitle: artigo['resumo'] is String ? Text(artigo['resumo'] as String) : null,
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => _ArtigoTela(api: widget.api, slug: artigo['slug'] as String),
+                )),
+              ),
+            ),
         ],
       ),
     ),

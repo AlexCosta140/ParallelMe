@@ -34,10 +34,18 @@ IconData iconeVida(Object? codigo) =>
     _iconesVida[codigo]?.$1 ?? Icons.blur_circular_rounded;
 
 class EditorVidaTela extends StatefulWidget {
-  const EditorVidaTela({super.key, required this.api, this.vida});
+  const EditorVidaTela({
+    super.key,
+    required this.api,
+    this.vida,
+    this.nomeSugerido,
+    this.descricaoSugerida,
+  });
 
   final ParallelMeApi api;
   final Dados? vida;
+  final String? nomeSugerido;
+  final String? descricaoSugerida;
 
   @override
   State<EditorVidaTela> createState() => _EditorVidaTelaState();
@@ -47,10 +55,10 @@ class _EditorVidaTelaState extends State<EditorVidaTela> {
   static const _rotaCategorias = 'api/vidas/categorias';
   final _form = GlobalKey<FormState>();
   late final _nome = TextEditingController(
-    text: widget.vida?['nome'] as String?,
+    text: widget.vida?['nome'] as String? ?? widget.nomeSugerido,
   );
   late final _descricao = TextEditingController(
-    text: widget.vida?['descricao'] as String?,
+    text: widget.vida?['descricao'] as String? ?? widget.descricaoSugerida,
   );
   late Future<List<Dados>> _categorias = widget.api.listar(_rotaCategorias);
   late final Dados? _categoriaAtual = widget.vida?['categoria'] as Dados?;

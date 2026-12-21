@@ -62,6 +62,28 @@ const _consultasAtendimento = {
 const _acoesAtendimento = [
   _AcaoGestao(
     'chamado-gestao',
+    'Registrar atendimento',
+    'POST',
+    '$_chamadosOperacao/{id}/atendimento',
+    _atenderChamados,
+    aviso: 'Sem marcar Nota interna, a mensagem poderá ser lida pelo solicitante.',
+    campos: [
+      _CampoGestao('mensagem', 'Mensagem', max: 6000, opcional: true),
+      _CampoGestao('notaInterna', 'Nota interna', tipo: _TipoCampo.booleano),
+      _CampoGestao(
+        'novoStatus', 'Novo status', opcional: true,
+        opcoes: {
+          'EM_ATENDIMENTO': 'Em atendimento',
+          'AGUARDANDO_USUARIO': 'Aguardando usuário',
+          'RESOLVIDO': 'Resolvido',
+          'ENCERRADO': 'Encerrado',
+        },
+      ),
+    ],
+  ),
+
+  _AcaoGestao(
+    'chamado-gestao',
     'Assumir chamado',
     'PUT',
     '$_chamadosOperacao/{id}/responsavel',
