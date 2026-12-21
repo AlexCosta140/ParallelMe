@@ -1,6 +1,8 @@
 part of 'administracao.dart';
 
 const _gruposGestao = {
+  ('Modelos e funções de IA', 'IA.CONSULTAR_CONFIGURACOES'): ['configuracao-ia'],
+
   ('Catálogo de realidades', _gerirCategoriasSistema): ['categorias-padrao-admin'],
   ('Catálogo da Central de Ajuda', _editorialGestao): ['categorias-ajuda-admin'],
   ('Regras de senha', 'SISTEMA.CONSULTAR_PARAMETROS'): [
@@ -757,3 +759,47 @@ const _consultasGestao = {
     campoTitulo: "versao",
   ),
 };
+
+const _consultasIa = {
+  'configuracao-ia': _ConsultaOperacional(
+    'Modelos por plano e função',
+    'api/admin/ia/configuracoes',
+    _FormatoConsulta.lista,
+    {
+      'plano': 'Plano',
+      'funcaoAtiva': 'Função ativa',
+      'provedor': 'Provedor',
+      'provedorAtivo': 'Provedor ativo',
+      'modelo': 'Modelo',
+      'modeloAtivo': 'Modelo ativo',
+      'versaoConfiguracao': 'Versão',
+      'creditosPorResposta': 'Créditos por resposta',
+      'maxTokensSaida': 'Limite de tokens de saída',
+      'modeloComplexo': 'Modelo para casos complexos',
+      'limiarCaracteres': 'Limiar de caracteres',
+    },
+    campoTitulo: 'nomeFuncao',
+    identificador: 'funcao',
+    campoPai: 'plano',
+    projetar: _mostrarVersaoIa,
+    destinos: ['historico-configuracao-ia'],
+    filtro: 'plano',
+    opcoes: {'A': 'Plano A', 'B': 'Plano B', 'C': 'Plano C'},
+  ),
+  'historico-configuracao-ia': _ConsultaOperacional(
+    'Histórico de configuração de IA',
+    'api/admin/ia/configuracoes/{pai}/{id}/historico',
+    _FormatoConsulta.paginada,
+    {
+      'provedor': 'Provedor',
+      'modelo': 'Modelo',
+      'creditosPorResposta': 'Créditos por resposta',
+      'maxTokensSaida': 'Limite de tokens de saída',
+      'dataAlteracao': 'Alterado em',
+    },
+    campoTitulo: 'versaoConfiguracao',
+  ),
+};
+
+Dados _mostrarVersaoIa(Dados item) =>
+    {...item, 'versaoAtual': item['versaoConfiguracao'] ?? 0};

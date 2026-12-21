@@ -11,6 +11,7 @@ import 'editor_vida.dart';
 import 'missoes.dart';
 import 'notificacoes.dart';
 import 'realidade.dart';
+import 'sugestao_realidade.dart';
 
 class MultiversoTela extends StatefulWidget {
   const MultiversoTela({super.key, required this.api});
@@ -70,9 +71,13 @@ class _MultiversoTelaState extends State<MultiversoTela> {
     );
   }
 
-  Future<void> _criar(String usuarioId) async {
+  Future<void> _criar(String usuarioId, {bool assistida = false}) async {
     final id = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => EditorVidaTela(api: widget.api)),
+      MaterialPageRoute(
+        builder: (_) => assistida
+            ? SugestaoRealidadeTela(api: widget.api)
+            : EditorVidaTela(api: widget.api),
+      ),
     );
     if (id == null || !mounted) return;
     _recarregarVidas();
@@ -241,6 +246,11 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     },
                     icon: const Icon(Icons.category_outlined),
                     label: const Text('Categorias'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: podeCriar ? () => _criar(usuarioId, assistida: true) : null,
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    label: const Text('Imaginar realidade'),
                   ),
                   FilledButton.icon(
                     onPressed: podeCriar ? () => _criar(usuarioId) : null,

@@ -156,6 +156,39 @@ const _textoPolitica = [
 
 const _acoesGestao = [
   _AcaoGestao(
+    'configuracao-ia',
+    'Editar modelo e limites da função',
+    'PUT',
+    'api/admin/ia/configuracoes/{plano}/{id}',
+    'IA.GERIR_CONFIGURACOES',
+    campoEstado: 'funcaoAtiva',
+    estadoExigido: true,
+    segmentosDoItem: {'{plano}': 'plano'},
+    versao: 'versaoAtual',
+    campos: [
+      _CampoGestao('provedor', 'Código do provedor', max: 50),
+      _CampoGestao('modelo', 'Código do modelo', max: 150),
+      _CampoGestao(
+        'creditosPorResposta', 'Créditos por resposta',
+        tipo: _TipoCampo.inteiro, minimo: 1, maximo: 1000000,
+      ),
+      _CampoGestao(
+        'maxTokensSaida', 'Limite de tokens de saída',
+        tipo: _TipoCampo.inteiro, minimo: 256, maximo: 4096,
+      ),
+      _CampoGestao(
+        'modeloComplexo', 'Modelo para casos complexos',
+        max: 150, opcional: true, ajuda: 'Somente conversação do Plano C.',
+      ),
+      _CampoGestao(
+        'limiarCaracteres', 'Limiar de caracteres',
+        tipo: _TipoCampo.inteiro, minimo: 1, maximo: 16000, opcional: true,
+        ajuda: 'Preencha junto ao modelo para casos complexos.',
+      ),
+      _CampoGestao('motivo', 'Motivo da alteração', max: 500, opcional: true),
+    ],
+  ),
+  _AcaoGestao(
     'parametros',
     'Editar parâmetro do sistema',
     'PUT',

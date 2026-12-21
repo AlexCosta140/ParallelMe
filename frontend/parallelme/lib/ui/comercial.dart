@@ -465,6 +465,73 @@ class _PagamentoState extends State<_Pagamento> {
               ],
             ),
           ),
+          if (item['tipoOrigem'] == 'VIDA_ADICIONAL' ||
+              item['tipoOrigem'] == 'ARMAZENAMENTO') ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => _ConciliacaoPagamento(api: widget.api, id: widget.id),
+              )),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('Consultar conciliação'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _ConciliacaoPagamento extends StatefulWidget {
+  const _ConciliacaoPagamento({required this.api, required this.id});
+  final ParallelMeApi api;
+  final String id;
+
+  @override
+  State<_ConciliacaoPagamento> createState() => _ConciliacaoPagamentoState();
+}
+
+class _ConciliacaoPagamentoState extends State<_ConciliacaoPagamento> {
+  late Future<Dados?> _dados = _carregar();
+
+  Future<Dados?> _carregar() async {
+    try {
+      return await widget.api.obter('$_rota/adicionais/${Uri.encodeComponent(widget.id)}/conciliacao');
+    } on ApiFalha catch (erro) {
+      if (erro.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Conciliação do pagamento')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = _carregar()),
+      montar: (caso) => ColunaCentral(
+        largura: 680,
+        children: [
+          if (caso == null)
+            const Aviso('Nenhum caso de conciliação disponível para esta transação.')
+          else
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Campo('Situação', switch (caso['estado']) {
+                    'PENDENTE' => 'Pendente',
+                    'EM_ANALISE' => 'Em análise',
+                    'EM_ESTORNO' => 'Estorno em andamento',
+                    'ESTORNO_FALHOU' => 'Estorno não concluído',
+                    'RESOLVIDA' => 'Resolvida',
+                    _ => 'Indisponível',
+                  }),
+                  _Campo('Valor', valorComercial(context, caso, 'valor')),
+                  _Campo('Aberta em', _data(context, caso['abertaEm'])),
+                ],
+              ),
+            ),
         ],
       ),
     ),
