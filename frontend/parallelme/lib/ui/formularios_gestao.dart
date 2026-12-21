@@ -16,6 +16,9 @@ class _CampoGestao {
     this.padrao,
     this.formato,
     this.somenteLeitura = false,
+    this.senha = false,
+    this.exigeConfirmacao = false,
+    this.ajuda,
   });
   final String chave;
   final String rotulo;
@@ -29,6 +32,9 @@ class _CampoGestao {
   final Object? padrao;
   final String? formato;
   final bool somenteLeitura;
+  final bool senha;
+  final bool exigeConfirmacao;
+  final String? ajuda;
 }
 
 class _AcaoGestao {
@@ -45,6 +51,10 @@ class _AcaoGestao {
     this.permissaoExtra,
     this.campoEstado,
     this.estadoExigido,
+    this.outrosEstados = const [],
+    this.permissaoAlternativa,
+    this.segmentosDoItem = const {},
+    this.aviso,
   });
   final String origem;
   final String titulo;
@@ -58,12 +68,19 @@ class _AcaoGestao {
   final String? permissaoExtra;
   final String? campoEstado;
   final Object? estadoExigido;
+  final List<Object> outrosEstados;
+  final String? permissaoAlternativa;
+  final Map<String, String> segmentosDoItem;
+  final String? aviso;
 
   bool disponivel(Set<String> codigos, Dados? item, String? id) =>
-      codigos.contains(permissao) &&
+      (codigos.contains(permissao) || codigos.contains(permissaoAlternativa)) &&
       (permissaoExtra == null || codigos.contains(permissaoExtra)) &&
-      (campoEstado == null || item?[campoEstado] == estadoExigido) &&
+      (campoEstado == null ||
+          item?[campoEstado] == estadoExigido ||
+          outrosEstados.contains(item?[campoEstado])) &&
       (!rota.contains('{id}') || id != null) &&
+      segmentosDoItem.values.every((campo) => item?[campo] != null) &&
       (versao == null || item?[versao] != null);
 }
 
@@ -76,7 +93,12 @@ List<Widget> _botoesGestao(
   Dados? item,
   String? id,
 }) {
-  final acoes = _acoesGestao
+  final acoes = [
+    ..._acoesGestao,
+    ..._acoesPrivacidadeContinuidade,
+    ..._acoesAtendimento,
+    ..._acoesCatalogos,
+  ]
       .where(
         (acao) => acao.origem == origem && acao.disponivel(codigos, item, id),
       )
@@ -169,7 +191,8 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
       return _escolhas[campo.chave] ?? _inicial(campo) ?? false;
     if (campo.opcoes.isNotEmpty)
       return _escolhas[campo.chave] ?? _inicial(campo);
-    final texto = _controle(campo).text.trim();
+    final entrada = _controle(campo).text;
+    final texto = campo.senha ? entrada : entrada.trim();
     if (texto.isEmpty) return null;
     return switch (campo.tipo) {
       _TipoCampo.inteiro => int.tryParse(texto),
@@ -180,7 +203,7 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
   }
 
   String? _validar(_CampoGestao campo, String? entrada) {
-    final texto = entrada?.trim() ?? '';
+    final texto = (campo.senha ? entrada : entrada?.trim()) ?? '';
     if (texto.isEmpty) return campo.opcional ? null : 'Preencha este campo.';
     if (texto.length < campo.minTexto)
       return 'Informe pelo menos ${campo.minTexto} caracteres.';
@@ -228,6 +251,10 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
     List<_CampoGestao> campos,
   ) async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    if (campos.any((campo) => campo.exigeConfirmacao && _valor(campo) != true)) {
+      setState(() => _erro = 'Marque a confirmação para continuar.');
+      return;
+    }
     final acao = widget.acao;
     setState(() {
       _ocupado = true;
@@ -241,7 +268,9 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
             switch (parte) {
               '{id}' => widget.id!,
               '{alvo}' => valores.remove('@alvo') as String,
-              _ => parte,
+              _ => acao.segmentosDoItem.containsKey(parte)
+                  ? widget.item![acao.segmentosDoItem[parte]!].toString()
+                  : parte,
             },
         ],
       ).toString();
@@ -272,7 +301,10 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
         ];
       }
       if (acao.metodo == 'DELETE') {
-        await widget.api.excluir(caminho);
+        await widget.api.excluir(
+          caminho,
+          versao: acao.versao == null ? null : widget.item![acao.versao].toString(),
+        );
       } else {
         await widget.api.gravar(acao.metodo, caminho, corpo);
       }
@@ -320,8 +352,13 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
       controller: _controle(campo),
       enabled: !_ocupado,
       readOnly: campo.somenteLeitura,
+      obscureText: campo.senha,
+      autocorrect: !campo.senha,
+      enableSuggestions: !campo.senha,
       maxLength: campo.max,
-      maxLines: campo.max >= 1000 && campo.tipo == _TipoCampo.texto ? 6 : 1,
+      maxLines: !campo.senha && campo.max >= 1000 && campo.tipo == _TipoCampo.texto
+          ? 6
+          : 1,
       keyboardType:
           campo.tipo == _TipoCampo.inteiro || campo.tipo == _TipoCampo.decimal
           ? TextInputType.numberWithOptions(
@@ -331,11 +368,11 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
           : TextInputType.text,
       decoration: InputDecoration(
         labelText: rotulo,
-        helperText: campo.tipo == _TipoCampo.data
+        helperText: campo.ajuda ?? (campo.tipo == _TipoCampo.data
             ? 'Use AAAA-MM-DDThh:mm:ssZ ou informe o fuso.'
             : campo.minimo != null && campo.maximo != null
             ? 'De ${campo.minimo} a ${campo.maximo}'
-            : null,
+            : null),
       ),
       validator: (texto) => _validar(campo, texto),
     );
@@ -360,6 +397,8 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.acao.aviso case final String aviso)
+                        Aviso(aviso),
                       if (widget.item case final Dados item)
                         if (item['nome'] ?? item['titulo'] ?? item['produto']
                             case final String titulo)

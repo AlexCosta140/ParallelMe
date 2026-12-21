@@ -1,6 +1,18 @@
 part of 'administracao.dart';
 
 const _gruposGestao = {
+  ('Catálogo de realidades', _gerirCategoriasSistema): ['categorias-padrao-admin'],
+  ('Catálogo da Central de Ajuda', _editorialGestao): ['categorias-ajuda-admin'],
+  ('Regras de senha', 'SISTEMA.CONSULTAR_PARAMETROS'): [
+    'complexidade-admin',
+    'complexidade-admin-historico',
+  ],
+
+  ('Organização de chamados', _atenderChamados): [
+    'fila-prioritaria-chamados',
+    'chamados-acompanhados',
+  ],
+
   ("Continuidade e recuperação", "SISTEMA.CONSULTAR_CONTINUIDADE"): [
     "backups",
     "ensaios-pendentes",
@@ -711,7 +723,7 @@ const _consultasGestao = {
       "responsavelId": "Responsável",
     },
     campoTitulo: "assunto",
-    destinos: ["chamado-mensagens", "chamado-prioridade"],
+    destinos: ["chamado-mensagens", "chamado-prioridade", "chamado-atribuicoes", "chamado-acompanhamento", "prazo-do-chamado", "etiquetas-do-chamado"],
   ),
   "chamado-mensagens": _ConsultaOperacional(
     "Mensagens do chamado",
