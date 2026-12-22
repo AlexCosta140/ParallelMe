@@ -13,6 +13,9 @@ const _situacoes = {
   'CANCELADO': 'Cancelado',
 };
 
+String situacaoLembrete(Object? situacao) =>
+    _situacoes[situacao] ?? 'Situação indisponível';
+
 class LembretesMissaoTela extends StatefulWidget {
   const LembretesMissaoTela({
     super.key,
@@ -37,8 +40,11 @@ class _LembretesMissaoTelaState extends State<LembretesMissaoTela> {
   Future<void> _agendar([Dados? atual]) async {
     final gravou = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            _EditorLembrete(api: widget.api, rota: widget.rota, atual: atual),
+        builder: (_) => EditorLembreteTela(
+          api: widget.api,
+          rota: widget.rota,
+          atual: atual,
+        ),
       ),
     );
     if (gravou == true && mounted)
@@ -132,9 +138,7 @@ class _LembretesMissaoTelaState extends State<LembretesMissaoTela> {
                       title: Text(
                         horarioFormatado(context, item['agendadoEm'] as String),
                       ),
-                      subtitle: Text(
-                        _situacoes[item['situacao']] ?? 'Situação indisponível',
-                      ),
+                      subtitle: Text(situacaoLembrete(item['situacao'])),
                     ),
                     if (item['situacao'] == 'PENDENTE')
                       Padding(
@@ -172,17 +176,22 @@ class _LembretesMissaoTelaState extends State<LembretesMissaoTela> {
   );
 }
 
-class _EditorLembrete extends StatefulWidget {
-  const _EditorLembrete({required this.api, required this.rota, this.atual});
+class EditorLembreteTela extends StatefulWidget {
+  const EditorLembreteTela({
+    super.key,
+    required this.api,
+    required this.rota,
+    this.atual,
+  });
   final ParallelMeApi api;
   final String rota;
   final Dados? atual;
 
   @override
-  State<_EditorLembrete> createState() => _EditorLembreteState();
+  State<EditorLembreteTela> createState() => _EditorLembreteState();
 }
 
-class _EditorLembreteState extends State<_EditorLembrete> {
+class _EditorLembreteState extends State<EditorLembreteTela> {
   late DateTime _instante =
       DateTime.tryParse(
         widget.atual?['agendadoEm'] as String? ?? '',

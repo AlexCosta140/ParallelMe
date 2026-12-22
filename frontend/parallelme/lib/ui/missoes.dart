@@ -6,6 +6,8 @@ import 'decisoes_ui.dart';
 import 'missao_etapas.dart';
 import 'missao_lembretes.dart';
 
+part 'agenda_missoes.dart';
+
 const _rotaMissoes = 'api/missoes';
 const _status = {
   1: 'Pendente',
@@ -30,13 +32,16 @@ Future<void> criarOuAbrirMissao(
       ),
     ),
   );
-  if (id != null && context.mounted) await _abrirMissao(context, api, id);
+  if (id != null && context.mounted) await abrirMissao(context, api, id);
 }
 
-Future<void> _abrirMissao(BuildContext context, ParallelMeApi api, String id) =>
+Future<void> abrirMissao(BuildContext context, ParallelMeApi api, String id) =>
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _MissaoTela(api: api, rota: '$_rotaMissoes/$id'),
+        builder: (_) => _MissaoTela(
+          api: api,
+          rota: '$_rotaMissoes/${Uri.encodeComponent(id)}',
+        ),
       ),
     );
 
@@ -58,13 +63,19 @@ class _MissoesPainelState extends State<MissoesPainel> {
     _versao++;
   });
 
+  Future<void> _abrirPainelMissao(Widget tela) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => tela));
+    if (mounted) _atualizar();
+  }
+
   Future<void> _nova() async {
     await criarOuAbrirMissao(context, widget.api);
     if (mounted) _atualizar();
   }
 
   Future<void> _abrir(String id) async {
-    await _abrirMissao(context, widget.api, id);
+    await abrirMissao(context, widget.api, id);
     if (mounted) _atualizar();
   }
 
@@ -91,6 +102,24 @@ class _MissoesPainelState extends State<MissoesPainel> {
             onPressed: _nova,
             icon: const Icon(Icons.add_rounded),
             label: const Text('Nova missão'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () =>
+                _abrirPainelMissao(_AgendaMissoes(api: widget.api)),
+            icon: const Icon(Icons.notifications_outlined),
+            label: const Text('Agenda de lembretes'),
+          ),
+          TextButton(
+            onPressed: () => _abrirPainelMissao(
+              _MissoesPorPrazo(api: widget.api, filtro: _FiltroPrazo.vencidas),
+            ),
+            child: const Text('Missões vencidas'),
+          ),
+          TextButton(
+            onPressed: () => _abrirPainelMissao(
+              _MissoesPorPrazo(api: widget.api, filtro: _FiltroPrazo.proximas),
+            ),
+            child: const Text('Próximos prazos'),
           ),
         ],
       ),
@@ -165,24 +194,7 @@ class _MissoesPainelState extends State<MissoesPainel> {
         for (final item in itens)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: ListTile(
-                leading: Icon(
-                  Icons.flag_outlined,
-                  color: _cores[item['statusMissao']],
-                ),
-                title: Text(item['titulo'] as String),
-                subtitle: Text(
-                  [
-                    _status[item['statusMissao']] ?? 'Status indisponível',
-                    if (item['prazo'] case final String dia)
-                      'Prazo ${prazoFormatado(context, dia)}',
-                  ].join(' · '),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _abrir(item['missaoId'] as String),
-              ),
-            ),
+            child: _CartaoMissao(item: item, abrir: _abrir),
           ),
       ],
     ),
