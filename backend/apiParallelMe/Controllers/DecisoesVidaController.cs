@@ -80,9 +80,9 @@ public sealed class DecisoesVidaController(IDecisoesVida decisoes) : ControllerB
 
     [HttpGet("missoes")]
     public async Task<IActionResult> Missoes([Range(1, 4)] byte? status, [Range(1, 10000)] int pagina = 1,
-        CancellationToken ct = default)
+        CancellationToken ct = default, [RegularExpression("^(VENCIDO|PROXIMOS_7_DIAS)$")] string? filtroPrazo = null)
         => Identificar(out var usuario)
-            ? Ok(await decisoes.ListarMissoesAsync(usuario, status, pagina, ct))
+            ? Ok(await decisoes.ListarMissoesAsync(usuario, status, pagina, ct, filtroPrazo))
             : Unauthorized();
 
     [HttpGet("missoes/{id:guid}")]

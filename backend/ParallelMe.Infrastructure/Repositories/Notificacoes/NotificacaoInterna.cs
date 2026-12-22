@@ -6,11 +6,13 @@ namespace ParallelMe.Infrastructure.Repositories.Notificacoes;
 internal static class NotificacaoInterna
 {
     internal static Task CriarAsync(ParallelMeDbContext db, Guid usuario, string tipo,
-        string titulo, string mensagem, string chaveEvento, CancellationToken ct) =>
+        string titulo, string mensagem, string chaveEvento, CancellationToken ct,
+        string? entidadeTipo = null, Guid? entidadeId = null) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT notificacoes.Notificacoes
-                (UsuarioId, TipoNotificacaoId, Titulo, Mensagem, Prioridade, ChaveIdempotencia)
-            SELECT {usuario}, t.TipoNotificacaoId, {titulo}, {mensagem}, t.PrioridadePadrao, {chaveEvento}
+                (UsuarioId, TipoNotificacaoId, Titulo, Mensagem, Prioridade, ChaveIdempotencia, EntidadeTipo, EntidadeId)
+            SELECT {usuario}, t.TipoNotificacaoId, {titulo}, {mensagem}, t.PrioridadePadrao, {chaveEvento},
+                {entidadeTipo}, {entidadeId}
             FROM notificacoes.Tipos t
             JOIN notificacoes.ConfiguracoesEventos e ON e.TipoNotificacaoId = t.TipoNotificacaoId
             JOIN notificacoes.Canais c ON c.CanalNotificacaoId = e.CanalNotificacaoId

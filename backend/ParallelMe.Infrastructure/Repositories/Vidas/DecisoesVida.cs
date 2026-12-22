@@ -124,10 +124,24 @@ public sealed partial class DecisoesVida(ParallelMeDbContext db) : IDecisoesVida
             """).Where(m => Seguranca.Elegiveis(usuario).Any());
 
     public async Task<IReadOnlyList<MissaoResponse>> ListarMissoesAsync(Guid usuario, byte? status, int pagina,
-        CancellationToken ct) =>
-        await Missoes(usuario).Where(m => status == null || m.StatusMissao == status)
-            .OrderByDescending(m => m.DataCriacao).ThenBy(m => m.MissaoId)
-            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+        CancellationToken ct, string? filtroPrazo = null)
+    {
+        var missoes = Missoes(usuario).Where(m => status == null || m.StatusMissao == status);
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var ate = hoje.AddDays(7);
+        var ordenadas = filtroPrazo switch
+        {
+            "VENCIDO" => missoes
+                .Where(m => (m.StatusMissao == Pendente || m.StatusMissao == EmAndamento) && m.Prazo < hoje)
+                .OrderBy(m => m.Prazo).ThenBy(m => m.MissaoId),
+            "PROXIMOS_7_DIAS" => missoes
+                .Where(m => (m.StatusMissao == Pendente || m.StatusMissao == EmAndamento) &&
+                    m.Prazo >= hoje && m.Prazo < ate)
+                .OrderBy(m => m.Prazo).ThenBy(m => m.MissaoId),
+            _ => missoes.OrderByDescending(m => m.DataCriacao).ThenBy(m => m.MissaoId)
+        };
+        return await ordenadas.Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
 
     public Task<MissaoResponse?> ObterMissaoAsync(Guid usuario, Guid missao, CancellationToken ct) =>
         Missoes(usuario).SingleOrDefaultAsync(m => m.MissaoId == missao, ct);

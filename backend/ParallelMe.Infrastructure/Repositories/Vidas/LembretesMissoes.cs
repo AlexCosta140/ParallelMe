@@ -6,7 +6,7 @@ using ParallelMe.Infrastructure.Repositories.Notificacoes;
 namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
 public sealed record LembreteMissao(Guid LembreteId, Guid MissaoId, DateTimeOffset AgendadoEm, string Situacao,
-    DateTimeOffset? FinalizadoEm, byte[] Versao);
+    DateTimeOffset? FinalizadoEm, byte[] Versao, string TituloMissao);
 public sealed record LembreteVencido(Guid UsuarioId, Guid MissaoId, Guid LembreteId);
 
 public sealed class LembretesMissoes(ParallelMeDbContext db, TimeProvider relogio)
@@ -95,7 +95,8 @@ public sealed class LembretesMissoes(ParallelMeDbContext db, TimeProvider relogi
             WHERE Tipo = {tipo} AND Efetiva = 1
             """).AnyAsync(ct))
             await NotificacaoInterna.CriarAsync(db, vencido.UsuarioId, tipo, "Lembrete de missão",
-                "Você tem uma missão agendada. Confira em Missões Reais.", chave, ct);
+                "Você tem uma missão agendada. Confira em Missões Reais.", chave, ct,
+                "MISSAO", vencido.MissaoId);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE usuarios.LembretesMissoes SET Situacao = CASE WHEN EXISTS (
@@ -131,7 +132,7 @@ public sealed class LembretesMissoes(ParallelMeDbContext db, TimeProvider relogi
     private IQueryable<LembreteMissao> DaConta(Guid usuario, bool somenteAtivas = false) =>
         db.Database.SqlQuery<LembreteMissao>($"""
             SELECT l.LembreteId, l.MissaoId, TODATETIMEOFFSET(l.AgendadoEm, '+00:00') AS AgendadoEm, l.Situacao,
-                TODATETIMEOFFSET(l.FinalizadoEm, '+00:00') AS FinalizadoEm, l.Versao
+                TODATETIMEOFFSET(l.FinalizadoEm, '+00:00') AS FinalizadoEm, l.Versao, m.Titulo AS TituloMissao
             FROM usuarios.LembretesMissoes l JOIN usuarios.MissoesReais m ON m.MissaoId = l.MissaoId
             WHERE m.UsuarioId = {usuario} AND ({somenteAtivas} = 0 OR m.StatusMissao IN (1,2))
             """).Where(_ => Seguranca.Elegiveis(usuario).Any());

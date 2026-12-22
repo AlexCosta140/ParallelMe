@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'missoes.dart';
 import 'funcionalidades_usuario.dart';
 
 const _rota = 'api/notificacoes';
@@ -250,6 +251,37 @@ class _DetalheState extends State<_Detalhe> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      if (item['tipo'] == 'LEMBRETE_MISSAO')
+                        TextButton.icon(
+                          onPressed: _ocupado
+                              ? null
+                              : () {
+                                  final id = item['entidadeId'];
+                                  if (item['entidadeTipo'] == 'MISSAO' &&
+                                      id is String &&
+                                      id.isNotEmpty) {
+                                    abrirMissao(context, widget.api, id);
+                                  } else {
+                                    Navigator.of(context).push<void>(
+                                      MaterialPageRoute(
+                                        builder: (_) => Scaffold(
+                                          appBar: AppBar(
+                                            title: const Text('Missões'),
+                                          ),
+                                          body: MissoesPainel(api: widget.api),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                          icon: const Icon(Icons.flag_outlined),
+                          label: Text(
+                            item['entidadeTipo'] == 'MISSAO' &&
+                                    item['entidadeId'] is String
+                                ? 'Abrir missão'
+                                : 'Ver minhas missões',
+                          ),
+                        ),
                       OutlinedButton.icon(
                         onPressed: _ocupado
                             ? null
