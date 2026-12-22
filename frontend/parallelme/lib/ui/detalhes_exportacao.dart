@@ -29,11 +29,13 @@ class _TipoRegistroExportado {
   }
 
   Object? valorApresentado(BuildContext context, String chave, Object? valor) {
-    if (chave == 'tamanhoBytes' && valor is num) return formatarBytes(valor);
+    if (chave.endsWith('Bytes') && valor is num) return formatarBytes(valor);
     if (valor is String &&
         (chave.startsWith('data') ||
             chave.endsWith('Em') ||
-            chave == chaveData)) {
+            chave == chaveData ||
+            chave == 'inicioCiclo' ||
+            chave == 'fimCiclo')) {
       return _dataExportada(context, valor);
     }
     return valor;
@@ -41,6 +43,7 @@ class _TipoRegistroExportado {
 }
 
 const _tiposExportados = {
+  ..._tiposComplementares,
   'historias': _TipoRegistroExportado(
     'História exportada',
     'História',
@@ -375,19 +378,7 @@ class _RegistroExportado extends StatefulWidget {
 }
 
 class _RegistroExportadoState extends State<_RegistroExportado> {
-  late Future<Dados> _autorizacao = _conferir();
-
-  Future<Dados> _conferir() async {
-    final id = Uri.encodeComponent(widget.id);
-    final exportacao = await widget.api.obter('$_rota/$id');
-    if (exportacao['nestaSessao'] != true ||
-        exportacao['status'] != 'DISPONIVEL') {
-      throw const ApiFalha(
-        'A autorização desta exportação expirou ou foi revogada.',
-      );
-    }
-    return exportacao;
-  }
+  late Future<Dados> _autorizacao = _conferirExportacao(widget.api, widget.id);
 
   @override
   Widget build(BuildContext context) {
@@ -412,7 +403,9 @@ class _RegistroExportadoState extends State<_RegistroExportado> {
       appBar: AppBar(title: Text(tipo.titulo)),
       body: Leitura(
         futuro: _autorizacao,
-        recarregar: () => setState(() => _autorizacao = _conferir()),
+        recarregar: () => setState(
+          () => _autorizacao = _conferirExportacao(widget.api, widget.id),
+        ),
         montar: (_) => ColunaCentral(
           largura: 760,
           children: [
@@ -438,4 +431,15 @@ class _RegistroExportadoState extends State<_RegistroExportado> {
       ),
     );
   }
+}
+
+Future<Dados> _conferirExportacao(ParallelMeApi api, String id) async {
+  final exportacao = await api.obter('$_rota/${Uri.encodeComponent(id)}');
+  if (exportacao['nestaSessao'] != true ||
+      exportacao['status'] != 'DISPONIVEL') {
+    throw const ApiFalha(
+      'A autorização desta exportação expirou ou foi revogada.',
+    );
+  }
+  return exportacao;
 }
