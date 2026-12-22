@@ -320,6 +320,27 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
   }
 
   List<Widget> _cartoes(List<Dados> itens) => [
+    if (itens.isNotEmpty && _analisesOperacionais.containsKey(widget.chave))
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: const Text('Abrir análise visual'),
+            onPressed: () => _abrir(
+              context,
+              _AnaliseOperacionalTela(
+                consulta: _consulta,
+                contexto: _analisesOperacionais[widget.chave]!,
+                itens: itens,
+                periodo: _periodo,
+                categoria: _categoria,
+              ),
+            ),
+          ),
+        ),
+      ),
     for (final item in itens.map(
       (dado) => {
         ...(_consulta.projetar?.call(dado) ?? dado),
@@ -339,13 +360,24 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
               for (final campo in _consulta.campos.entries)
-                if (item[campo.key] != null)
+                if (item[campo.key] != null &&
+                    !(_detalhesOperacionais[widget.chave]?.camposLongos
+                          .containsKey(campo.key) ?? false))
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: SelectableText(
                       '${campo.value} · ${_valor(campo.key, item[campo.key])}',
                     ),
                   ),
+              if (_detalhesOperacionais[widget.chave] case final _DetalheOperacional detalhe)
+                TextButton.icon(
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  label: const Text('Abrir detalhes do registro'),
+                  onPressed: () => _abrir(
+                    context,
+                    _RegistroOperacionalTela(consulta: _consulta, detalhe: detalhe, item: item),
+                  ),
+                ),
               ..._botoesGestao(
                 context,
                 widget.api,
@@ -436,7 +468,11 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
       ),
   ];
 
-  String _valor(String chave, Object? valor) => switch (valor) {
+  String _valor(String chave, Object? valor) =>
+      _valorOperacional(context, chave, valor);
+}
+
+String _valorOperacional(BuildContext context, String chave, Object? valor) => switch (valor) {
     bool ativo => ativo ? 'Sim' : 'Não',
     int numero => MaterialLocalizations.of(context).formatDecimal(numero),
     double numero => numero.toStringAsFixed(2).replaceAll('.', ','),
@@ -451,4 +487,3 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
     String texto => texto,
     _ => '$valor',
   };
-}
