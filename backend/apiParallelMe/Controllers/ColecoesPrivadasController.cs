@@ -63,7 +63,8 @@ public sealed class ColecoesPrivadasController(ColecoesPrivadas colecoes) : Cont
     public async Task<IActionResult> Vincular(Guid vida, Guid id, [RegularExpression(Tipos)] string tipo, Guid conteudo,
         DadosItem dados, CancellationToken ct) =>
         Identificar(out var usuario)
-            ? Responder(await colecoes.VincularAsync(usuario, vida, id, tipo, conteudo, dados.Ordem, ct))
+            ? Responder(await colecoes.VincularAsync(usuario, vida, id, tipo, conteudo, dados.Ordem, ct,
+                dados.PreservarOrdem, dados.OrdemEsperada))
             : Unauthorized();
 
     [HttpDelete("{id:guid}/itens/{tipo}/{conteudo:guid}")]
@@ -99,5 +100,6 @@ public sealed class ColecoesPrivadasController(ColecoesPrivadas colecoes) : Cont
     public sealed record CriarColecao([Required, StringLength(120)] string Nome, [StringLength(500)] string? Descricao);
     public sealed record EditarColecao([Required, StringLength(120)] string Nome, [StringLength(500)] string? Descricao,
         [Required, MinLength(8), MaxLength(8)] byte[] Versao);
-    public sealed record DadosItem([Range(0, 10000)] int Ordem);
+    public sealed record DadosItem([Range(0, 10000)] int Ordem,
+        bool PreservarOrdem = false, [Range(0, 10000)] int? OrdemEsperada = null);
 }

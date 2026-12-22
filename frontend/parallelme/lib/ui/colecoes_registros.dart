@@ -124,49 +124,24 @@ class _DetalheColecaoState extends State<_DetalheColecao> {
     }
   }
 
-  Future<void> _item(Dados item, {required bool remover}) async {
-    if (remover) {
-      if (_ocupado ||
-          !await confirmarAcao(
-            context,
-            'Remover da coleção?',
-            'O registro continuará na realidade.',
-            'Remover',
-          ) ||
-          !mounted ||
-          _ocupado)
-        return;
-      setState(() => _ocupado = true);
-      try {
-        await _api.excluir(
-          "${widget.rota}/itens/${item['tipo']}/${item['conteudoId']}",
-        );
-        if (mounted) setState(() => _versao++);
-      } catch (erro) {
-        if (mounted)
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(erroVisivel(erro))));
-      } finally {
-        if (mounted) setState(() => _ocupado = false);
-      }
-      return;
-    }
-    final tipo = item['tipo'] == 'historia'
-        ? TipoRegistro.historia
-        : TipoRegistro.memoria;
-    await _abrirRegistroTela<bool>(
+  Future<void> _adicionar(TipoRegistro tipo) async {
+    final mudou = await _abrirRegistroTela<bool>(
       context,
-      RegistroTela(
-        api: _api,
+      _AdicionarItemColecao(biblioteca: widget.biblioteca, rota: widget.rota, tipo: tipo),
+    );
+    if (mounted && mudou == true) setState(() => _versao++);
+  }
+
+  Future<void> _item(Dados item) async {
+    final tipo = item['tipo'] == 'historia' ? TipoRegistro.historia : TipoRegistro.memoria;
+    final id = Uri.encodeComponent(item['conteudoId'] as String);
+    await _abrirRegistroTela<void>(
+      context,
+      _ItemColecaoTela(
+        biblioteca: widget.biblioteca,
         tipo: tipo,
-        rota:
-            "${widget.biblioteca.rotaVida}/${tipo.rota}/${item['conteudoId']}",
-        edita: widget.biblioteca.edita,
-        usuarioId: widget.biblioteca.usuario,
-        categorias: lista(
-          widget.biblioteca.inicio[tipo.categoriasIniciais] ?? [],
-        ),
+        rota: '${widget.rota}/itens/${tipo.name}/$id',
+        conteudoId: id,
       ),
     );
     if (mounted) setState(() => _versao++);
@@ -192,6 +167,16 @@ class _DetalheColecaoState extends State<_DetalheColecao> {
           Wrap(
             spacing: 8,
             children: [
+              OutlinedButton.icon(
+                onPressed: _ocupado ? null : () => _adicionar(TipoRegistro.historia),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Adicionar história'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _ocupado ? null : () => _adicionar(TipoRegistro.memoria),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Adicionar memória'),
+              ),
               TextButton(
                 onPressed: _ocupado
                     ? null
@@ -222,16 +207,10 @@ class _DetalheColecaoState extends State<_DetalheColecao> {
                 child: ListTile(
                   title: Text(item['titulo'] as String),
                   subtitle: Text(
-                    item['tipo'] == 'historia' ? 'História' : 'Memória',
+                    "${item['tipo'] == 'historia' ? 'História' : 'Memória'} · Ordem ${item['ordem']}",
                   ),
-                  onTap: _ocupado ? null : () => _item(item, remover: false),
-                  trailing: IconButton(
-                    tooltip: 'Remover da coleção',
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: _ocupado
-                        ? null
-                        : () => _item(item, remover: true),
-                  ),
+                  onTap: _ocupado ? null : () => _item(item),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                 ),
               ),
           ],
@@ -372,7 +351,7 @@ class _ColecoesDoRegistroState extends State<_ColecoesDoRegistro> {
     try {
       final rota = "$_vida/colecoes/${item['colecaoId']}/itens/$_alvo";
       if (incluir) {
-        await widget.api.gravar('PUT', rota, {'ordem': 0});
+        await widget.api.gravar('PUT', rota, {'ordem': 0, 'preservarOrdem': true});
       } else {
         await widget.api.excluir(rota);
       }

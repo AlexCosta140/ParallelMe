@@ -13,6 +13,7 @@ part 'categorias_registros.dart';
 
 part 'lixeira_registros.dart';
 part 'colecoes_registros.dart';
+part 'itens_colecao.dart';
 part 'comentarios_registros.dart';
 part 'sugestoes_memoria.dart';
 

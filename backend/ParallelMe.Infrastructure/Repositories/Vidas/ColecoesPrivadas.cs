@@ -73,10 +73,22 @@ public sealed class ColecoesPrivadas(ParallelMeDbContext db)
             """, ct), ct);
 
     public Task<ResultadoDecisao> VincularAsync(Guid usuario, Guid vida, Guid id, string tipo, Guid conteudo, int ordem,
-        CancellationToken ct) => GravarAsync(usuario, vida, async () =>
+        CancellationToken ct, bool preservarOrdem = false, int? ordemEsperada = null) => GravarAsync(usuario, vida, async () =>
     {
         if (await ObterAsync(usuario, vida, id, ct) is null || !await ConteudoVisivelAsync(usuario, vida, tipo, conteudo, ct))
             return ResultadoDecisao.NaoEncontrado;
+
+        if (ordemEsperada is int anterior)
+        {
+            var atualizados = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE vidas.ItensColecaoPrivada SET Ordem = {ordem}
+                WHERE ColecaoId = {id} AND Tipo = {tipo} AND ConteudoId = {conteudo} AND Ordem = {anterior};
+                """, ct);
+            return atualizados == 1 ? ResultadoDecisao.Sucesso : ResultadoDecisao.Conflito;
+        }
+
+        if (preservarOrdem && await ItemAsync(usuario, vida, id, tipo, conteudo, ct) is not null)
+            return ResultadoDecisao.Sucesso;
 
         var linhas = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE vidas.ItensColecaoPrivada SET Ordem = {ordem} WHERE ColecaoId = {id} AND Tipo = {tipo} AND ConteudoId = {conteudo};
