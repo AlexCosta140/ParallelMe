@@ -16,6 +16,7 @@ class ConversasTela extends StatefulWidget {
     required this.vidaNome,
     required this.usuarioId,
     required this.edita,
+    this.arquivadas = false,
   });
 
   final ParallelMeApi api;
@@ -23,6 +24,7 @@ class ConversasTela extends StatefulWidget {
   final String vidaNome;
   final String usuarioId;
   final bool edita;
+  final bool arquivadas;
 
   @override
   State<ConversasTela> createState() => _ConversasTelaState();
@@ -87,6 +89,7 @@ class _ConversasTelaState extends State<ConversasTela> {
   String get _rotaLista => Uri(
     path: _rota,
     queryParameters: {
+      'arquivadas': '${widget.arquivadas}',
       if (_somenteFavoritas) 'somenteFavoritas': 'true',
       if (_pasta?['pastaId'] case final String id) 'pastaId': id,
     },
@@ -140,8 +143,26 @@ class _ConversasTelaState extends State<ConversasTela> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Conversas com IA'),
+      title: Text(widget.arquivadas ? 'Conversas arquivadas' : 'Conversas com IA'),
       actions: [
+        if (!widget.arquivadas)
+          IconButton(
+            tooltip: 'Conversas arquivadas',
+            icon: const Icon(Icons.archive_outlined),
+            onPressed: () async {
+              await Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => ConversasTela(
+                  api: widget.api,
+                  vidaId: widget.vidaId,
+                  vidaNome: widget.vidaNome,
+                  usuarioId: widget.usuarioId,
+                  edita: widget.edita,
+                  arquivadas: true,
+                ),
+              ));
+              if (mounted) setState(() => _versao++);
+            },
+          ),
         IconButton(
           icon: const Icon(Icons.share_outlined),
           tooltip: 'Compartilhamentos',
@@ -169,9 +190,12 @@ class _ConversasTelaState extends State<ConversasTela> {
       api: widget.api,
       rota: _rotaLista,
       versao: _versao,
-      vazia: _somenteFavoritas
-          ? 'Nenhuma conversa favoritada.'
-          : 'Ainda não há conversas nesta realidade.',
+      vazia: switch ((widget.arquivadas, _somenteFavoritas)) {
+        (true, true) => 'Nenhuma conversa arquivada entre as favoritas.',
+        (true, false) => 'Nenhuma conversa arquivada.',
+        (false, true) => 'Nenhuma conversa ativa entre as favoritas.',
+        (false, false) => 'Ainda não há conversas ativas nesta realidade.',
+      },
       cabecalho: [
         if (_pasta case final Dados pasta)
           Align(
@@ -212,16 +236,18 @@ class _ConversasTelaState extends State<ConversasTela> {
                     Text(widget.vidaNome, style: const TextStyle(color: ciano)),
                     const SizedBox(height: 8),
                     Text(
-                      'Seu eu paralelo',
+                      widget.arquivadas ? 'Arquivo de conversas' : 'Seu eu paralelo',
                       style: Theme.of(context).textTheme.headlineMedium
                           ?.copyWith(color: const Color(0xFFEEF4FF)),
                     ),
                     const SizedBox(height: 10),
-                    const Text(
-                      'Retome uma conversa ou abra um novo diálogo.',
-                      style: TextStyle(color: Color(0xFFEEF4FF)),
+                    Text(
+                      widget.arquivadas
+                          ? 'Consulte o histórico ou desarquive uma conversa própria.'
+                          : 'Retome uma conversa ou abra um novo diálogo.',
+                      style: const TextStyle(color: Color(0xFFEEF4FF)),
                     ),
-                    if (widget.edita) ...[
+                    if (widget.edita && !widget.arquivadas) ...[
                       const SizedBox(height: 16),
                       FilledButton.icon(
                         onPressed: _criando ? null : _criar,

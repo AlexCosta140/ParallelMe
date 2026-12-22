@@ -16,11 +16,11 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
 {
     [HttpGet("conversas")]
     public async Task<IActionResult> Listar(Guid vidaId, [Range(1, 10000)] int pagina = 1,
-        CancellationToken ct = default, bool somenteFavoritas = false, Guid? pastaId = null)
+        CancellationToken ct = default, bool somenteFavoritas = false, Guid? pastaId = null, bool? arquivadas = null)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
-        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct, somenteFavoritas, pastaId);
+        var itens = await conversas.ListarAsync(usuario, vidaId, pagina, ct, somenteFavoritas, pastaId, arquivadas);
         return itens is null ? NotFound() : Ok(itens);
     }
 

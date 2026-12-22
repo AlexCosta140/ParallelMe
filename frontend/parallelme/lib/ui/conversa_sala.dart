@@ -567,6 +567,17 @@ class _ConversaSalaState extends State<ConversaSala> {
                                   item['mensagemId'] ==
                                       widget.pontoPesquisa?.mensagemId,
                               podeBloquear: _podeEditar && _livre,
+                              exportar: _livre && item['numeroSequencial'] is int
+                                  ? () {
+                                      final numero = item['numeroSequencial'] as int;
+                                      _abrir(ExportarConversaTela(
+                                        api: widget.api,
+                                        rota: widget.rota,
+                                        compartilhamento: _compartilhamento,
+                                        trechoInicial: (numero, numero),
+                                      ));
+                                    }
+                                  : null,
                               regenerar:
                                   _podeEnviar &&
                                       _livre &&
@@ -704,6 +715,7 @@ class _Balao extends StatelessWidget {
     required this.podeBloquear,
     this.destaque = false,
     this.regenerar,
+    this.exportar,
   });
 
   final ParallelMeApi api;
@@ -714,6 +726,7 @@ class _Balao extends StatelessWidget {
   final bool podeBloquear;
   final bool destaque;
   final VoidCallback? regenerar;
+  final VoidCallback? exportar;
 
   @override
   Widget build(BuildContext context) {
@@ -784,6 +797,12 @@ class _Balao extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             SelectableText(dados['conteudo'] as String),
+            if (exportar != null)
+              TextButton.icon(
+                onPressed: exportar,
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Exportar esta mensagem'),
+              ),
             if (resposta) ...[
               const SizedBox(height: 8),
               ChipsMemoriasResposta(
