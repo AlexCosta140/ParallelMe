@@ -149,6 +149,8 @@ class _SecaoExportacao extends StatefulWidget {
 class _SecaoExportacaoState extends State<_SecaoExportacao> {
   int _pagina = 1;
   late Future<Dados> _dados = _carregar();
+  final _selecionados = <int, Dados>{};
+  bool _comparando = false;
 
   Future<Dados> _carregar() async {
     final pagina = _pagina;
@@ -183,19 +185,43 @@ class _SecaoExportacaoState extends State<_SecaoExportacao> {
 
   void _ir(int pagina) => setState(() {
     _pagina = pagina;
+    _selecionados.clear();
     _dados = _carregar();
   });
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_secoes[widget.secao]!)),
+    appBar: AppBar(
+      title: Text(_secoes[widget.secao]!),
+      actions: [
+        if (_revisoesExportadas.containsKey(widget.secao))
+          IconButton(
+            tooltip: _comparando
+                ? 'Cancelar comparação'
+                : 'Selecionar versões para comparar',
+            icon: Icon(
+              _comparando ? Icons.close_rounded : Icons.compare_arrows_rounded,
+            ),
+            onPressed: () => setState(() {
+              _comparando = !_comparando;
+              _selecionados.clear();
+            }),
+          ),
+      ],
+    ),
+    bottomNavigationBar: _comparando ? _barraComparacao(context) : null,
     body: Leitura(
       futuro: _dados,
       recarregar: () => _ir(_pagina),
       montar: (envelope) {
         final valor = envelope['dados'];
-        final registros = valor is List ? valor : [if (valor != null) valor];
+        final registros = _registrosDaSecao(
+          widget.secao,
+          valor,
+          _pagina,
+        ).toList();
         final paginada = !_paginaUnica.contains(widget.secao);
+        final revisao = _revisoesExportadas[widget.secao];
         return SafeArea(
           top: false,
           child: Center(
@@ -219,12 +245,44 @@ class _SecaoExportacaoState extends State<_SecaoExportacao> {
                       ],
                     );
                   }
-                  final registro = registros[indice];
-                  final tipo = _tiposExportados[widget.secao];
+                  final (tipo, registro) = registros[indice];
                   if (tipo != null && registro is Dados) {
                     final data = registro[tipo.chaveData];
                     final texto = registro[tipo.chaveTexto];
                     final versao = registro['versao'];
+                    final numero = versao ?? registro['revisaoId'];
+                    if (_comparando && revisao != null) {
+                      final id = registro[revisao.$1];
+                      final existente = _selecionados.containsKey(indice);
+                      final primeiro = _selecionados.values.firstOrNull;
+                      final elegivel =
+                          id is String &&
+                          id.isNotEmpty &&
+                          (primeiro == null || primeiro[revisao.$1] == id);
+                      return Card(
+                        child: CheckboxListTile(
+                          title: Text(tipo.nome(registro)),
+                          subtitle: Text(
+                            [
+                              if (numero != null)
+                                '${versao == null ? 'Revisão' : 'Versão'} $numero',
+                              if (data is String) _dataExportada(context, data),
+                            ].join(' · '),
+                          ),
+                          value: existente,
+                          onChanged:
+                              existente || elegivel && _selecionados.length < 2
+                              ? (marcado) => setState(() {
+                                  if (marcado == true) {
+                                    _selecionados[indice] = registro;
+                                  } else {
+                                    _selecionados.remove(indice);
+                                  }
+                                })
+                              : null,
+                        ),
+                      );
+                    }
                     return Card(
                       child: ListTile(
                         title: Text(
@@ -235,7 +293,10 @@ class _SecaoExportacaoState extends State<_SecaoExportacao> {
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (versao != null) Text('Versão $versao'),
+                            if (numero != null)
+                              Text(
+                                '${versao == null ? 'Revisão' : 'Versão'} $numero',
+                              ),
                             if (data is String)
                               Text(_dataExportada(context, data)),
                             if (texto is String && texto.trim().isNotEmpty)
@@ -274,6 +335,44 @@ class _SecaoExportacaoState extends State<_SecaoExportacao> {
       },
     ),
   );
+
+  Widget? _barraComparacao(BuildContext context) {
+    final revisao = _revisoesExportadas[widget.secao];
+    final tipo = _tiposExportados[widget.secao];
+    if (revisao == null || tipo == null) return null;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Selecione duas revisões do mesmo registro nesta página.',
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _selecionados.length != 2
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _ComparacaoExportada(
+                          api: widget.api,
+                          id: widget.id,
+                          titulo: revisao.$2,
+                          tipo: tipo,
+                          registros: _selecionados.values.toList(
+                            growable: false,
+                          ),
+                        ),
+                      ),
+                    ),
+              child: Text('Comparar versões (${_selecionados.length}/2)'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   bool _temMais(Object? dados) => switch (dados) {
     List itens => itens.isNotEmpty,
