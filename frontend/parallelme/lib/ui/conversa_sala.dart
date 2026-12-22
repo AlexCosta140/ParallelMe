@@ -5,6 +5,7 @@ import '../api/uuid.dart';
 import 'conversa_memorias.dart';
 import 'conversa_preferencias.dart';
 import 'exportar_conversa.dart';
+import 'registros_vida.dart' show SugestoesMemoriaTela;
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
@@ -418,6 +419,13 @@ class _ConversaSalaState extends State<ConversaSala> {
                     ),
                   );
                   break;
+                case 'sugestoes':
+                  final segmentos = Uri.parse(widget.rota).pathSegments;
+                  _abrir(SugestoesMemoriaTela(
+                    api: widget.api,
+                    rotaMemorias: Uri(pathSegments: [...segmentos.take(3), 'memorias']).toString(),
+                  ));
+                  break;
                 case 'memorias':
                   _abrir(
                     MemoriasConversaTela(
@@ -452,6 +460,11 @@ class _ConversaSalaState extends State<ConversaSala> {
                   value: 'memorias',
                   child: Text('Memórias e bloqueios'),
                 ),
+                if (widget.edita)
+                  const PopupMenuItem(
+                    value: 'sugestoes',
+                    child: Text('Sugestões de memória'),
+                  ),
                 if (_podeEditar)
                   const PopupMenuItem(
                     value: 'personalidade',

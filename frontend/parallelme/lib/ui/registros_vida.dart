@@ -14,6 +14,7 @@ part 'categorias_registros.dart';
 part 'lixeira_registros.dart';
 part 'colecoes_registros.dart';
 part 'comentarios_registros.dart';
+part 'sugestoes_memoria.dart';
 
 enum TipoRegistro {
   historia(
@@ -151,6 +152,13 @@ class _RegistrosTelaState extends State<RegistrosTela> {
     if (criado == true && mounted) _ir(1);
   }
 
+  Future<void> _abrirSugestoes() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => SugestoesMemoriaTela(api: widget.api, rotaMemorias: widget.rota),
+    ));
+    if (mounted) _ir(1);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -178,6 +186,15 @@ class _RegistrosTelaState extends State<RegistrosTela> {
                 onPressed: _criar,
                 icon: const Icon(Icons.add_rounded),
                 label: Text('Nova ${widget.tipo.nome.toLowerCase()}'),
+              ),
+            ),
+          if (widget.tipo == TipoRegistro.memoria && widget.edita)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _abrirSugestoes,
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: const Text('Sugestões de memória'),
               ),
             ),
           const SizedBox(height: 14),
