@@ -2,6 +2,7 @@ import 'package:file_saver/file_saver.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
@@ -9,6 +10,7 @@ import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
 part 'galeria_historia.dart';
+part 'reproducao_anexo.dart';
 
 class ArquivosRealidadeTela extends StatefulWidget {
   const ArquivosRealidadeTela({
@@ -32,9 +34,8 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   int _versao = 0;
 
   Future<void> _abrir(Widget tela) async {
-    await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => tela));
+    await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => tela));
     if (mounted) setState(() => _versao++);
   }
 
@@ -219,6 +220,20 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
     );
   }
 
+  void _reproduzir(String formato) {
+    final arquivo = widget.arquivo;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _ReproducaoAnexo(
+          api: widget.api,
+          rota: "$_raizMidia/${arquivo['arquivoId']}/visualizacao",
+          nome: arquivo['nomeOriginal'] as String,
+          formato: formato,
+        ),
+      ),
+    );
+  }
+
   Future<void> _excluir() async {
     final rota = widget.rotaAnexos;
     if (rota == null ||
@@ -287,6 +302,22 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                     icon: const Icon(Icons.visibility_outlined),
                     label: const Text('Visualizar imagem'),
                   ),
+                if (_reproducaoNativaDisponivel &&
+                    arquivo['visualizavel'] != false &&
+                    (widget.rotaMidia != null ||
+                        widget.rotaAnexos != null ||
+                        arquivo['historiaId'] is String))
+                  if (arquivo['tipoMime'] case final String formato
+                      when ParallelMeApi.formatosPreviaMidia.contains(formato))
+                    OutlinedButton.icon(
+                      onPressed: _ocupado ? null : () => _reproduzir(formato),
+                      icon: const Icon(Icons.play_circle_outline_rounded),
+                      label: Text(
+                        formato.startsWith('audio/')
+                            ? 'Reproduzir áudio'
+                            : 'Reproduzir vídeo',
+                      ),
+                    ),
                 if (widget.rotaMidia != null ||
                     widget.rotaAnexos != null ||
                     arquivo['historiaId'] is String)

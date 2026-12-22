@@ -404,6 +404,39 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
+  static const formatosPreviaMidia = {
+    'audio/wav',
+    'audio/mpeg',
+    'audio/mp4',
+    'video/mp4',
+  };
+
+  Future<Uint8List> visualizarMidiaHistoria(String rota, String formato) {
+    if (!formatosPreviaMidia.contains(formato)) {
+      throw const ApiFalha('Formato de reprodução não suportado.');
+    }
+    return _comSessao(rota, (token) async {
+      final pedido = http.Request('GET', _endereco(rota))
+        ..headers['Accept'] = formato;
+      final resposta = await _transmitir(pedido, token: token);
+      if (resposta.statusCode != 200) _lerJson(resposta);
+      final tipo = resposta.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      if (resposta.statusCode != 200 ||
+          tipo != formato ||
+          resposta.bodyBytes.isEmpty ||
+          resposta.bodyBytes.length > 10 * 1024 * 1024) {
+        throw const ApiFalha(
+          'A API não retornou uma mídia que possa ser reproduzida.',
+        );
+      }
+      return resposta.bodyBytes;
+    });
+  }
+
   Future<({Dados? estado, Uint8List? imagem})> obterAvatarPrivado(
     String rota,
   ) => _comSessao(rota, (token) async {
