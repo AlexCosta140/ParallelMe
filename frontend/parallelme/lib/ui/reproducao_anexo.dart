@@ -1,11 +1,5 @@
 part of 'arquivos_realidade.dart';
 
-const _canalReproducao = MethodChannel('parallelme/reproducao');
-bool get _reproducaoNativaDisponivel =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS);
-
 class _ReproducaoAnexo extends StatefulWidget {
   const _ReproducaoAnexo({
     required this.api,
@@ -44,22 +38,12 @@ class _ReproducaoAnexoState extends State<_ReproducaoAnexo> {
               widget.rota,
               widget.formato,
             );
-      if (_pdf &&
-          (bytes.length < 5 ||
-              bytes.length > 10 * 1024 * 1024 ||
-              String.fromCharCodes(bytes.take(5)) != '%PDF-')) {
-        throw const ApiFalha('O anexo não é um PDF válido ou excede 10 MB.');
-      }
       if (!mounted || !widget.api.autenticado) return;
       if (kIsWeb) {
         setState(() => _midiaWeb = bytes);
         return;
       }
-      await _canalReproducao.invokeMethod<void>('abrir', {
-        'bytes': bytes,
-        'formato': widget.formato,
-        'nome': widget.nome,
-      });
+      await abrirArquivoNativo(bytes, widget.formato, widget.nome);
     } on PlatformException {
       if (mounted)
         setState(

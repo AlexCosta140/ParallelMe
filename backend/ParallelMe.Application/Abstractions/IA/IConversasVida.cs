@@ -5,7 +5,7 @@ namespace ParallelMe.Application.Abstractions.IA;
 public interface IConversasVida
 {
     Task<IReadOnlyList<ConversaAcessivel>?> ListarAsync(Guid usuario, Guid vida, int pagina,
-        CancellationToken ct, bool somenteFavoritas = false, Guid? pasta = null);
+        CancellationToken ct, bool somenteFavoritas = false, Guid? pasta = null, bool? arquivadas = null);
     Task<IReadOnlyList<PastaConversa>?> ListarPastasAsync(Guid usuario, Guid vida, int pagina, CancellationToken ct);
     Task<(OperacaoConversa Resultado, Guid Id)> GravarPastaAsync(Guid usuario, Guid vida, Guid? pasta,
         string nome, CancellationToken ct);

@@ -10,6 +10,7 @@ import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'leitor_nativo.dart';
 import 'reprodutor_web_indisponivel.dart'
     if (dart.library.js_interop) 'reprodutor_web.dart';
 
@@ -306,7 +307,7 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                     icon: const Icon(Icons.visibility_outlined),
                     label: const Text('Visualizar imagem'),
                   ),
-                if ((kIsWeb || _reproducaoNativaDisponivel) &&
+                if ((kIsWeb || reproducaoNativaDisponivel) &&
                     arquivo['visualizavel'] != false &&
                     (widget.rotaMidia != null ||
                         widget.rotaAnexos != null ||
@@ -322,7 +323,7 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                             : 'Reproduzir vídeo',
                       ),
                     ),
-                if (_reproducaoNativaDisponivel &&
+                if (reproducaoNativaDisponivel &&
                     arquivo['tipoMime'] == 'application/pdf')
                   OutlinedButton.icon(
                     onPressed: _ocupado
