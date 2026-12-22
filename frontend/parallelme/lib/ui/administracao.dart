@@ -9,6 +9,7 @@ import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
 part 'operacao_administrativa.dart';
+part 'analises_operacionais.dart';
 part 'consultas_operacionais.dart';
 part 'consultas_gestao.dart';
 part 'consultas_comerciais_admin.dart';
