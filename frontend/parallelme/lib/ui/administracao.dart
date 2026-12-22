@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
+import 'anexos_chamado.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 

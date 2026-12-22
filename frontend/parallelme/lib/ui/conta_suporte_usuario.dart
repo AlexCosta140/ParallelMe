@@ -219,9 +219,11 @@ class AtalhosChamadoUsuario extends StatelessWidget {
     super.key,
     required this.api,
     required this.rota,
+    this.status,
   });
   final ParallelMeApi api;
   final String rota;
+  final String? status;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -232,7 +234,7 @@ class AtalhosChamadoUsuario extends StatelessWidget {
         ('Histórico', _historicoChamado(api, rota)),
         ('Prazos', _prazoChamado(api, rota)),
         ('Avaliar atendimento', _avaliacaoChamado(api, rota)),
-        ('Anexos', _anexosChamado(api, rota)),
+        ('Anexos', AnexosChamadoTela(api: api, rotaChamado: rota, status: status)),
       ])
         OutlinedButton(
           onPressed: () => _abrirTela<void>(context, tela),
@@ -319,60 +321,3 @@ Widget _avaliacaoChamado(ParallelMeApi api, String rota) => _ConsultaUsuario(
     ];
   },
 );
-
-Widget _anexosChamado(ParallelMeApi api, String rotaChamado) {
-  final rota = '$rotaChamado/anexos';
-  return _ListaUsuario(
-    api: api,
-    rota: rota,
-    titulo: 'Anexos do chamado',
-    montar: (context, item, _) => PainelCosmos(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            item['nomeArquivo'] as String,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text(formatarBytes(item['tamanhoBytes'] as num)),
-          _campos(context, item, const {'dataEnvio': 'Enviado em'}),
-          _BotaoUsuario('Baixar anexo', () async {
-            final bytes = await api.baixarArquivoAutenticado(
-              "$rota/${item['anexoChamadoId']}",
-            );
-            if (!context.mounted) return;
-            final nome = (item['nomeArquivo'] as String)
-                .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_')
-                .replaceAll(RegExp(r'[. ]+$'), '')
-                .trim();
-            final seguro = nome.isEmpty || nome == '.' || nome == '..'
-                ? 'anexo'
-                : nome;
-            final destino = kIsWeb
-                ? await FileSaver.instance.saveFile(
-                    name: seguro,
-                    bytes: bytes,
-                    includeExtension: false,
-                    mimeType: MimeType.other,
-                  )
-                : await FileSaver.instance.saveAs(
-                    name: seguro,
-                    bytes: bytes,
-                    includeExtension: false,
-                    mimeType: MimeType.other,
-                  );
-            if (context.mounted && destino != null && destino.isNotEmpty) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    kIsWeb ? 'Download iniciado.' : 'Arquivo salvo.',
-                  ),
-                ),
-              );
-            }
-          }),
-        ],
-      ),
-    ),
-  );
-}

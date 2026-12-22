@@ -117,6 +117,8 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
   int _versao = 0;
   String? _filtro;
   late Future<Object?> _dados = _carregar();
+  late final Future<Dados> _contaAtendente = widget.api.obterConta();
+
 
   Future<Object?> _carregar() async {
     try {
@@ -362,6 +364,51 @@ class _ConsultaOperacionalState extends State<_ConsultaOperacionalTela> {
                 item,
                 () => _atualizar(),
               ),
+              if (widget.chave == 'chamado-gestao' &&
+                  widget.codigos.contains(_atenderChamados))
+                if (widget.id case final String id)
+                TextButton.icon(
+                  icon: const Icon(Icons.attach_file_rounded),
+                  onPressed: () => _abrir(
+                    context,
+                    AnexosChamadoTela(
+                      api: widget.api,
+                      rotaChamado: '$_chamadosOperacao/${Uri.encodeComponent(id)}',
+                      atendimento: true,
+                      status: item['status'] as String?,
+                    ),
+                  ),
+                  label: const Text('Anexos do atendimento'),
+                ),
+              if (widget.chave == 'chamado-mensagens' &&
+                  widget.codigos.contains(_atenderChamados) &&
+                  widget.estadoPai != 'ENCERRADO' &&
+                  item['tipoAutor'] == 'SUPORTE')
+                if ((widget.id, item['mensagemChamadoId']) case (final String chamado, final String mensagem))
+                  FutureBuilder<Dados>(
+                    future: _contaAtendente,
+                    builder: (context, conta) {
+                      if (conta.data?['perfil'] is! Dados ||
+                          objeto(conta.data?['perfil'])['usuarioId'] != item['autorUsuarioId']) {
+                        return const SizedBox.shrink();
+                      }
+                      final interna = item['notaInterna'] == true;
+                      return TextButton.icon(
+                        onPressed: () => _abrir(
+                          context,
+                          EnviarAnexoChamadoTela(
+                            api: widget.api,
+                            rota: '$_chamadosOperacao/${Uri.encodeComponent(chamado)}/anexos',
+                            atendimento: true,
+                            mensagemId: mensagem,
+                            notaInterna: interna,
+                          ),
+                        ),
+                        icon: const Icon(Icons.attach_file_rounded),
+                        label: Text(interna ? 'Anexar à nota interna' : 'Anexar à resposta'),
+                      );
+                    },
+                  ),
               for (final destino in _consulta.destinos)
                 if (_permitida(_consultasDisponiveis[destino]!, widget.codigos))
                   if (item[_consulta.identificador]?.toString() ?? widget.id
