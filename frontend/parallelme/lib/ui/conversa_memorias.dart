@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 
 class ChipsMemoriasResposta extends StatefulWidget {
   const ChipsMemoriasResposta({
@@ -35,6 +36,16 @@ class _ChipsMemoriasRespostaState extends State<ChipsMemoriasResposta> {
     ),
   );
 
+  void _abrirRegistro(Dados memoria) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _DetalheMemoriaConversa(
+        item: memoria,
+        tipo: _TipoMemoriaConversa.consultada,
+        gerenciar: _abrir,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _dados,
@@ -63,7 +74,7 @@ class _ChipsMemoriasRespostaState extends State<ChipsMemoriasResposta> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              onPressed: _abrir,
+              onPressed: () => _abrirRegistro(memoria),
             ),
           if (registros.length > 3)
             ActionChip(label: const Text('Ver todas'), onPressed: _abrir),
@@ -210,11 +221,30 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
                         Text(
                           'Versão consultada $versao',
                           style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          label: const Text('Consultar detalhes'),
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _DetalheMemoriaConversa(
+                                item: item,
+                                tipo: rastreando
+                                    ? _TipoMemoriaConversa.consultada
+                                    : _bloqueadas
+                                    ? _TipoMemoriaConversa.bloqueada
+                                    : _TipoMemoriaConversa.disponivel,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       if (widget.edita)
                         Align(
                           alignment: Alignment.centerLeft,
@@ -249,6 +279,90 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+enum _TipoMemoriaConversa {
+  consultada('Memória usada na resposta', Icons.psychology_alt_outlined),
+  disponivel('Memória disponível', Icons.library_books_outlined),
+  bloqueada('Memória bloqueada', Icons.lock_outline_rounded);
+
+  const _TipoMemoriaConversa(this.titulo, this.icone);
+  final String titulo;
+  final IconData icone;
+}
+
+class _DetalheMemoriaConversa extends StatelessWidget {
+  const _DetalheMemoriaConversa({
+    required this.item,
+    required this.tipo,
+    this.gerenciar,
+  });
+  final Dados item;
+  final _TipoMemoriaConversa tipo;
+  final VoidCallback? gerenciar;
+
+  @override
+  Widget build(BuildContext context) {
+    final consultada = tipo == _TipoMemoriaConversa.consultada;
+    final titulo =
+        item[consultada ? 'tituloMemoriaUtilizada' : 'titulo'] as String;
+    return Scaffold(
+      appBar: AppBar(title: Text(tipo.titulo)),
+      body: ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(tipo.icone, color: ciano),
+                const SizedBox(height: 10),
+                Text(titulo, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 10),
+                ...switch (tipo) {
+                  _TipoMemoriaConversa.consultada => [
+                    if (item['versaoMemoriaUtilizada'] case final int versao)
+                      Text('Versão consultada $versao')
+                    else
+                      const Text('Versão não registrada'),
+                    if (item['dataUtilizacao'] case final String data)
+                      Text('Consultada em ${horarioFormatado(context, data)}'),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Este é o registro de uso da memória nesta resposta.',
+                    ),
+                  ],
+                  _TipoMemoriaConversa.disponivel => [
+                    if (item['importancia'] case final int importancia)
+                      Text(
+                        'Importância: ${const {1: 'Baixa', 2: 'Média', 3: 'Alta'}[importancia] ?? 'Indisponível'}',
+                      ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Esta memória pode ser consultada ao gerar novas respostas.',
+                    ),
+                  ],
+                  _TipoMemoriaConversa.bloqueada => [
+                    if (item['dataExclusao'] case final String data)
+                      Text('Bloqueada em ${horarioFormatado(context, data)}'),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Esta memória foi excluída do contexto das próximas respostas desta conversa.',
+                    ),
+                  ],
+                },
+              ],
+            ),
+          ),
+          if (gerenciar case final VoidCallback abrir)
+            TextButton(
+              onPressed: abrir,
+              child: const Text('Ver todas as memórias da resposta'),
+            ),
+        ],
       ),
     );
   }
