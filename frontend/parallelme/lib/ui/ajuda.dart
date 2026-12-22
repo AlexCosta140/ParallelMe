@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'anexos_chamado.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 import 'funcionalidades_usuario.dart';
@@ -365,7 +366,11 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
         versao: _versao,
         vazia: 'Nenhuma mensagem registrada.',
         cabecalho: [
-          AtalhosChamadoUsuario(api: widget.api, rota: _rota),
+          AtalhosChamadoUsuario(
+            api: widget.api,
+            rota: _rota,
+            status: item['status'] as String?,
+          ),
           PainelCosmos(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,6 +418,23 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
               '${_status(mensagem['tipoAutor'])} · ${horarioFormatado(context, mensagem['dataCriacao'] as String)}',
             ),
             subtitle: SelectableText(mensagem['mensagem'] as String),
+            trailing: mensagem['tipoAutor'] == 'USUARIO' &&
+                    item['status'] != 'ENCERRADO' && item['status'] != 'RESOLVIDO' &&
+                    mensagem['mensagemChamadoId'] is String
+                ? IconButton(
+                    tooltip: 'Anexar à mensagem',
+                    icon: const Icon(Icons.attach_file_rounded),
+                    onPressed: () => _abrir<bool>(
+                      context,
+                      EnviarAnexoChamadoTela(
+                        api: widget.api,
+                        rota: '$_rota/anexos',
+                        atendimento: false,
+                        mensagemId: mensagem['mensagemChamadoId'] as String,
+                      ),
+                    ),
+                  )
+                : null,
           ),
         ),
       ),

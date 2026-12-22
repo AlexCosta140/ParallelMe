@@ -329,17 +329,22 @@ class ParallelMeApi extends ChangeNotifier {
     });
   }
 
-  Future<void> enviarAnexoHistoria(
+  Future<void> enviarAnexoHistoria(String rota, Uint8List bytes, String nome) =>
+      enviarAnexo(rota, bytes, nome);
+
+  Future<void> enviarAnexo(
     String rota,
     Uint8List bytes,
-    String nome,
-  ) async {
+    String nome, {
+    String? mensagemId,
+  }) async {
     await _comSessao(rota, (token) async {
       final pedido = http.MultipartRequest('PUT', _endereco(rota))
         ..headers['Accept'] = 'application/json'
         ..files.add(
           http.MultipartFile.fromBytes('arquivo', bytes, filename: nome),
         );
+      if (mensagemId != null) pedido.fields['mensagemId'] = mensagemId;
       _lerJson(
         await _transmitir(
           pedido,
@@ -736,6 +741,14 @@ class ParallelMeApi extends ChangeNotifier {
         'Confira se o provedor e os modelos estão ativos e se os limites são válidos.',
       'IA_CONFIGURACAO_DESATUALIZADA' =>
         'A configuração foi alterada. Volte à lista e atualize antes de editar novamente.',
+      'SUPORTE_ANEXO_INVALIDO' =>
+        'Confira o nome e o tamanho do arquivo e tente novamente.',
+      'SUPORTE_ANEXO_CONFLITO' =>
+        'O arquivo mudou desde o primeiro envio. Escolha-o novamente.',
+      'SUPORTE_CHAMADO_FINALIZADO' =>
+        'O status atual do chamado impede o envio deste anexo.',
+      'SUPORTE_LIMITE_ANEXOS' =>
+        'Este chamado atingiu o limite de anexos.',
       'SUPORTE_ATENDIMENTO_VAZIO' =>
         'Escreva uma mensagem ou selecione um novo status para registrar o atendimento.',
       'SUPORTE_TRANSICAO_INVALIDA' =>
