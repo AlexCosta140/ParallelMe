@@ -1,5 +1,6 @@
 import AVKit
 import Flutter
+import PDFKit
 import UIKit
 
 @main
@@ -34,7 +35,7 @@ import UIKit
   }
 
   private func reproduzir(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    let extensoes = ["audio/wav": "wav", "audio/mpeg": "mp3", "audio/mp4": "m4a", "video/mp4": "mp4"]
+    let extensoes = ["audio/wav": "wav", "audio/mpeg": "mp3", "audio/mp4": "m4a", "video/mp4": "mp4", "application/pdf": "pdf"]
     guard let dados = call.arguments as? [String: Any],
       let formato = dados["formato"] as? String,
       let extensao = extensoes[formato],
@@ -85,7 +86,12 @@ import UIKit
           result(FlutterError(code: "MIDIA_INDISPONIVEL", message: nil, details: nil))
           return
         }
-        let previa = ReproducaoController(arquivo: destino, nome: nome)
+        let previa: UIViewController
+        if formato == "application/pdf" {
+          previa = DocumentoController(arquivo: destino, nome: nome)
+        } else {
+          previa = ReproducaoController(arquivo: destino, nome: nome)
+        }
         let navegacao = UINavigationController(rootViewController: previa)
         navegacao.modalPresentationStyle = .fullScreen
         controlador.present(navegacao, animated: true)
@@ -135,6 +141,59 @@ private final class ReproducaoController: UIViewController {
 
   deinit {
     player.player?.replaceCurrentItem(with: nil)
+    try? FileManager.default.removeItem(at: arquivo)
+  }
+}
+
+private final class DocumentoController: UIViewController {
+  private let arquivo: URL
+
+  init(arquivo: URL, nome: String?) {
+    self.arquivo = arquivo
+    super.init(nibName: nil, bundle: nil)
+    title = nome
+  }
+
+  required init?(coder: NSCoder) { return nil }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .systemBackground
+    navigationItem.leftBarButtonItem = UIBarButtonItem(
+      title: "Voltar", style: .plain, target: self, action: #selector(fechar)
+    )
+    guard let documento = PDFDocument(url: arquivo), !documento.isLocked, documento.pageCount > 0 else {
+      let aviso = UILabel()
+      aviso.text = "Não foi possível abrir este PDF."
+      aviso.textAlignment = .center
+      aviso.numberOfLines = 0
+      montar(aviso)
+      return
+    }
+
+    let leitor = PDFView()
+    leitor.document = documento
+    leitor.autoScales = true
+    leitor.displayMode = .singlePageContinuous
+    montar(leitor)
+  }
+
+  private func montar(_ conteudo: UIView) {
+    conteudo.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(conteudo)
+    NSLayoutConstraint.activate([
+      conteudo.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      conteudo.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+      conteudo.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      conteudo.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+    ])
+  }
+
+  @objc private func fechar() {
+    dismiss(animated: true)
+  }
+
+  deinit {
     try? FileManager.default.removeItem(at: arquivo)
   }
 }

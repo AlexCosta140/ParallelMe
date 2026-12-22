@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_saver/file_saver.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
@@ -8,6 +10,8 @@ import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'reprodutor_web_indisponivel.dart'
+    if (dart.library.js_interop) 'reprodutor_web.dart';
 
 part 'galeria_historia.dart';
 part 'reproducao_anexo.dart';
@@ -302,7 +306,7 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                     icon: const Icon(Icons.visibility_outlined),
                     label: const Text('Visualizar imagem'),
                   ),
-                if (_reproducaoNativaDisponivel &&
+                if ((kIsWeb || _reproducaoNativaDisponivel) &&
                     arquivo['visualizavel'] != false &&
                     (widget.rotaMidia != null ||
                         widget.rotaAnexos != null ||
@@ -318,6 +322,25 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                             : 'Reproduzir vídeo',
                       ),
                     ),
+                if (_reproducaoNativaDisponivel &&
+                    arquivo['tipoMime'] == 'application/pdf')
+                  OutlinedButton.icon(
+                    onPressed: _ocupado
+                        ? null
+                        : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _ReproducaoAnexo(
+                                api: widget.api,
+                                rota:
+                                    "${widget.rotaVida}/arquivos/${Uri.encodeComponent(arquivo['arquivoId'] as String)}",
+                                nome: arquivo['nomeOriginal'] as String,
+                                formato: 'application/pdf',
+                              ),
+                            ),
+                          ),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Visualizar PDF'),
+                  ),
                 if (widget.rotaMidia != null ||
                     widget.rotaAnexos != null ||
                     arquivo['historiaId'] is String)
