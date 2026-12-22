@@ -216,6 +216,7 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
                               : () => _abrir(
                                   TransferenciasTela(
                                     api: widget.api,
+                                    vidaNome: widget.vidaNome,
                                     rotaVida: widget.rotaVida,
                                     usuarioId: atual['usuarioId'] as String,
                                     proprietario: proprietario,

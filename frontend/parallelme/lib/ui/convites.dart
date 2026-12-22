@@ -31,55 +31,34 @@ class ConvitesRealidadeTela extends StatefulWidget {
 
 class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
   int _versao = 0;
-  bool _ocupado = false;
-  String? _erro;
   String get _rota => '${widget.rotaVida}/convites';
 
-  Future<void> _enviar([Dados? anterior]) async {
+  Future<void> _enviar() async {
     final enviou = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            _NovoConviteTela(api: widget.api, rota: _rota, anterior: anterior),
+        builder: (_) => _NovoConviteTela(api: widget.api, rota: _rota),
       ),
     );
     if (enviou == true && mounted) {
-      setState(() {
-        _versao++;
-        _erro = null;
-      });
+      setState(() => _versao++);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Convite na fila de envio por e-mail.')),
       );
     }
   }
 
-  Future<void> _revogar(Dados convite) async {
-    if (_ocupado ||
-        !await confirmarAcao(
-          context,
-          'Revogar convite?',
-          'O código enviado para ${convite['email']} perderá a validade.',
-          'Revogar',
-        ) ||
-        !mounted ||
-        _ocupado)
-      return;
-    setState(() {
-      _ocupado = true;
-      _erro = null;
-    });
-    try {
-      await widget.api.excluir('$_rota/${convite['conviteId']}');
-      if (!mounted) return;
-      setState(() => _versao++);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Convite revogado.')));
-    } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
-    }
+  Future<void> _abrirDetalhe(Dados convite) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _DetalheConviteTela(
+          api: widget.api,
+          rota: _rota,
+          vidaNome: widget.vidaNome,
+          convite: convite,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _versao++);
   }
 
   @override
@@ -90,12 +69,7 @@ class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
         IconButton(
           tooltip: 'Atualizar convites',
           icon: const Icon(Icons.refresh_rounded),
-          onPressed: _ocupado
-              ? null
-              : () => setState(() {
-                  _versao++;
-                  _erro = null;
-                }),
+          onPressed: () => setState(() => _versao++),
         ),
       ],
     ),
@@ -121,7 +95,7 @@ class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
-                onPressed: _ocupado ? null : () => _enviar(),
+                onPressed: _enviar,
                 icon: const Icon(Icons.person_add_alt_outlined),
                 label: const Text('Novo convite'),
               ),
@@ -129,10 +103,6 @@ class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
           ),
         ),
         const SizedBox(height: 14),
-        if (_erro != null) ...[
-          Aviso(_erro!, erro: true),
-          const SizedBox(height: 14),
-        ],
       ],
       montar: (itens) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,21 +144,157 @@ class _ConvitesRealidadeTelaState extends State<ConvitesRealidadeTela> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            if (estado == 1 || estado == 4)
-              Wrap(
-                spacing: 8,
+            TextButton.icon(
+              onPressed: () => _abrirDetalhe(item),
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: const Text('Ver convite'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetalheConviteTela extends StatefulWidget {
+  const _DetalheConviteTela({
+    required this.api,
+    required this.rota,
+    required this.vidaNome,
+    required this.convite,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final String vidaNome;
+  final Dados convite;
+
+  @override
+  State<_DetalheConviteTela> createState() => _DetalheConviteTelaState();
+}
+
+class _DetalheConviteTelaState extends State<_DetalheConviteTela> {
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<void> _reenviar() async {
+    final enviou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _NovoConviteTela(
+          api: widget.api,
+          rota: widget.rota,
+          anterior: widget.convite,
+        ),
+      ),
+    );
+    if (enviou != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Convite na fila de envio por e-mail.')),
+    );
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _revogar() async {
+    if (_ocupado ||
+        !await confirmarAcao(
+          context,
+          'Revogar convite?',
+          'O código enviado para ${widget.convite['email']} perderá a validade.',
+          'Revogar',
+        ) ||
+        !mounted ||
+        _ocupado) {
+      return;
+    }
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.excluir('${widget.rota}/${widget.convite['conviteId']}');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Convite revogado.')));
+      Navigator.of(context).pop();
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final estado = widget.convite['status'];
+    final (texto, cor) =
+        _statusConvite[estado] ?? ('Situação indisponível', mutado);
+    final papel = PapelVida.de(widget.convite['papel']);
+    final expiracao = widget.convite['expiraEm'] as String;
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Detalhes do convite')),
+        body: ColunaCentral(
+          largura: 680,
+          children: [
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextButton(
-                    onPressed: _ocupado ? null : () => _enviar(item),
-                    child: const Text('Enviar novo código'),
+                  const Icon(
+                    Icons.mail_outline_rounded,
+                    color: violeta,
+                    size: 34,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    widget.vidaNome,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 10),
+                  SelectableText(widget.convite['email'] as String),
+                  const SizedBox(height: 10),
+                  StatusAcesso(texto, cor: cor),
+                  const SizedBox(height: 14),
+                  if (papel != null) ...[
+                    Text('Acesso convidado: ${papel.nome}'),
+                    Text(papel.descricao),
+                    const SizedBox(height: 8),
+                  ],
+                  Text('Validade ${horarioFormatado(context, expiracao)}'),
+                  if (estado == 1) ...[
+                    const SizedBox(height: 10),
+                    const Text(
+                      'O acesso começa após o aceite do destinatário.',
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_erro case final String erro) ...[
+              const SizedBox(height: 12),
+              Aviso(erro, erro: true),
+            ],
+            if (_ocupado) const LinearProgressIndicator(),
+            if (estado == 1 || estado == 4) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _ocupado ? null : _reenviar,
+                    icon: const Icon(Icons.send_outlined),
+                    label: const Text('Enviar novo código'),
                   ),
                   if (estado == 1)
-                    TextButton(
-                      onPressed: _ocupado ? null : () => _revogar(item),
-                      child: const Text('Revogar'),
+                    OutlinedButton(
+                      onPressed: _ocupado ? null : _revogar,
+                      child: const Text('Revogar convite'),
                     ),
                 ],
               ),
+            ],
           ],
         ),
       ),

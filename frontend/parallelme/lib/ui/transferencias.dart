@@ -31,6 +31,7 @@ class TransferenciasTela extends StatefulWidget {
     super.key,
     required this.api,
     required this.rotaVida,
+    required this.vidaNome,
     required this.usuarioId,
     required this.proprietario,
     required this.participantes,
@@ -38,6 +39,7 @@ class TransferenciasTela extends StatefulWidget {
 
   final ParallelMeApi api;
   final String rotaVida;
+  final String vidaNome;
   final String usuarioId;
   final bool proprietario;
   final List<Dados> participantes;
@@ -49,8 +51,6 @@ class TransferenciasTela extends StatefulWidget {
 class _TransferenciasTelaState extends State<TransferenciasTela> {
   String get _rota => '${widget.rotaVida}/transferencias';
   int _versao = 0;
-  bool _ocupado = false;
-  String? _erro;
 
   Future<void> _solicitar(List<Dados> destinos) async {
     final resultado = await Navigator.of(context).push<bool>(
@@ -63,10 +63,7 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
       ),
     );
     if (resultado != true || !mounted) return;
-    setState(() {
-      _versao++;
-      _erro = null;
-    });
+    setState(() => _versao++);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Solicitação registrada. Aguardando o destinatário.'),
@@ -74,54 +71,31 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
     );
   }
 
-  Future<void> _aplicar(Dados pedido, {bool? aceitar}) async {
-    if (_ocupado) return;
-    final nome = aceitar == null
-        ? 'Cancelar solicitação'
-        : aceitar
-        ? 'Aceitar propriedade'
-        : 'Recusar transferência';
-    final mensagem = switch (aceitar) {
-      true =>
-        'Você passará a administrar a realidade e seus participantes. A realidade ocupará uma vaga própria da sua conta.',
-      false => 'A propriedade continuará com o titular atual.',
-      null => 'O destinatário não poderá mais aceitar esta solicitação.',
-    };
-    if (!await confirmarAcao(context, '$nome?', mensagem, nome) ||
-        !mounted ||
-        _ocupado)
-      return;
-    setState(() {
-      _ocupado = true;
-      _erro = null;
-    });
-    try {
-      final rota = '$_rota/${pedido['transferenciaId']}';
-      if (aceitar == null) {
-        await widget.api.excluir(rota);
-      } else {
-        await widget.api.gravar('POST', '$rota/responder', {
-          'aceitar': aceitar,
-        });
-      }
-      if (!mounted) return;
-      final mensagem = switch (aceitar) {
-        true => 'Você agora é o proprietário desta realidade.',
-        false => 'Transferência recusada.',
-        null => 'Solicitação cancelada.',
-      };
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(mensagem)));
-      if (aceitar == true) {
-        Navigator.of(context).pop();
-      } else {
-        setState(() => _versao++);
-      }
-    } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
+  Future<void> _abrirDetalhe(
+    Dados pedido,
+    String titulo,
+    bool destinatario,
+  ) async {
+    final aceitou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _DetalheTransferenciaTela(
+          api: widget.api,
+          rota: _rota,
+          pedido: pedido,
+          vidaNome: widget.vidaNome,
+          titulo: titulo,
+          destinatario: destinatario,
+          podeCancelar:
+              widget.proprietario &&
+              pedido['proprietarioAtualUsuarioId'] == widget.usuarioId,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (aceitou == true) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _versao++);
     }
   }
 
@@ -146,12 +120,7 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
           IconButton(
             tooltip: 'Atualizar solicitações',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _ocupado
-                ? null
-                : () => setState(() {
-                    _versao++;
-                    _erro = null;
-                  }),
+            onPressed: () => setState(() => _versao++),
           ),
         ],
       ),
@@ -186,7 +155,7 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
                     )
                   else
                     FilledButton.icon(
-                      onPressed: _ocupado ? null : () => _solicitar(destinos),
+                      onPressed: () => _solicitar(destinos),
                       icon: const Icon(Icons.swap_horiz_rounded),
                       label: const Text('Solicitar transferência'),
                     ),
@@ -195,10 +164,6 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
             ),
           ),
           const SizedBox(height: 14),
-          if (_erro != null) ...[
-            Aviso(_erro!, erro: true),
-            const SizedBox(height: 12),
-          ],
         ],
         montar: (itens) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,7 +175,6 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
 
   Widget _cartao(Dados item, Map<Object?, String> nomes) {
     final destinatario = item['destinatarioUsuarioId'] == widget.usuarioId;
-    final pendente = item['status'] == 1;
     final (texto, cor) =
         _statusTransferencia[item['status']] ??
         ('Situação indisponível', mutado);
@@ -218,6 +182,13 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
         nomes[destinatario
             ? item['proprietarioAtualUsuarioId']
             : item['destinatarioUsuarioId']];
+    final titulo = outro == null
+        ? destinatario
+              ? 'Solicitação recebida'
+              : 'Solicitação enviada'
+        : destinatario
+        ? 'De $outro'
+        : 'Para $outro';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: PainelCosmos(
@@ -229,16 +200,7 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  outro == null
-                      ? destinatario
-                            ? 'Solicitação recebida'
-                            : 'Solicitação enviada'
-                      : destinatario
-                      ? 'De $outro'
-                      : 'Para $outro',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                Text(titulo, style: Theme.of(context).textTheme.titleMedium),
                 StatusAcesso(texto, cor: cor),
               ],
             ),
@@ -252,28 +214,169 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            if (pendente) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            TextButton.icon(
+              onPressed: () => _abrirDetalhe(item, titulo, destinatario),
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: const Text('Ver transferência'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetalheTransferenciaTela extends StatefulWidget {
+  const _DetalheTransferenciaTela({
+    required this.api,
+    required this.rota,
+    required this.pedido,
+    required this.vidaNome,
+    required this.titulo,
+    required this.destinatario,
+    required this.podeCancelar,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados pedido;
+  final String vidaNome;
+  final String titulo;
+  final bool destinatario;
+  final bool podeCancelar;
+
+  @override
+  State<_DetalheTransferenciaTela> createState() =>
+      _DetalheTransferenciaTelaState();
+}
+
+class _DetalheTransferenciaTelaState extends State<_DetalheTransferenciaTela> {
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<void> _aplicar({bool? aceitar}) async {
+    if (_ocupado) return;
+    final nome = aceitar == null
+        ? 'Cancelar solicitação'
+        : aceitar
+        ? 'Aceitar propriedade'
+        : 'Recusar transferência';
+    final mensagem = switch (aceitar) {
+      true => 'Você passará a administrar a realidade e seus participantes. A realidade ocupará uma vaga própria da sua conta.',
+      false => 'A propriedade continuará com o titular atual.',
+      null => 'O destinatário não poderá mais aceitar esta solicitação.',
+    };
+    if (!await confirmarAcao(context, '$nome?', mensagem, nome) ||
+        !mounted ||
+        _ocupado) {
+      return;
+    }
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      final rota = '${widget.rota}/${widget.pedido['transferenciaId']}';
+      if (aceitar == null) {
+        await widget.api.excluir(rota);
+      } else {
+        await widget.api.gravar('POST', '$rota/responder', {
+          'aceitar': aceitar,
+        });
+      }
+      if (!mounted) return;
+      final mensagem = switch (aceitar) {
+        true => 'Você agora é o proprietário desta realidade.',
+        false => 'Transferência recusada.',
+        null => 'Solicitação cancelada.',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mensagem)));
+      Navigator.of(context).pop(aceitar == true);
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = widget.pedido['status'];
+    final (texto, cor) =
+        _statusTransferencia[status] ?? ('Situação indisponível', mutado);
+    final expiracao = widget.pedido['expiraEm'] as String;
+    final destino = _destinoAnterior[widget.pedido['destinoProprietarioAtual']];
+    final podeResponder = status == 1 && widget.destinatario;
+    final podeCancelar = status == 1 && widget.podeCancelar;
+    final tema = Theme.of(context);
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Detalhes da transferência')),
+        body: ColunaCentral(
+          largura: 680,
+          children: [
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (destinatario) ...[
-                    FilledButton.tonal(
+                  const Icon(Icons.swap_horiz_rounded, color: ciano, size: 34),
+                  const SizedBox(height: 12),
+                  Text(widget.vidaNome, style: tema.textTheme.headlineSmall),
+                  const SizedBox(height: 6),
+                  Text(widget.titulo, style: tema.textTheme.titleMedium),
+                  const SizedBox(height: 10),
+                  StatusAcesso(texto, cor: cor),
+                  const SizedBox(height: 14),
+                  Text('Validade ${horarioFormatado(context, expiracao)}'),
+                  if (destino != null) ...[
+                    const Divider(height: 30),
+                    Text(
+                      'Papel do proprietário anterior após o aceite',
+                      style: tema.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(destino),
+                  ],
+                  if (podeResponder) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Ao aceitar, você assume a administração da realidade '
+                      'e usa uma vaga de realidade própria na sua conta.',
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_erro case final String erro) ...[
+              const SizedBox(height: 12),
+              Aviso(erro, erro: true),
+            ],
+            if (_ocupado) const LinearProgressIndicator(),
+            if (podeResponder || podeCancelar) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (podeResponder) ...[
+                    FilledButton(
                       onPressed: _ocupado
                           ? null
-                          : () => _aplicar(item, aceitar: true),
+                          : () => _aplicar(aceitar: true),
                       child: const Text('Aceitar propriedade'),
                     ),
                     OutlinedButton(
                       onPressed: _ocupado
                           ? null
-                          : () => _aplicar(item, aceitar: false),
+                          : () => _aplicar(aceitar: false),
                       child: const Text('Recusar'),
                     ),
-                  ] else if (widget.proprietario)
-                    TextButton(
-                      onPressed: _ocupado ? null : () => _aplicar(item),
+                  ],
+                  if (podeCancelar)
+                    OutlinedButton(
+                      onPressed: _ocupado ? null : () => _aplicar(),
                       child: const Text('Cancelar solicitação'),
                     ),
                 ],
