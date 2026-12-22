@@ -45,7 +45,12 @@ class MainActivity : FlutterActivity() {
                             result.error("MIDIA_INDISPONIVEL", null, null)
                         } else {
                             try {
-                                startActivity(Intent(this, ReproducaoActivity::class.java).apply {
+                                val destino = if (formato == "application/pdf") {
+                                    DocumentoActivity::class.java
+                                } else {
+                                    ReproducaoActivity::class.java
+                                }
+                                startActivity(Intent(this, destino).apply {
                                     putExtra("arquivo", arquivo.name)
                                     putExtra("nome", nome)
                                     putExtra("audio", formato != "video/mp4")
@@ -67,6 +72,7 @@ class MainActivity : FlutterActivity() {
             "audio/mpeg" to ".mp3",
             "audio/mp4" to ".m4a",
             "video/mp4" to ".mp4",
+            "application/pdf" to ".pdf",
         )
     }
 }
