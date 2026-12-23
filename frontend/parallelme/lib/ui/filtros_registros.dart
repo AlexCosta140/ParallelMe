@@ -181,7 +181,11 @@ class _FiltrarRegistrosTelaState extends State<_FiltrarRegistrosTela> {
 }
 
 class EscolherCategoriaRegistroTela extends StatelessWidget {
-  const EscolherCategoriaRegistroTela({required this.api, required this.rota});
+  const EscolherCategoriaRegistroTela({
+    super.key,
+    required this.api,
+    required this.rota,
+  });
 
   final ParallelMeApi api;
   final String rota;
