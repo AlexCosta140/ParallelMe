@@ -91,7 +91,7 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
   Future<void> _categoriaTela() async {
     final selecionada = await Navigator.of(context).push<Dados>(
       MaterialPageRoute(
-        builder: (_) => _CategoriaPesquisaTela(
+        builder: (_) => EscolherCategoriaRegistroTela(
           api: widget.api,
           rota:
               '${widget.rotaVida}/${_tipo.moduloCategoria}/categorias?incluirInativas=true',
@@ -376,49 +376,5 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
                     }
                   }),
           ),
-  );
-}
-
-class _CategoriaPesquisaTela extends StatelessWidget {
-  const _CategoriaPesquisaTela({required this.api, required this.rota});
-  final ParallelMeApi api;
-  final String rota;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Categoria da pesquisa')),
-    body: ListaPaginada(
-      api: api,
-      rota: rota,
-      vazia: 'Nenhuma categoria disponível.',
-      cabecalho: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton(
-            onPressed: () =>
-                Navigator.of(context).pop(const <String, dynamic>{}),
-            child: const Text('Todas as categorias'),
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
-      montar: (itens) => Column(
-        children: [
-          for (final item in itens)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Card(
-                child: ListTile(
-                  title: Text(item['nome'] as String),
-                  subtitle: item['ativa'] == true
-                      ? null
-                      : const Text('Inativa'),
-                  onTap: () => Navigator.of(context).pop(item),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
   );
 }

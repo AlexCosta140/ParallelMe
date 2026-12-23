@@ -264,7 +264,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                       await Navigator.of(context).push<void>(
                         MaterialPageRoute(
                           builder: (_) =>
-                              CategoriasRealidadesTela(api: widget.api),
+                              CategoriasRealidadesTela(api: widget.api, usuarioId: usuarioId),
                         ),
                       );
                       if (mounted) _recarregarVidas();

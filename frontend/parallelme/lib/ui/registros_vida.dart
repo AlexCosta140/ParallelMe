@@ -9,6 +9,7 @@ import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
 part 'historico_registros.dart';
+part 'filtros_registros.dart';
 part 'categorias_registros.dart';
 
 part 'lixeira_registros.dart';
@@ -82,6 +83,7 @@ class RegistrosTela extends StatefulWidget {
 
 class _RegistrosTelaState extends State<RegistrosTela> {
   int _pagina = 1;
+  var _filtro = const _FiltroRegistros();
   late Future<List<Dados>> _itens = _listar();
 
   late List<Dados> _categorias = widget.categorias;
@@ -114,8 +116,28 @@ class _RegistrosTelaState extends State<RegistrosTela> {
     }
   }
 
-  Future<List<Dados>> _listar() =>
-      widget.api.listar('${widget.rota}?pagina=$_pagina');
+  Future<List<Dados>> _listar() => widget.api.listar(
+    Uri(
+      path: widget.rota,
+      queryParameters: {'pagina': '$_pagina', ..._filtro.parametros},
+    ).toString(),
+  );
+
+  Future<void> _filtrar() async {
+    final filtro = await Navigator.of(context).push<_FiltroRegistros>(
+      MaterialPageRoute(
+        builder: (_) => _FiltrarRegistrosTela(
+          api: widget.api,
+          rota: widget.rota,
+          tipo: widget.tipo,
+          inicial: _filtro,
+        ),
+      ),
+    );
+    if (filtro == null || !mounted) return;
+    _filtro = filtro;
+    _ir(1);
+  }
 
   void _ir(int pagina) => setState(() {
     _pagina = pagina;
@@ -161,6 +183,11 @@ class _RegistrosTelaState extends State<RegistrosTela> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       actions: [
+        IconButton(
+          tooltip: 'Filtrar ${widget.tipo.plural}',
+          icon: const Icon(Icons.filter_list_rounded),
+          onPressed: _filtrar,
+        ),
         if (widget.gerenciaCategorias)
           IconButton(
             tooltip: 'Gerenciar categorias',
@@ -195,11 +222,26 @@ class _RegistrosTelaState extends State<RegistrosTela> {
                 label: const Text('Sugestões de memória'),
               ),
             ),
+          if (_filtro.parametros.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                label: const Text('Filtros aplicados'),
+                onPressed: _filtrar,
+                deleteButtonTooltipMessage: 'Limpar filtros',
+                onDeleted: () {
+                  _filtro = const _FiltroRegistros();
+                  _ir(1);
+                },
+              ),
+            ),
           const SizedBox(height: 14),
           if (itens.isEmpty)
             Aviso(
               _pagina == 1
-                  ? 'Ainda não há ${widget.tipo.plural} nesta realidade.'
+                  ? _filtro.parametros.isEmpty
+                        ? 'Ainda não há ${widget.tipo.plural} nesta realidade.'
+                        : 'Nenhum registro corresponde aos filtros.'
                   : 'Não há mais ${widget.tipo.plural} para exibir.',
             ),
           for (final item in itens)
