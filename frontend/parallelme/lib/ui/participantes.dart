@@ -80,11 +80,18 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
       );
 
   Future<void> _remover(Dados item) async {
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Remover acesso?',
-          '${item['nomeExibicao']} perderá o acesso à realidade e aos conteúdos compartilhados.',
-          'Remover',
+          titulo: 'Remover acesso',
+          item: item['nomeExibicao'] as String,
+          efeito: 'Esta pessoa perderá acesso à realidade e aos conteúdos compartilhados com ela.',
+          confirmar: 'Remover acesso',
+          icone: Icons.person_remove_outlined,
+          dados: [
+            ('Realidade', widget.vidaNome),
+            if (PapelVida.de(item['papel']) case final PapelVida papel)
+              ('Papel atual', papel.nome),
+          ],
         ) ||
         !mounted)
       return;
@@ -94,12 +101,18 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
     );
   }
 
-  Future<void> _sair() async {
-    if (!await confirmarAcao(
+  Future<void> _sair(PapelVida? papel) async {
+    if (!await revisarAcao(
           context,
-          'Sair desta realidade?',
-          'Você perderá seu acesso. Para voltar, precisará de um novo convite.',
-          'Sair da realidade',
+          titulo: 'Sair desta realidade',
+          item: widget.vidaNome,
+          efeito: 'Você perderá o acesso à realidade. '
+              'Para voltar, terá de receber e aceitar um novo convite.',
+          confirmar: 'Sair da realidade',
+          icone: Icons.logout_rounded,
+          dados: [
+            if (papel != null) ('Seu papel', papel.nome),
+          ],
         ) ||
         !mounted)
       return;
@@ -234,7 +247,7 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: _ocupado ? null : _sair,
+                  onPressed: _ocupado ? null : () => _sair(papelAtual),
                   icon: const Icon(Icons.logout_rounded),
                   label: const Text('Sair da realidade'),
                 ),

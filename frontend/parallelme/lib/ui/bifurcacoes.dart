@@ -214,11 +214,19 @@ class _BifurcacaoTelaState extends State<_BifurcacaoTela> {
 
   Future<void> _excluir(Dados dados) async {
     if (_ocupada) return;
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Excluir bifurcação?',
-          'A bifurcação e as alternativas serão removidas. Uma missão vinculada impede a exclusão.',
-          'Excluir',
+          titulo: 'Excluir bifurcação',
+          item: dados['titulo'] as String,
+          efeito: 'A decisão e suas alternativas serão removidas. '
+              'A API impede a exclusão quando há uma missão vinculada.',
+          confirmar: 'Excluir bifurcação',
+          icone: Icons.alt_route_rounded,
+          dados: [
+            ('Decisão registrada', dados['decisao'] as String),
+            if (dados['dataCriacao'] case final String data)
+              ('Criada em', horarioFormatado(context, data)),
+          ],
         ) ||
         !mounted ||
         _ocupada)
@@ -443,11 +451,19 @@ class _AlternativaTelaState extends State<_AlternativaTela> {
 
   Future<void> _excluir(Dados dados) async {
     if (_ocupada) return;
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Excluir alternativa?',
-          'A alternativa será removida. Uma missão vinculada impede a exclusão.',
-          'Excluir',
+          titulo: 'Excluir alternativa',
+          item: dados['titulo'] as String,
+          efeito: 'A alternativa será removida da bifurcação. '
+              'A API impede a exclusão quando há uma missão vinculada.',
+          confirmar: 'Excluir alternativa',
+          icone: Icons.call_split_rounded,
+          dados: [
+            ('Consequência', dados['consequencia'] as String),
+            if (classificacoesNarrativas[dados['classificacao']] case final String tipo)
+              ('Classificação', tipo),
+          ],
         ) ||
         !mounted ||
         _ocupada)

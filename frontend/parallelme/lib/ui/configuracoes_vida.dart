@@ -315,11 +315,20 @@ class _LixeiraVidasTelaState extends State<LixeiraVidasTela> {
 
   Future<void> _recuperar(Dados item) async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Recuperar realidade?',
-          '“${item['nome']}” voltará ao Multiverso como ativa e ocupará uma vaga própria da conta.',
-          'Recuperar',
+          titulo: 'Recuperar realidade',
+          item: item['nome'] as String,
+          efeito: 'A realidade voltará ao Multiverso como ativa e usará uma vaga própria. '
+              'A API verifica se a recuperação ainda está disponível.',
+          confirmar: 'Recuperar realidade',
+          icone: Icons.restore_rounded,
+          dados: [
+            if (item['solicitacaoExclusaoEm'] case final String data)
+              ('Exclusão solicitada em', horarioFormatado(context, data)),
+            if (item['exclusaoDefinitivaPrevistaEm'] case final String prazo)
+              ('Prazo de recuperação', horarioFormatado(context, prazo)),
+          ],
         ) ||
         !mounted ||
         _ocupado)

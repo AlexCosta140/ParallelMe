@@ -56,11 +56,19 @@ class _LembretesMissaoTelaState extends State<LembretesMissaoTela> {
 
   Future<void> _cancelar(Dados item) async {
     if (_ocupada) return;
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Cancelar lembrete?',
-          'O lembrete deixará de ser enviado no horário agendado.',
-          'Cancelar lembrete',
+          titulo: 'Cancelar lembrete',
+          item: horarioFormatado(context, item['agendadoEm'] as String),
+          efeito: 'O lembrete deixará de ser enviado. '
+              'A missão e suas etapas continuam disponíveis.',
+          confirmar: 'Cancelar lembrete',
+          icone: Icons.notifications_off_outlined,
+          dados: [
+            if (item['tituloMissao'] case final String titulo)
+              ('Missão', titulo),
+            ('Situação', situacaoLembrete(item['situacao'])),
+          ],
         ) ||
         !mounted ||
         _ocupada)

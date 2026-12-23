@@ -348,11 +348,20 @@ class _RegistroTelaState extends State<RegistroTela> {
   }
 
   Future<void> _excluirRegistro(Dados item) async {
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Mover para a lixeira?',
-          'O registro poderá ser restaurado durante o prazo de recuperação.',
-          'Mover para lixeira',
+          titulo: 'Mover para a lixeira',
+          item: item['titulo'] as String,
+          efeito: 'O registro sai da lista da realidade. '
+              'A lixeira mostra o prazo para recuperar o conteúdo.',
+          confirmar: 'Mover para lixeira',
+          icone: Icons.delete_outline_rounded,
+          dados: [
+            ('Tipo', widget.tipo.nome),
+            ('Visibilidade', item['visibilidade'] == 2 ? 'Privada' : 'Compartilhada'),
+            if (item['dataAcontecimento'] case final String dia)
+              ('Data do acontecimento', prazoFormatado(context, dia)),
+          ],
         ) ||
         !mounted)
       return;

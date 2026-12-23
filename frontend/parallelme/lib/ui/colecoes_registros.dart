@@ -101,11 +101,20 @@ class _DetalheColecaoState extends State<_DetalheColecao> {
 
   Future<void> _excluir(Dados dados) async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Excluir coleção?',
-          'As histórias e memórias continuarão na realidade.',
-          'Excluir coleção',
+          titulo: 'Excluir coleção',
+          item: dados['nome'] as String,
+          efeito: 'A coleção e seus vínculos serão removidos. '
+              'As histórias e memórias permanecem na realidade.',
+          confirmar: 'Excluir coleção',
+          icone: Icons.collections_bookmark_outlined,
+          dados: [
+            if (dados['descricao'] case final String texto when texto.trim().isNotEmpty)
+              ('Descrição', texto),
+            if (dados['alteradaEm'] case final String data)
+              ('Última alteração', horarioFormatado(context, data)),
+          ],
         ) ||
         !mounted ||
         _ocupado)

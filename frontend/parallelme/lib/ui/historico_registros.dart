@@ -73,13 +73,26 @@ class _CompararRegistroState extends State<_CompararRegistro> {
 
   Future<Dados> _carregar() => widget.historico.api.obter('$_rota/comparacao');
 
-  Future<void> _restaurar(Dados atual) async {
+  Future<void> _restaurar(Dados atual, Dados anterior) async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Restaurar a versão ${widget.versao}?',
-          'A restauração grava uma nova versão. Se o registro atual ou a versão escolhida for privada, o resultado permanecerá privado.',
-          'Restaurar versão',
+          titulo: 'Restaurar a versão ${widget.versao}',
+          item: anterior['titulo'] as String,
+          efeito: 'A restauração grava uma nova versão. '
+              'Se qualquer uma das duas versões for privada, o resultado permanece privado.',
+          confirmar: 'Restaurar versão',
+          icone: Icons.restore_rounded,
+          dados: [
+            ('Versão escolhida', '${widget.versao}'),
+            ('Título atual', atual['titulo'] as String),
+            ('Visibilidade resultante',
+              anterior['visibilidade'] == 2 || atual['visibilidade'] == 2
+                  ? 'Privada'
+                  : 'Compartilhada'),
+            if (anterior['dataRegistro'] case final String data)
+              ('Versão registrada em', horarioFormatado(context, data)),
+          ],
         ) ||
         !mounted ||
         _ocupado)
@@ -202,7 +215,7 @@ class _CompararRegistroState extends State<_CompararRegistro> {
               if (_ocupado) const LinearProgressIndicator(),
               if (podeRestaurar)
                 FilledButton.icon(
-                  onPressed: _ocupado ? null : () => _restaurar(atual),
+                  onPressed: _ocupado ? null : () => _restaurar(atual, anterior),
                   icon: const Icon(Icons.restore_rounded),
                   label: const Text('Restaurar esta versão'),
                 ),

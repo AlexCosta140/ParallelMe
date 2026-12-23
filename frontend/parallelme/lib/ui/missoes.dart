@@ -302,11 +302,20 @@ class _MissaoTelaState extends State<_MissaoTela> {
 
   Future<void> _excluir(Dados dados) async {
     if (_ocupada) return;
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Excluir missão?',
-          'A missão, suas etapas e seus lembretes serão removidos.',
-          'Excluir',
+          titulo: 'Excluir missão',
+          item: dados['titulo'] as String,
+          efeito: 'A missão, as etapas e os lembretes associados serão removidos.',
+          confirmar: 'Excluir missão',
+          icone: Icons.flag_outlined,
+          dados: [
+            ('Situação', _status[dados['statusMissao']] ?? 'Indisponível'),
+            if (dados['prazo'] case final String dia)
+              ('Prazo', prazoFormatado(context, dia)),
+            ('Ação planejada', dados['acaoPlanejada'] as String),
+          ],
+          complemento: _ProgressoMissao(api: widget.api, rota: '${widget.rota}/progresso'),
         ) ||
         !mounted ||
         _ocupada)
