@@ -26,7 +26,7 @@ public sealed class AnexosChamado(ParallelMeDbContext db, IObjetosPrivados? obje
             """).AnyAsync(ct);
 
     public async Task<ResultadoAnexoChamado<IReadOnlyList<AnexoChamado>>> ListarAsync(Guid usuario, Guid chamado,
-        AcessoAnexoChamado acesso, int pagina, CancellationToken ct)
+        AcessoAnexoChamado acesso, int pagina, CancellationToken ct, Guid? mensagemId = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var atendente = acesso == AcessoAnexoChamado.Atendente;
@@ -38,6 +38,13 @@ public sealed class AnexosChamado(ParallelMeDbContext db, IObjetosPrivados? obje
                 """).AnyAsync(ct))
             return new(NaoEncontrado);
 
+        if (mensagemId.HasValue && !await db.Database.SqlQuery<int>($"""
+                SELECT 1 AS [Value] FROM suporte.MensagensChamado
+                WHERE MensagemChamadoId = {mensagemId} AND ChamadoId = {chamado}
+                    AND ({atendente} = 1 OR NotaInterna = 0)
+                """).AnyAsync(ct))
+            return new(NaoEncontrado);
+
         var anexos = await db.Database.SqlQuery<AnexoChamado>($"""
             SELECT a.AnexoChamadoId, a.MensagemChamadoId, a.NomeArquivo, a.TamanhoBytes, a.DataEnvio,
                 CONVERT(bit, COALESCE(m.NotaInterna, 0)) AS NotaInterna
@@ -46,6 +53,7 @@ public sealed class AnexosChamado(ParallelMeDbContext db, IObjetosPrivados? obje
             LEFT JOIN suporte.MensagensChamado m ON m.MensagemChamadoId = a.MensagemChamadoId
                 AND m.ChamadoId = a.ChamadoId
             WHERE a.ChamadoId = {chamado} AND a.Excluido = 0
+                AND ({mensagemId} IS NULL OR a.MensagemChamadoId = {mensagemId})
                 AND (a.MensagemChamadoId IS NULL OR (m.MensagemChamadoId IS NOT NULL
                     AND ({atendente} = 1 OR m.NotaInterna = 0)))
             ORDER BY a.DataEnvio, a.AnexoChamadoId OFFSET {(pagina - 1) * TamanhoPagina} ROWS
