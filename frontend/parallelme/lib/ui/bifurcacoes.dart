@@ -621,6 +621,21 @@ Future<void> _abrirHistorico(
                           case final String tipo)
                         Chip(label: Text(tipo)),
                       SelectableText(item[campo] as String),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => _CompararRevisaoTela(
+                              api: api,
+                              rota: rota,
+                              anterior: item,
+                              campo: campo,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.compare_arrows_rounded),
+                        label: const Text('Comparar com a versão atual'),
+                      ),
                     ],
                   ),
                 ),
@@ -631,3 +646,95 @@ Future<void> _abrirHistorico(
     ),
   ),
 );
+
+class _CompararRevisaoTela extends StatefulWidget {
+  const _CompararRevisaoTela({
+    required this.api,
+    required this.rota,
+    required this.anterior,
+    required this.campo,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados anterior;
+  final String campo;
+
+  @override
+  State<_CompararRevisaoTela> createState() => _CompararRevisaoTelaState();
+}
+
+class _CompararRevisaoTelaState extends State<_CompararRevisaoTela> {
+  late Future<Dados> _dados = widget.api.obter(widget.rota);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Comparar versões')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = widget.api.obter(widget.rota)),
+      montar: (atual) => ColunaCentral(
+        largura: 980,
+        children: [
+          LayoutBuilder(
+            builder: (context, caixa) {
+              final anterior = widget.anterior;
+              final versoes = [
+                _painel(
+                  context,
+                  anterior,
+                  'Versão anterior',
+                  horarioFormatado(context, anterior['alteradaEm'] as String),
+                ),
+                _painel(context, atual, 'Versão atual'),
+              ];
+              if (caixa.maxWidth < 650) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    versoes.first,
+                    const SizedBox(height: 12),
+                    versoes.last,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: versoes.first),
+                  const SizedBox(width: 12),
+                  Expanded(child: versoes.last),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _painel(
+    BuildContext context,
+    Dados versao,
+    String nome, [
+    String? data,
+  ]) => PainelCosmos(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(nome, style: Theme.of(context).textTheme.labelLarge),
+        if (data != null) Text(data),
+        const SizedBox(height: 10),
+        Text(
+          versao['titulo'] as String,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        if (widget.campo == 'consequencia' &&
+            classificacoesNarrativas[versao['classificacao']] is String)
+          Chip(label: Text(classificacoesNarrativas[versao['classificacao']]!)),
+        const Divider(height: 24),
+        SelectableText(versao[widget.campo] as String),
+      ],
+    ),
+  );
+}
