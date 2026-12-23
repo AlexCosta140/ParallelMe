@@ -12,11 +12,13 @@ class EtapasMissaoTela extends StatefulWidget {
     required this.api,
     required this.rota,
     required this.edita,
+    this.concluidas,
   });
 
   final ParallelMeApi api;
   final String rota;
   final bool edita;
+  final bool? concluidas;
 
   @override
   State<EtapasMissaoTela> createState() => _EtapasMissaoTelaState();
@@ -35,6 +37,21 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
       ),
     );
     if (alterada == true && mounted) setState(() => _versao++);
+  }
+
+  Future<void> _detalhar(Dados item) async {
+    final id = item['etapaId'] as String;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _DetalheEtapa(
+          api: widget.api,
+          rotaEtapas: widget.rota,
+          id: id,
+          edita: widget.edita,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _versao++);
   }
 
   Future<void> _gravar(Future<Object?> Function() acao) async {
@@ -82,7 +99,11 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Etapas da missão'),
+      title: Text(switch (widget.concluidas) {
+        true => 'Etapas concluídas',
+        false => 'Etapas pendentes',
+        null => 'Etapas da missão',
+      }),
       actions: [
         IconButton(
           tooltip: 'Atualizar etapas',
@@ -98,11 +119,21 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
     ),
     body: ListaPaginada(
       api: widget.api,
-      rota: widget.rota,
+      rota: switch (widget.concluidas) {
+        final bool concluida => Uri(
+          path: widget.rota,
+          queryParameters: {'concluida': '$concluida'},
+        ).toString(),
+        _ => widget.rota,
+      },
       versao: _versao,
-      vazia: 'Esta missão ainda não tem etapas.',
+      vazia: switch (widget.concluidas) {
+        true => 'Nenhuma etapa concluída.',
+        false => 'Nenhuma etapa pendente.',
+        null => 'Esta missão ainda não tem etapas.',
+      },
       cabecalho: [
-        if (widget.edita) ...[
+        if (widget.edita && widget.concluidas != true) ...[
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
@@ -141,16 +172,16 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
                           ? (sim) => _marcar(item, sim == true)
                           : null,
                     ),
-                    if (widget.edita)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          left: 12,
-                          right: 12,
-                          bottom: 6,
-                        ),
-                        child: Wrap(
-                          spacing: 8,
-                          children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: _ocupada ? null : () => _detalhar(item),
+                            child: const Text('Ver etapa'),
+                          ),
+                          if (widget.edita) ...[
                             TextButton(
                               onPressed: _ocupada ? null : () => _editar(item),
                               child: const Text('Editar'),
@@ -160,12 +191,98 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
                               child: const Text('Remover'),
                             ),
                           ],
-                        ),
+                        ],
                       ),
+                    ),
                   ],
                 ),
               ),
             ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DetalheEtapa extends StatefulWidget {
+  const _DetalheEtapa({
+    required this.api,
+    required this.rotaEtapas,
+    required this.id,
+    required this.edita,
+  });
+
+  final ParallelMeApi api;
+  final String rotaEtapas;
+  final String id;
+  final bool edita;
+
+  @override
+  State<_DetalheEtapa> createState() => _DetalheEtapaState();
+}
+
+class _DetalheEtapaState extends State<_DetalheEtapa> {
+  String get _rota => '${widget.rotaEtapas}/${Uri.encodeComponent(widget.id)}';
+  late Future<Dados> _dados = widget.api.obter(_rota);
+
+  void _atualizar() => setState(() => _dados = widget.api.obter(_rota));
+
+  Future<void> _editar(Dados etapa) async {
+    final mudou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _EditorEtapa(
+          api: widget.api,
+          rota: widget.rotaEtapas,
+          etapa: etapa,
+        ),
+      ),
+    );
+    if (mudou == true && mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Detalhes da etapa')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: _atualizar,
+      montar: (etapa) => ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  etapa['titulo'] as String,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Chip(
+                  label: Text(
+                    etapa['concluidaEm'] == null ? 'Pendente' : 'Concluída',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(switch (etapa['prazo']) {
+                  final String dia => 'Prazo: ${prazoFormatado(context, dia)}',
+                  _ => 'Sem prazo definido',
+                }),
+                if (etapa['criadaEm'] case final String criada)
+                  Text('Criada em ${horarioFormatado(context, criada)}'),
+                if (etapa['concluidaEm'] case final String concluida)
+                  Text('Concluída em ${horarioFormatado(context, concluida)}'),
+              ],
+            ),
+          ),
+          if (widget.edita) ...[
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: () => _editar(etapa),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Editar etapa'),
+            ),
+          ],
         ],
       ),
     ),
