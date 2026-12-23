@@ -10,6 +10,7 @@ import 'privacidade.dart';
 import 'foto_perfil.dart';
 import 'perfil_conta.dart';
 import 'preferencias_conta.dart';
+import 'primeiros_passos.dart';
 import 'seguranca_conta.dart';
 
 class ContaPainel extends StatefulWidget {
@@ -64,19 +65,6 @@ class _ContaPainelState extends State<ContaPainel> {
     ).showSnackBar(SnackBar(content: Text(mensagem)));
     widget.recarregar();
   }
-
-  Future<void> _etapa(Dados etapa, String acao) => _executar(() async {
-    await widget.api.gravar(
-      'POST',
-      'api/usuarios/me/onboarding/${etapa['etapaOnboardingId']}/acao',
-      {
-        'acao': acao,
-        if (acao == 'REABRIR')
-          'quantidadeReaberturasEsperada': etapa['quantidadeReaberturas'],
-      },
-    );
-    if (mounted) widget.recarregar();
-  });
 
   @override
   Widget build(BuildContext context) {
@@ -260,30 +248,12 @@ class _ContaPainelState extends State<ContaPainel> {
             onTap: _ocupado ? null : _politicas,
           ),
         ),
-        if (onboarding is Dados && lista(onboarding['etapas']).isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text(
-            'Primeiros passos',
-            style: Theme.of(context).textTheme.titleLarge,
+        if (onboarding is Dados && lista(onboarding['etapas']).isNotEmpty)
+          CartaoPrimeirosPassos(
+            api: widget.api,
+            progresso: onboarding,
+            aoVoltar: widget.recarregar,
           ),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value:
-                (onboarding['percentualProgresso'] as num)
-                    .clamp(0, 100)
-                    .toDouble() /
-                100,
-          ),
-          const SizedBox(height: 7),
-          Text(
-            '${onboarding['percentualProgresso']}% concluído',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final etapa in lista(onboarding['etapas'])) _passo(etapa),
-        ],
         const SizedBox(height: 18),
         Align(
           alignment: Alignment.centerLeft,
@@ -294,70 +264,6 @@ class _ContaPainelState extends State<ContaPainel> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _passo(Dados etapa) {
-    final status = etapa['status'];
-    final concluida = status == 'CONCLUIDA';
-    final ignorada = status == 'IGNORADA';
-    final descricao = etapa['descricao'] as String?;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: PainelCosmos(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              etapa['nome'] as String,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (descricao != null) ...[
-              const SizedBox(height: 7),
-              Text(descricao),
-            ],
-            if (concluida)
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Text(
-                  'Concluída',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              )
-            else
-              Wrap(
-                spacing: 8,
-                children: [
-                  if (ignorada)
-                    TextButton(
-                      onPressed: _ocupado
-                          ? null
-                          : () => _etapa(etapa, 'REABRIR'),
-                      child: const Text('Retomar'),
-                    )
-                  else ...[
-                    TextButton(
-                      onPressed: _ocupado
-                          ? null
-                          : () => _etapa(etapa, 'CONCLUIR'),
-                      child: const Text('Marcar como concluída'),
-                    ),
-                    if (etapa['permitePular'] == true &&
-                        etapa['obrigatoria'] != true)
-                      TextButton(
-                        onPressed: _ocupado
-                            ? null
-                            : () => _etapa(etapa, 'PULAR'),
-                        child: const Text('Pular'),
-                      ),
-                  ],
-                ],
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

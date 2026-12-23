@@ -139,16 +139,13 @@ class _RegistrosTelaState extends State<RegistrosTela> {
   }
 
   Future<void> _criar() async {
-    final criado = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => _EditorRegistro(
-          api: widget.api,
-          tipo: widget.tipo,
-          rota: widget.rota,
-          categorias: _categorias,
-          usuarioId: widget.usuarioId,
-        ),
-      ),
+    final criado = await abrirNovoRegistro(
+      context,
+      api: widget.api,
+      tipo: widget.tipo,
+      rota: widget.rota,
+      categorias: _categorias,
+      usuarioId: widget.usuarioId,
     );
     if (criado == true && mounted) _ir(1);
   }
@@ -468,6 +465,25 @@ class _RegistroTelaState extends State<RegistroTela> {
 
 String _dataCurta(BuildContext context, DateTime data) =>
     dataPreferida(context, data);
+
+Future<bool?> abrirNovoRegistro(
+  BuildContext context, {
+  required ParallelMeApi api,
+  required TipoRegistro tipo,
+  required String rota,
+  required List<Dados> categorias,
+  required String usuarioId,
+}) => Navigator.of(context).push<bool>(
+  MaterialPageRoute(
+    builder: (_) => _EditorRegistro(
+      api: api,
+      tipo: tipo,
+      rota: rota,
+      categorias: categorias,
+      usuarioId: usuarioId,
+    ),
+  ),
+);
 
 class _EditorRegistro extends StatefulWidget {
   const _EditorRegistro({

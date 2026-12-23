@@ -249,6 +249,61 @@ class _RevisaoSugestaoState extends State<_RevisaoSugestao> {
   );
 }
 
+class PrimeiraRealidadeTela extends StatelessWidget {
+  const PrimeiraRealidadeTela({super.key, required this.api});
+
+  final ParallelMeApi api;
+
+  Future<void> _abrir(BuildContext context, Widget editor) async {
+    final id = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => editor));
+    if (id != null && context.mounted) Navigator.of(context).pop(id);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Criar primeira realidade')),
+    body: ColunaCentral(
+      largura: 720,
+      children: [
+        Text(
+          'Que vida você quer explorar?',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Uma realidade é o espaço onde você guarda histórias, registra '
+          'memórias e conversa com seu Eu Paralelo.',
+        ),
+        const SizedBox(height: 24),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.explore_outlined, color: violeta),
+            title: const Text('Começar com um guia'),
+            subtitle: const Text(
+              'Responda a perguntas opcionais e revise o cenário antes de simulá-lo.',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _abrir(context, GuiaPrimeiraRealidade(api: api)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.edit_outlined, color: ciano),
+            title: const Text('Criar manualmente'),
+            subtitle: const Text(
+              'Dê um nome à realidade e descreva seu ponto de partida.',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _abrir(context, EditorVidaTela(api: api)),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class GuiaPrimeiraRealidade extends StatefulWidget {
   const GuiaPrimeiraRealidade({super.key, required this.api});
   final ParallelMeApi api;
