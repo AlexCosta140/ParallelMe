@@ -327,45 +327,42 @@ class _SessoesTelaState extends State<_SessoesTela> {
   bool _ocupado = false;
   String? _erro;
 
-  Future<void> _encerrar({Dados? item}) async {
-    if (_ocupado) return;
-    final atual = item?['atual'] == true;
-    final todas = item == null;
-    final acao = todas ? 'Encerrar todas as sessões' : 'Encerrar sessão';
-    final mensagem = todas
-        ? 'Você sairá da conta em todos os dispositivos, incluindo este.'
-        : atual
-        ? 'Você sairá da conta neste dispositivo.'
-        : 'Este acesso será encerrado. O dispositivo precisará entrar novamente.';
-    if (!await confirmarAcao(context, '$acao?', mensagem, acao) ||
+  Future<void> _encerrarTodas() async {
+    if (_ocupado ||
+        !await confirmarAcao(
+          context,
+          'Encerrar todas as sessões?',
+          'Você sairá da conta em todos os dispositivos, incluindo este.',
+          'Encerrar todas as sessões',
+        ) ||
         !mounted ||
-        _ocupado)
+        _ocupado) {
       return;
+    }
     setState(() {
       _ocupado = true;
       _erro = null;
     });
     try {
-      if (item == null) {
-        await widget.api.sairEmTodosDispositivos();
-      } else if (atual) {
-        await widget.api.sair();
-      } else {
-        await widget.api.excluir(
-          'api/autenticacao/sessoes/${item['sessaoId']}',
-        );
-        if (mounted) {
-          setState(() => _versao++);
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Sessão encerrada.')));
-        }
-      }
+      await widget.api.sairEmTodosDispositivos();
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
+  }
+
+  Future<void> _abrirDetalhe(Dados item, String titulo) async {
+    final encerrou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _DetalheSessaoTela(api: widget.api, sessao: item, titulo: titulo),
+      ),
+    );
+    if (encerrou != true || !mounted) return;
+    setState(() => _versao++);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Sessão encerrada.')));
   }
 
   String _identificarSessao(String? agente) {
@@ -420,7 +417,7 @@ class _SessoesTelaState extends State<_SessoesTela> {
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
-            onPressed: _ocupado ? null : () => _encerrar(),
+            onPressed: _ocupado ? null : _encerrarTodas,
             icon: const Icon(Icons.logout_rounded),
             label: const Text('Encerrar todas as sessões'),
           ),
@@ -452,14 +449,125 @@ class _SessoesTelaState extends State<_SessoesTela> {
                       'Última atividade · ${horarioFormatado(context, item['ultimaAtividade'] as String)}',
                     ),
                     const SizedBox(height: 10),
-                    TextButton(
-                      onPressed: _ocupado ? null : () => _encerrar(item: item),
-                      child: const Text('Encerrar sessão'),
+                    TextButton.icon(
+                      onPressed: _ocupado
+                          ? null
+                          : () => _abrirDetalhe(
+                              item,
+                              _identificarSessao(item['userAgent'] as String?),
+                            ),
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      label: const Text('Ver sessão'),
                     ),
                   ],
                 ),
               ),
             ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DetalheSessaoTela extends StatefulWidget {
+  const _DetalheSessaoTela({
+    required this.api,
+    required this.sessao,
+    required this.titulo,
+  });
+
+  final ParallelMeApi api;
+  final Dados sessao;
+  final String titulo;
+
+  @override
+  State<_DetalheSessaoTela> createState() => _DetalheSessaoTelaState();
+}
+
+class _DetalheSessaoTelaState extends State<_DetalheSessaoTela> {
+  bool _ocupado = false;
+  String? _erro;
+  bool get _atual => widget.sessao['atual'] == true;
+
+  Future<void> _encerrar() async {
+    if (_ocupado ||
+        !await confirmarAcao(
+          context,
+          'Encerrar sessão?',
+          _atual
+              ? 'Você sairá da conta neste dispositivo.'
+              : 'O dispositivo precisará entrar na conta novamente.',
+          'Encerrar sessão',
+        ) ||
+        !mounted ||
+        _ocupado) {
+      return;
+    }
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      if (_atual) {
+        await widget.api.sair();
+      } else {
+        await widget.api.excluir(
+          'api/autenticacao/sessoes/${widget.sessao['sessaoId']}',
+        );
+        if (mounted) Navigator.of(context).pop(true);
+      }
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_ocupado,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Detalhes da sessão')),
+      body: ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.devices_outlined, color: ciano, size: 34),
+                const SizedBox(height: 12),
+                Text(
+                  widget.titulo,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                if (_atual) const Chip(label: Text('Sessão atual')),
+                const SizedBox(height: 10),
+                for (final (chave, rotulo) in const [
+                  ('dataCriacao', 'Início da sessão'),
+                  ('ultimaAtividade', 'Última atividade'),
+                  ('dataExpiracao', 'Validade da sessão'),
+                ])
+                  if (widget.sessao[chave] case final String data)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(rotulo),
+                      subtitle: Text(horarioFormatado(context, data)),
+                    ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (_erro case final String erro) ...[
+            Aviso(erro, erro: true),
+            const SizedBox(height: 12),
+          ],
+          if (_ocupado) const LinearProgressIndicator(),
+          OutlinedButton.icon(
+            onPressed: _ocupado ? null : _encerrar,
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Encerrar sessão'),
+          ),
         ],
       ),
     ),

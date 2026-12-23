@@ -36,10 +36,9 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
     _erro = null;
   });
 
-  Future<void> _abrir(Widget tela) async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => tela));
+  Future<void> _abrir<T>(Widget tela) async {
+    await Navigator.of(context)
+        .push<T>(MaterialPageRoute(builder: (_) => tela));
     if (mounted) _recarregar();
   }
 
@@ -71,42 +70,14 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
     }
   }
 
-  Future<void> _editarPapel(Dados item, PapelVida atual) async {
-    var nova = atual;
-    final escolha = await showDialog<PapelVida>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, atualizar) => AlertDialog(
-          title: Text(item['nomeExibicao'] as String),
-          content: SingleChildScrollView(
-            child: SelecionarPapelVida(
-              papel: nova,
-              alterar: (papel) => atualizar(() => nova = papel),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Voltar'),
-            ),
-            FilledButton(
-              onPressed: nova == atual
-                  ? null
-                  : () => Navigator.pop(context, nova),
-              child: const Text('Salvar papel'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (escolha == null || !mounted) return;
-    await _aplicar(
-      () => widget.api.gravar('PUT', '$_rota/${item['participanteId']}/papel', {
-        'papel': escolha.codigo,
-      }),
-      'Papel atualizado.',
-    );
-  }
+  _EditarPapelParticipanteTela _editor(Dados item, PapelVida atual) =>
+      _EditarPapelParticipanteTela(
+        api: widget.api,
+        rota: '$_rota/${item['participanteId']}/papel',
+        vidaNome: widget.vidaNome,
+        nome: item['nomeExibicao'] as String,
+        atual: atual,
+      );
 
   Future<void> _remover(Dados item) async {
     if (!await confirmarAcao(
@@ -234,6 +205,7 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
                                   _HistoricoParticipantesTela(
                                     api: widget.api,
                                     rota: '$_rota/historico',
+                                    vidaNome: widget.vidaNome,
                                     participantes: participantes,
                                   ),
                                 ),
@@ -254,7 +226,8 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
               Aviso(_erro!, erro: true),
               const SizedBox(height: 12),
             ],
-            for (final item in participantes) _cartao(item, administra),
+            for (final item in participantes)
+              _cartao(item, administra, proprietario, participantes),
             if (widget.ativa &&
                 (papelAtual == PapelVida.editor ||
                     papelAtual == PapelVida.leitor))
@@ -272,7 +245,12 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
     ),
   );
 
-  Widget _cartao(Dados item, bool administra) {
+  Widget _cartao(
+    Dados item,
+    bool administra,
+    bool proprietario,
+    List<Dados> participantes,
+  ) {
     final papel = PapelVida.de(item['papel']);
     final voce = item['ehUsuarioAtual'] == true;
     final editavel =
@@ -283,6 +261,25 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Card(
         child: ListTile(
+          onTap: _ocupado
+              ? null
+              : () => _abrir<void>(
+                  _DetalheParticipanteTela(
+                    pessoa: item,
+                    vidaNome: widget.vidaNome,
+                    editor: editavel ? _editor(item, papel!) : null,
+                    historico: proprietario
+                        ? _HistoricoParticipantesTela(
+                            api: widget.api,
+                            rota: '$_rota/historico',
+                            vidaNome: widget.vidaNome,
+                            participantes: participantes,
+                            usuarioAfetadoId: item['usuarioId'] as String,
+                            nomeAfetado: item['nomeExibicao'] as String,
+                          )
+                        : null,
+                  ),
+                ),
           leading: Container(
             width: 44,
             height: 44,
@@ -309,7 +306,7 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
                   tooltip: 'Ações de acesso',
                   enabled: !_ocupado,
                   onSelected: (acao) => acao == 'papel'
-                      ? _editarPapel(item, papel!)
+                      ? _abrir<bool>(_editor(item, papel!))
                       : _remover(item),
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'papel', child: Text('Alterar papel')),
@@ -319,11 +316,177 @@ class _ParticipantesTelaState extends State<ParticipantesTela> {
                     ),
                   ],
                 )
-              : null,
+              : const Icon(Icons.chevron_right_rounded),
         ),
       ),
     );
   }
+}
+
+class _DetalheParticipanteTela extends StatelessWidget {
+  const _DetalheParticipanteTela({
+    required this.pessoa,
+    required this.vidaNome,
+    required this.historico,
+    required this.editor,
+  });
+
+  final Dados pessoa;
+  final String vidaNome;
+  final Widget? historico;
+  final Widget? editor;
+
+  @override
+  Widget build(BuildContext context) {
+    final papel = PapelVida.de(pessoa['papel']);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Acesso do participante')),
+      body: ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(vidaNome, style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Text(
+                  pessoa['nomeExibicao'] as String,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                if (pessoa['ehUsuarioAtual'] == true) const Text('Sua conta'),
+                const SizedBox(height: 12),
+                StatusAcesso(
+                  papel?.nome ?? 'Papel indisponível',
+                  cor: papel?.cor ?? mutado,
+                ),
+                if (papel != null) ...[
+                  const SizedBox(height: 8),
+                  Text(papel.descricao),
+                ],
+              ],
+            ),
+          ),
+          if (editor case final Widget tela) ...[
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () async {
+                final alterou = await Navigator.of(context)
+                    .push<bool>(MaterialPageRoute(builder: (_) => tela));
+                if (alterou == true && context.mounted) {
+                  Navigator.of(context).pop();
+                }
+              },
+              icon: const Icon(Icons.manage_accounts_outlined),
+              label: const Text('Alterar papel'),
+            ),
+          ],
+          if (historico case final Widget tela) ...[
+            const SizedBox(height: 14),
+            FilledButton.tonalIcon(
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push<void>(MaterialPageRoute(builder: (_) => tela)),
+              icon: const Icon(Icons.history_rounded),
+              label: const Text('Ver histórico deste participante'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EditarPapelParticipanteTela extends StatefulWidget {
+  const _EditarPapelParticipanteTela({
+    required this.api,
+    required this.rota,
+    required this.vidaNome,
+    required this.nome,
+    required this.atual,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final String vidaNome;
+  final String nome;
+  final PapelVida atual;
+
+  @override
+  State<_EditarPapelParticipanteTela> createState() =>
+      _EditarPapelParticipanteTelaState();
+}
+
+class _EditarPapelParticipanteTelaState
+    extends State<_EditarPapelParticipanteTela> {
+  late PapelVida _papel = widget.atual;
+  bool _ocupado = false;
+  String? _erro;
+
+  Future<void> _salvar() async {
+    final papel = _papel;
+    if (_ocupado || papel == widget.atual) return;
+    setState(() {
+      _ocupado = true;
+      _erro = null;
+    });
+    try {
+      await widget.api.gravar('PUT', widget.rota, {'papel': papel.codigo});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Papel atualizado.')));
+      Navigator.of(context).pop(true);
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_ocupado,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Alterar papel do participante')),
+      body: ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.vidaNome),
+                const SizedBox(height: 8),
+                Text(
+                  widget.nome,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text('Papel atual: ${widget.atual.nome}'),
+                const Divider(height: 32),
+                SelecionarPapelVida(
+                  papel: _papel,
+                  alterar: _ocupado
+                      ? null
+                      : (valor) => setState(() => _papel = valor),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_erro case final String erro) ...[
+            Aviso(erro, erro: true),
+            const SizedBox(height: 10),
+          ],
+          if (_ocupado) const LinearProgressIndicator(),
+          FilledButton(
+            onPressed: _ocupado || _papel == widget.atual ? null : _salvar,
+            child: const Text('Salvar papel'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 const _eventos = {
@@ -348,11 +511,17 @@ class _HistoricoParticipantesTela extends StatefulWidget {
     required this.api,
     required this.rota,
     required this.participantes,
+    required this.vidaNome,
+    this.usuarioAfetadoId,
+    this.nomeAfetado,
   });
 
   final ParallelMeApi api;
   final String rota;
   final List<Dados> participantes;
+  final String vidaNome;
+  final String? usuarioAfetadoId;
+  final String? nomeAfetado;
 
   @override
   State<_HistoricoParticipantesTela> createState() =>
@@ -370,6 +539,8 @@ class _HistoricoParticipantesTelaState
         .replace(
           queryParameters: {
             'pagina': '$_pagina',
+            if (widget.usuarioAfetadoId case final String id)
+              'usuarioAfetadoId': id,
             if (_filtro != 0) 'tipoEvento': '$_filtro',
           },
         )
@@ -399,6 +570,10 @@ class _HistoricoParticipantesTelaState
           return ColunaCentral(
             largura: 850,
             children: [
+              if (widget.nomeAfetado case final String nome) ...[
+                Text(nome, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 12),
+              ],
               DropdownButtonFormField<int>(
                 initialValue: _filtro,
                 isExpanded: true,
@@ -435,6 +610,16 @@ class _HistoricoParticipantesTelaState
                       title: Text(
                         _eventos[evento['tipoEvento']] ?? 'Evento de acesso',
                       ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => _DetalheEventoAcessoTela(
+                            evento: evento,
+                            vidaNome: widget.vidaNome,
+                            nomes: nomes,
+                          ),
+                        ),
+                      ),
                       subtitle: Text(
                         [
                           if ((nomes[evento['usuarioAfetadoId']] ??
@@ -465,6 +650,76 @@ class _HistoricoParticipantesTelaState
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _DetalheEventoAcessoTela extends StatelessWidget {
+  const _DetalheEventoAcessoTela({
+    required this.evento,
+    required this.vidaNome,
+    required this.nomes,
+  });
+
+  final Dados evento;
+  final String vidaNome;
+  final Map<Object?, String> nomes;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = evento['emailAfetado'] as String?;
+    final afetadoId = evento['usuarioAfetadoId'];
+    final responsavelId = evento['usuarioResponsavelId'];
+    final afetado = nomes[afetadoId] ?? email;
+    final responsavel = nomes[responsavelId];
+    final anterior = PapelVida.de(evento['papelAnterior']);
+    final novo = PapelVida.de(evento['papelNovo']);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Detalhes do evento de acesso')),
+      body: ColunaCentral(
+        largura: 680,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(vidaNome),
+                const SizedBox(height: 8),
+                Text(
+                  _eventos[evento['tipoEvento']] ?? 'Evento de acesso',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(horarioFormatado(context, evento['dataEvento'] as String)),
+                if (afetadoId != null || afetado != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Pessoa afetada'),
+                    subtitle: SelectableText(afetado ?? 'Nome indisponível'),
+                  ),
+                if (responsavelId != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Ação registrada por'),
+                    subtitle: SelectableText(
+                      responsavel ?? 'Nome indisponível',
+                    ),
+                  ),
+                if (anterior != null || novo != null) ...[
+                  const Divider(),
+                  if (anterior != null)
+                    Text('Papel anterior: ${anterior.nome}'),
+                  if (novo != null) Text('Papel registrado: ${novo.nome}'),
+                ],
+                const SizedBox(height: 12),
+                SelectableText(
+                  'Referência do evento: ${evento['participanteHistoricoId']}',
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
