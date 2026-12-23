@@ -21,11 +21,13 @@ class RealidadeTela extends StatefulWidget {
     required this.api,
     required this.vidaId,
     required this.usuarioId,
+    this.apresentarPrimeirosRegistros = false,
   });
 
   final ParallelMeApi api;
   final String vidaId;
   final String usuarioId;
+  final bool apresentarPrimeirosRegistros;
 
   @override
   State<RealidadeTela> createState() => _RealidadeTelaState();
@@ -34,6 +36,9 @@ class RealidadeTela extends StatefulWidget {
 class _RealidadeTelaState extends State<RealidadeTela> {
   String get _rota => 'api/vidas/${widget.vidaId}';
   late Future<Dados> _inicio = _carregar();
+  late bool _apresentarPrimeirosRegistros = widget.apresentarPrimeirosRegistros;
+  final _registrosCriados = <TipoRegistro>{};
+
   Future<Dados> _carregar() => widget.api.obter('$_rota/inicio');
 
   Future<void> _configuracoes() async {
@@ -70,9 +75,41 @@ class _RealidadeTelaState extends State<RealidadeTela> {
     }
   }
 
+  Future<void> _criarPrimeiroRegistro(TipoRegistro tipo, Dados dados) async {
+    final gravou = await abrirNovoRegistro(
+      context,
+      api: widget.api,
+      tipo: tipo,
+      rota: '$_rota/${tipo.rota}',
+      categorias: lista(dados[tipo.categoriasIniciais] ?? []),
+      usuarioId: widget.usuarioId,
+    );
+    if (gravou == true && mounted) {
+      setState(() => _registrosCriados.add(tipo));
+    }
+  }
+
+  void _abrirConversas(Dados vida, bool edita) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ConversasTela(
+          api: widget.api,
+          vidaId: widget.vidaId,
+          vidaNome: vida['nome'] as String,
+          usuarioId: widget.usuarioId,
+          edita: edita,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Realidade')),
+    appBar: AppBar(
+      title: Text(
+        _apresentarPrimeirosRegistros ? 'Primeiros registros' : 'Realidade',
+      ),
+    ),
     body: Leitura(
       futuro: _inicio,
       recarregar: () => setState(() => _inicio = _carregar()),
@@ -81,6 +118,16 @@ class _RealidadeTelaState extends State<RealidadeTela> {
         final ativa = vida['statusVida'] == 1;
         final proprietaria = vida['souProprietario'] == true;
         final edita = ativa && (vida['meuPapel'] == 1 || vida['meuPapel'] == 2);
+        if (_apresentarPrimeirosRegistros && edita) {
+          return _PrimeirosRegistros(
+            nome: vida['nome'] as String,
+            criados: _registrosCriados,
+            criar: (tipo) => _criarPrimeiroRegistro(tipo, dados),
+            conversar: () => _abrirConversas(vida, edita),
+            abrirRealidade: () =>
+                setState(() => _apresentarPrimeirosRegistros = false),
+          );
+        }
         final descricao = vida['descricao'] as String?;
         return ColunaCentral(
           children: [
@@ -173,17 +220,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                     leading: const Icon(Icons.forum_outlined, color: violeta),
                     title: const Text('Conversas com IA'),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => ConversasTela(
-                          api: widget.api,
-                          vidaId: widget.vidaId,
-                          vidaNome: vida['nome'] as String,
-                          usuarioId: widget.usuarioId,
-                          edita: edita,
-                        ),
-                      ),
-                    ),
+                    onTap: () => _abrirConversas(vida, edita),
                   ),
                 ),
               ),
@@ -416,5 +453,90 @@ class _RealidadeTelaState extends State<RealidadeTela> {
         );
       },
     ),
+  );
+}
+
+class _PrimeirosRegistros extends StatelessWidget {
+  const _PrimeirosRegistros({
+    required this.nome,
+    required this.criados,
+    required this.criar,
+    required this.conversar,
+    required this.abrirRealidade,
+  });
+
+  final String nome;
+  final Set<TipoRegistro> criados;
+  final ValueChanged<TipoRegistro> criar;
+  final VoidCallback conversar;
+  final VoidCallback abrirRealidade;
+
+  @override
+  Widget build(BuildContext context) => ColunaCentral(
+    largura: 720,
+    children: [
+      PainelCosmos(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(
+              Icons.check_circle_outline_rounded,
+              color: ciano,
+              size: 36,
+            ),
+            const SizedBox(height: 12),
+            Text(nome, style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 8),
+            const Text('Sua realidade foi criada. Escolha como começar.'),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      for (final (tipo, titulo, descricao) in const [
+        (
+          TipoRegistro.historia,
+          'Escrever uma história',
+          'Narre um acontecimento desta realidade.',
+        ),
+        (
+          TipoRegistro.memoria,
+          'Registrar uma memória',
+          'Guarde um fato ou uma lembrança que importa.',
+        ),
+      ]) ...[
+        Card(
+          child: ListTile(
+            leading: Icon(tipo.icone, color: violeta),
+            title: Text(titulo),
+            subtitle: Text(
+              criados.contains(tipo)
+                  ? 'Registro salvo nesta realidade.'
+                  : descricao,
+            ),
+            trailing: Icon(
+              criados.contains(tipo)
+                  ? Icons.check_rounded
+                  : Icons.chevron_right_rounded,
+            ),
+            onTap: () => criar(tipo),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.forum_outlined, color: violeta),
+          title: const Text('Conversar com meu Eu Paralelo'),
+          subtitle: const Text('Abra as conversas desta realidade.'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: conversar,
+        ),
+      ),
+      const SizedBox(height: 16),
+      FilledButton.tonal(
+        onPressed: abrirRealidade,
+        child: const Text('Abrir minha realidade'),
+      ),
+    ],
   );
 }

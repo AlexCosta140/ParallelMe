@@ -10,6 +10,7 @@ import 'cosmos.dart';
 import 'editor_vida.dart';
 import 'missoes.dart';
 import 'notificacoes.dart';
+import 'primeiros_passos.dart';
 import 'realidade.dart';
 import 'sugestao_realidade.dart';
 
@@ -39,13 +40,18 @@ class _MultiversoTelaState extends State<MultiversoTela> {
     if (aba != 0) _recarregarConta();
   }
 
-  Future<void> _abrir(String vidaId, String usuarioId) async {
+  Future<void> _abrir(
+    String vidaId,
+    String usuarioId, {
+    bool primeira = false,
+  }) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RealidadeTela(
           api: widget.api,
           vidaId: vidaId,
           usuarioId: usuarioId,
+          apresentarPrimeirosRegistros: primeira,
         ),
       ),
     );
@@ -71,17 +77,23 @@ class _MultiversoTelaState extends State<MultiversoTela> {
     );
   }
 
-  Future<void> _criar(String usuarioId, {bool assistida = false}) async {
+  Future<void> _criar(
+    String usuarioId, {
+    bool assistida = false,
+    bool primeira = false,
+  }) async {
     final id = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => assistida
+        builder: (_) => primeira
+            ? PrimeiraRealidadeTela(api: widget.api)
+            : assistida
             ? SugestaoRealidadeTela(api: widget.api)
             : EditorVidaTela(api: widget.api),
       ),
     );
     if (id == null || !mounted) return;
     _recarregarVidas();
-    await _abrir(id, usuarioId);
+    await _abrir(id, usuarioId, primeira: primeira);
   }
 
   Future<void> _lixeira() async {
@@ -97,7 +109,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       futuro: _conta,
       recarregar: _recarregarConta,
       montar: (conta) => switch (_aba) {
-        0 => _multiverso(objeto(conta['perfil'])),
+        0 => _multiverso(conta),
         1 => MissoesPainel(api: widget.api),
         2 => NotificacoesPainel(api: widget.api),
         _ => ContaPainel(
@@ -185,20 +197,33 @@ class _MultiversoTelaState extends State<MultiversoTela> {
     );
   }
 
-  Widget _multiverso(Dados perfil) => Leitura(
+  Widget _multiverso(Dados conta) => Leitura(
     futuro: _vidas,
     recarregar: _recarregarVidas,
     montar: (dados) {
+      final perfil = objeto(conta['perfil']);
+      final onboarding = conta['onboarding'];
       final vidas = lista(dados['vidas']);
       final capacidade = objeto(dados['capacidade']);
       final total = capacidade['limiteTotal'] as int?;
       final usadas = capacidade['vidasUtilizadas'] as int?;
       final podeCriar = capacidade['podeCriarVida'] == true;
+      final primeira = vidas.isEmpty && (usadas ?? 0) == 0;
       final usuarioId = perfil['usuarioId'] as String;
       final unidade = vidas.length == 1 ? 'realidade' : 'realidades';
       return ColunaCentral(
         children: [
           _Observatorio(nome: perfil['nome'] as String),
+          if (onboarding is Dados &&
+              onboarding['concluido'] != true &&
+              lista(onboarding['etapas']).isNotEmpty) ...[
+            const SizedBox(height: 14),
+            CartaoPrimeirosPassos(
+              api: widget.api,
+              progresso: onboarding,
+              aoVoltar: _recarregarConta,
+            ),
+          ],
           const SizedBox(height: 25),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -247,31 +272,22 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     icon: const Icon(Icons.category_outlined),
                     label: const Text('Categorias'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: podeCriar ? () => _criar(usuarioId, assistida: true) : null,
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    label: const Text('Imaginar realidade'),
-                  ),
-                  if (vidas.isEmpty && podeCriar)
-                    TextButton.icon(
-                      onPressed: () async {
-                        final id = await Navigator.of(context).push<String>(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                GuiaPrimeiraRealidade(api: widget.api),
-                          ),
-                        );
-                        if (!mounted || id == null) return;
-                        _recarregarVidas();
-                        await _abrir(id, usuarioId);
-                      },
-                      icon: const Icon(Icons.explore_outlined),
-                      label: const Text('Começar com um guia'),
+                  if (!primeira)
+                    OutlinedButton.icon(
+                      onPressed: podeCriar
+                          ? () => _criar(usuarioId, assistida: true)
+                          : null,
+                      icon: const Icon(Icons.auto_awesome_outlined),
+                      label: const Text('Imaginar realidade'),
                     ),
                   FilledButton.icon(
-                    onPressed: podeCriar ? () => _criar(usuarioId) : null,
+                    onPressed: podeCriar
+                        ? () => _criar(usuarioId, primeira: primeira)
+                        : null,
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Nova realidade'),
+                    label: Text(
+                      primeira ? 'Criar primeira realidade' : 'Nova realidade',
+                    ),
                   ),
                 ],
               ),
