@@ -132,6 +132,14 @@ class _AjudaTelaState extends State<AjudaTela> {
                       child: const Text('Pesquisar'),
                     ),
                     OutlinedButton.icon(
+                      onPressed: () => _abrir<void>(
+                        context,
+                        _CategoriasAjudaTela(api: widget.api),
+                      ),
+                      icon: const Icon(Icons.folder_open_rounded),
+                      label: const Text('Explorar por assunto'),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: () =>
                           _abrir<void>(context, _ChamadosTela(api: widget.api)),
                       icon: const Icon(Icons.support_agent_rounded),
@@ -145,23 +153,99 @@ class _AjudaTelaState extends State<AjudaTela> {
         ),
         const SizedBox(height: 16),
       ],
-      montar: (itens) => _lista(
-        itens,
-        (item) => ListTile(
-          leading: const Icon(Icons.article_outlined),
-          title: Text(item['titulo'] as String),
-          subtitle: item['resumo'] == null
-              ? null
-              : Text(item['resumo'] as String),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _abrir<void>(
-            context,
-            _ArtigoTela(api: widget.api, slug: item['slug'] as String),
+      montar: (itens) =>
+          _lista(itens, (item) => _entradaArtigo(context, widget.api, item)),
+    ),
+  );
+}
+
+Widget _entradaArtigo(BuildContext context, ParallelMeApi api, Dados item) =>
+    ListTile(
+      leading: const Icon(Icons.article_outlined),
+      title: Text(item['titulo'] as String),
+      subtitle: switch (item['resumo']) {
+        final String resumo when resumo.isNotEmpty => Text(resumo),
+        _ => null,
+      },
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => _abrir<void>(
+        context,
+        _ArtigoTela(api: api, slug: item['slug'] as String),
+      ),
+    );
+
+class _CategoriasAjudaTela extends StatefulWidget {
+  const _CategoriasAjudaTela({required this.api});
+  final ParallelMeApi api;
+
+  @override
+  State<_CategoriasAjudaTela> createState() => _CategoriasAjudaTelaState();
+}
+
+class _CategoriasAjudaTelaState extends State<_CategoriasAjudaTela> {
+  late Future<List<Dados>> _dados = _carregar();
+  Future<List<Dados>> _carregar() => widget.api.listar('$_suporte/categorias');
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Assuntos da Central de Ajuda')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: () => setState(() => _dados = _carregar()),
+      montar: (categorias) => ColunaCentral(
+        largura: 760,
+        children: [
+          if (categorias.isEmpty)
+            const Aviso('Nenhum assunto disponível no momento.'),
+          _lista(
+            categorias,
+            (categoria) => ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: Text(categoria['nome'] as String),
+              subtitle: switch (categoria['descricao']) {
+                final String texto when texto.isNotEmpty => Text(texto),
+                _ => null,
+              },
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _abrir<void>(
+                context,
+                _ArtigosAssuntoTela(api: widget.api, categoria: categoria),
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     ),
   );
+}
+
+class _ArtigosAssuntoTela extends StatelessWidget {
+  const _ArtigosAssuntoTela({required this.api, required this.categoria});
+
+  final ParallelMeApi api;
+  final Dados categoria;
+
+  @override
+  Widget build(BuildContext context) {
+    final nome = categoria['nome'] as String;
+    final descricao = categoria['descricao'];
+    return Scaffold(
+      appBar: AppBar(title: Text(nome)),
+      body: ListaPaginada(
+        api: api,
+        rota: '$_suporte/artigos?categoria=${categoria['categoriaSuporteId']}',
+        vazia: 'Ainda não há artigos publicados neste assunto.',
+        cabecalho: [
+          if (descricao is String && descricao.isNotEmpty) ...[
+            PainelCosmos(child: Text(descricao)),
+            const SizedBox(height: 14),
+          ],
+        ],
+        montar: (itens) =>
+            _lista(itens, (item) => _entradaArtigo(context, api, item)),
+      ),
+    );
+  }
 }
 
 Widget _lista(List<Dados> itens, Widget Function(Dados) montar) => Column(
@@ -208,11 +292,29 @@ class _ArtigoTelaState extends State<_ArtigoTela> {
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => _ArtigosRelacionados(api: widget.api, slug: widget.slug),
+                builder: (_) =>
+                    _ArtigosRelacionados(api: widget.api, slug: widget.slug),
               ),
             ),
             icon: const Icon(Icons.auto_stories_outlined),
             label: const Text('Artigos relacionados'),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () async {
+              final id = await _abrir<String>(
+                context,
+                _FormularioChamado(api: widget.api),
+              );
+              if (id != null && context.mounted) {
+                await _abrir<void>(
+                  context,
+                  _ChamadoTela(api: widget.api, id: id),
+                );
+              }
+            },
+            icon: const Icon(Icons.support_agent_rounded),
+            label: const Text('Ainda preciso de ajuda'),
           ),
         ],
       ),
@@ -247,18 +349,10 @@ class _ArtigosRelacionadosState extends State<_ArtigosRelacionados> {
         children: [
           if (artigos.isEmpty)
             const Aviso('Nenhum outro artigo publicado nesta categoria.'),
-          for (final artigo in artigos)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: Text(artigo['titulo'] as String),
-                subtitle: artigo['resumo'] is String ? Text(artigo['resumo'] as String) : null,
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                  builder: (_) => _ArtigoTela(api: widget.api, slug: artigo['slug'] as String),
-                )),
-              ),
-            ),
+          _lista(
+            artigos,
+            (artigo) => _entradaArtigo(context, widget.api, artigo),
+          ),
         ],
       ),
     ),
@@ -383,7 +477,6 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
                   'Protocolo ${item['numeroProtocolo']} · ${_status(item['status'])}',
                 ),
                 const SizedBox(height: 10),
-                const SizedBox(height: 8),
                 SelectableText(item['descricaoInicial'] as String),
                 const SizedBox(height: 10),
                 OutlinedButton(
@@ -417,29 +510,124 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
             title: Text(
               '${_status(mensagem['tipoAutor'])} · ${horarioFormatado(context, mensagem['dataCriacao'] as String)}',
             ),
-            subtitle: SelectableText(mensagem['mensagem'] as String),
-            trailing: mensagem['tipoAutor'] == 'USUARIO' &&
-                    item['status'] != 'ENCERRADO' && item['status'] != 'RESOLVIDO' &&
-                    mensagem['mensagemChamadoId'] is String
-                ? IconButton(
-                    tooltip: 'Anexar à mensagem',
-                    icon: const Icon(Icons.attach_file_rounded),
-                    onPressed: () => _abrir<bool>(
-                      context,
-                      EnviarAnexoChamadoTela(
-                        api: widget.api,
-                        rota: '$_rota/anexos',
-                        atendimento: false,
-                        mensagemId: mensagem['mensagemChamadoId'] as String,
-                      ),
-                    ),
-                  )
-                : null,
+            subtitle: Text(
+              mensagem['mensagem'] as String,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _abrir<void>(
+              context,
+              _MensagemChamadoTela(
+                api: widget.api,
+                rota: _rota,
+                chamado: item,
+                mensagem: mensagem,
+              ),
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+class _MensagemChamadoTela extends StatelessWidget {
+  const _MensagemChamadoTela({
+    required this.api,
+    required this.rota,
+    required this.chamado,
+    required this.mensagem,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados chamado;
+  final Dados mensagem;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = mensagem['mensagemChamadoId'];
+    final permiteAnexo =
+        const {
+          'ABERTO',
+          'EM_ATENDIMENTO',
+          'AGUARDANDO_USUARIO',
+        }.contains(chamado['status']) &&
+        mensagem['tipoAutor'] == 'USUARIO';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mensagem do chamado')),
+      body: ColunaCentral(
+        largura: 760,
+        children: [
+          Text(
+            chamado['assunto'] as String,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          Text('Protocolo ${chamado['numeroProtocolo']}'),
+          const SizedBox(height: 14),
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  mensagem['tipoAutor'] == 'USUARIO'
+                      ? 'Você'
+                      : _status(mensagem['tipoAutor']),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  horarioFormatado(context, mensagem['dataCriacao'] as String),
+                ),
+                const Divider(height: 26),
+                SelectableText(mensagem['mensagem'] as String),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (permiteAnexo && id is String)
+                FilledButton.tonalIcon(
+                  onPressed: () async {
+                    final enviou = await _abrir<bool>(
+                      context,
+                      EnviarAnexoChamadoTela(
+                        api: api,
+                        rota: '$rota/anexos',
+                        atendimento: false,
+                        mensagemId: id,
+                      ),
+                    );
+                    if (enviou == true && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Anexo enviado.')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.attach_file_rounded),
+                  label: const Text('Anexar a esta mensagem'),
+                ),
+              OutlinedButton.icon(
+                onPressed: () => _abrir<void>(
+                  context,
+                  AnexosChamadoTela(
+                    api: api,
+                    rotaChamado: rota,
+                    status: chamado['status'] as String?,
+                  ),
+                ),
+                icon: const Icon(Icons.folder_open_rounded),
+                label: const Text('Ver anexos do chamado'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Categorias extends StatelessWidget {
