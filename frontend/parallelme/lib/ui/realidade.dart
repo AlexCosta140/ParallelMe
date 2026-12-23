@@ -89,6 +89,19 @@ class _RealidadeTelaState extends State<RealidadeTela> {
     }
   }
 
+  void _prepararConversa(Dados vida) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PrepararConversaTela(
+          api: widget.api,
+          vidaId: widget.vidaId,
+          vidaNome: vida['nome'] as String,
+          usuarioId: widget.usuarioId,
+        ),
+      ),
+    );
+  }
+
   void _abrirConversas(Dados vida, bool edita) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -123,7 +136,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
             nome: vida['nome'] as String,
             criados: _registrosCriados,
             criar: (tipo) => _criarPrimeiroRegistro(tipo, dados),
-            conversar: () => _abrirConversas(vida, edita),
+            conversar: () => _prepararConversa(vida),
             abrirRealidade: () =>
                 setState(() => _apresentarPrimeirosRegistros = false),
           );
@@ -527,7 +540,7 @@ class _PrimeirosRegistros extends StatelessWidget {
         child: ListTile(
           leading: const Icon(Icons.forum_outlined, color: violeta),
           title: const Text('Conversar com meu Eu Paralelo'),
-          subtitle: const Text('Abra as conversas desta realidade.'),
+          subtitle: const Text('Prepare a primeira pergunta para esta realidade.'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: conversar,
         ),

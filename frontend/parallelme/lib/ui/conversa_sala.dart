@@ -49,6 +49,7 @@ class ConversaSala extends StatefulWidget {
     required this.edita,
     required this.vidaNome,
     this.pontoPesquisa,
+    this.rascunhoInicial = '',
   });
 
   final ParallelMeApi api;
@@ -57,6 +58,7 @@ class ConversaSala extends StatefulWidget {
   final bool proprietaria;
   final bool edita;
   final String vidaNome;
+  final String rascunhoInicial;
   final ({String mensagemId, int numeroSequencial})? pontoPesquisa;
 
   @override
@@ -72,7 +74,7 @@ class _Pedido {
 }
 
 class _ConversaSalaState extends State<ConversaSala> {
-  final _texto = TextEditingController();
+  late final _texto = TextEditingController(text: widget.rascunhoInicial);
   final _rolagem = ScrollController();
   late Dados _item = {...widget.item};
   final _mensagens = <Dados>[];
@@ -168,6 +170,20 @@ class _ConversaSalaState extends State<ConversaSala> {
     } finally {
       if (mounted && leitura == _leitura) setState(() => _buscando = false);
     }
+  }
+
+  Future<void> _modoSimulacao() async {
+    if (!_podeEditar || !_livre || _buscando) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _ModoSimulacaoTela(
+          api: widget.api,
+          rota: widget.rota,
+          habilitada: _simulacaoHabilitada,
+        ),
+      ),
+    );
+    if (mounted) await _historico();
   }
 
   void _enviar() {
@@ -610,10 +626,12 @@ class _ConversaSalaState extends State<ConversaSala> {
                 if (_podeEnviar || (_abriu && _pedido != null))
                   _compositor()
                 else if (_podeEditar && _pedido == null)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(14, 4, 14, 14),
-                    child: Aviso(
-                      'A simulação precisa estar ativa na API para enviar mensagens.',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                    child: OutlinedButton.icon(
+                      onPressed: _buscando ? null : _modoSimulacao,
+                      icon: const Icon(Icons.science_outlined),
+                      label: const Text('Consultar disponibilidade da simulação'),
                     ),
                   )
                 else if (_abriu && !_noResultado)
@@ -644,13 +662,10 @@ class _ConversaSalaState extends State<ConversaSala> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.science_outlined, size: 16, color: violeta),
-                SizedBox(width: 6),
-                Text('Simulação local'),
-              ],
+            TextButton.icon(
+              onPressed: _livre && !_buscando ? _modoSimulacao : null,
+              icon: const Icon(Icons.science_outlined, size: 16),
+              label: const Text('Simulação local'),
             ),
             const SizedBox(height: 8),
             if (_pedido case final _Pedido pedido) ...[
@@ -713,6 +728,92 @@ class _ConversaSalaState extends State<ConversaSala> {
           ],
         ),
       ),
+    ),
+  );
+}
+
+class _ModoSimulacaoTela extends StatefulWidget {
+  const _ModoSimulacaoTela({
+    required this.api,
+    required this.rota,
+    required this.habilitada,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final bool habilitada;
+
+  @override
+  State<_ModoSimulacaoTela> createState() => _ModoSimulacaoTelaState();
+}
+
+class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
+  late bool _habilitada = widget.habilitada;
+  bool _consultando = false;
+  String? _erro;
+
+  Future<void> _consultar() async {
+    if (_consultando) return;
+    setState(() {
+      _consultando = true;
+      _erro = null;
+    });
+    try {
+      final resultado = objeto(
+        await widget.api.consultar(
+          rotaComCompartilhamento('${widget.rota}/mensagens', null, {
+            'maisRecentes': 'true',
+            'informarSimulacao': 'true',
+          }),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _habilitada = resultado['simulacaoHabilitada'] == true;
+      });
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _consultando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Modo de simulação')),
+    body: ColunaCentral(
+      largura: 680,
+      children: [
+        PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.science_outlined, color: violeta, size: 34),
+              const SizedBox(height: 12),
+              Text(
+                _habilitada ? 'Simulação ativa' : 'Simulação indisponível',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _habilitada
+                    ? 'O servidor gera respostas de teste para esta conversa.'
+                    : 'O servidor precisa habilitar a simulação para liberar o envio.',
+              ),
+              if (_erro case final String erro) ...[
+                const SizedBox(height: 12),
+                Aviso(erro, erro: true),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        AcaoPrincipal(
+          'Verificar na API',
+          ocupado: _consultando,
+          acao: _consultar,
+        ),
+      ],
     ),
   );
 }

@@ -8,6 +8,170 @@ import 'funcionalidades_usuario.dart';
 
 part 'pastas_conversas.dart';
 
+Future<Dados> _criarConversa(
+  ParallelMeApi api,
+  String rota,
+  String usuarioId,
+) async => {
+  ...objeto(await api.gravar('POST', rota, {})),
+  'iniciadaPorUsuarioId': usuarioId,
+  'statusConversa': 1,
+};
+
+class PrepararConversaTela extends StatefulWidget {
+  const PrepararConversaTela({
+    super.key,
+    required this.api,
+    required this.vidaId,
+    required this.vidaNome,
+    required this.usuarioId,
+  });
+
+  final ParallelMeApi api;
+  final String vidaId;
+  final String vidaNome;
+  final String usuarioId;
+
+  @override
+  State<PrepararConversaTela> createState() => _PrepararConversaTelaState();
+}
+
+class _PrepararConversaTelaState extends State<PrepararConversaTela> {
+  static const _sugestoes = [
+    (
+      'Conhecer meu Eu Paralelo',
+      'Como você descreveria um dia comum na sua vida?',
+    ),
+    (
+      'Explorar uma escolha',
+      'Que decisão mais mudou o caminho que você seguiu?',
+    ),
+    (
+      'Imaginar um novo passo',
+      'O que você faria primeiro se pudesse mudar algo na sua rotina?',
+    ),
+  ];
+
+  final _pergunta = TextEditingController();
+  bool _criando = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _pergunta.dispose();
+    super.dispose();
+  }
+
+  Future<void> _abrir() async {
+    if (_criando) return;
+    final rascunho = _pergunta.text.trim();
+    setState(() {
+      _criando = true;
+      _erro = null;
+    });
+    try {
+      final rota = 'api/vidas/${widget.vidaId}/conversas';
+      final conversa = await _criarConversa(widget.api, rota, widget.usuarioId);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(
+          builder: (_) => ConversaSala(
+            api: widget.api,
+            rota: '$rota/${conversa['conversaId']}',
+            item: conversa,
+            proprietaria: true,
+            edita: true,
+            vidaNome: widget.vidaNome,
+            rascunhoInicial: rascunho,
+          ),
+        ),
+      );
+    } catch (erro) {
+      if (mounted) {
+        setState(() {
+          _criando = false;
+          _erro = erroVisivel(erro);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_criando,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Preparar conversa')),
+      body: ColunaCentral(
+        largura: 720,
+        children: [
+          Text(widget.vidaNome, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Text(
+            'O que você perguntaria ao seu Eu Paralelo?',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 12),
+          const Aviso(
+            'A pergunta vai para o campo de mensagem. Você decide quando enviar na conversa.',
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (titulo, texto) in _sugestoes)
+                OutlinedButton(
+                  onPressed: _criando
+                      ? null
+                      : () => _pergunta.value = TextEditingValue(
+                          text: texto,
+                          selection: TextSelection.collapsed(
+                            offset: texto.length,
+                          ),
+                        ),
+                  child: Text(titulo),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _pergunta,
+            enabled: !_criando,
+            maxLength: 4000,
+            minLines: 3,
+            maxLines: 7,
+            decoration: const InputDecoration(
+              labelText: 'Pergunta inicial (opcional)',
+            ),
+          ),
+          if (_erro case final String erro) ...[
+            Aviso(erro, erro: true),
+            const SizedBox(height: 12),
+          ],
+          AcaoPrincipal('Abrir conversa', ocupado: _criando, acao: _abrir),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _criando
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => ConversasTela(
+                        api: widget.api,
+                        vidaId: widget.vidaId,
+                        vidaNome: widget.vidaNome,
+                        usuarioId: widget.usuarioId,
+                        edita: true,
+                      ),
+                    ),
+                  ),
+            child: const Text('Ver conversas existentes'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class ConversasTela extends StatefulWidget {
   const ConversasTela({
     super.key,
@@ -107,13 +271,8 @@ class _ConversasTelaState extends State<ConversasTela> {
       _erro = null;
     });
     try {
-      final nova = objeto(await widget.api.gravar('POST', _rota, {}));
-      if (mounted)
-        await _abrir({
-          ...nova,
-          'iniciadaPorUsuarioId': widget.usuarioId,
-          'statusConversa': 1,
-        });
+      final nova = await _criarConversa(widget.api, _rota, widget.usuarioId);
+      if (mounted) await _abrir(nova);
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
     } finally {
