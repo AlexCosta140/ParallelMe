@@ -589,26 +589,20 @@ class _MensagemChamadoTela extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
-              if (permiteAnexo && id is String)
+              if (id is String)
                 FilledButton.tonalIcon(
-                  onPressed: () async {
-                    final enviou = await _abrir<bool>(
-                      context,
-                      EnviarAnexoChamadoTela(
-                        api: api,
-                        rota: '$rota/anexos',
-                        atendimento: false,
-                        mensagemId: id,
-                      ),
-                    );
-                    if (enviou == true && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Anexo enviado.')),
-                      );
-                    }
-                  },
+                  onPressed: () => _abrir<void>(
+                    context,
+                    AnexosChamadoTela(
+                      api: api,
+                      rotaChamado: rota,
+                      status: chamado['status'] as String?,
+                      mensagemId: id,
+                      podeAnexarNaMensagem: permiteAnexo,
+                    ),
+                  ),
                   icon: const Icon(Icons.attach_file_rounded),
-                  label: const Text('Anexar a esta mensagem'),
+                  label: const Text('Ver anexos da mensagem'),
                 ),
               OutlinedButton.icon(
                 onPressed: () => _abrir<void>(

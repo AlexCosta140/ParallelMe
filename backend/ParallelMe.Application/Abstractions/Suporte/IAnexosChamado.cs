@@ -13,7 +13,7 @@ public interface IAnexosChamado
     const int LimiteArquivo = 5 * 1024 * 1024;
 
     Task<ResultadoAnexoChamado<IReadOnlyList<AnexoChamado>>> ListarAsync(Guid usuario, Guid chamado,
-        AcessoAnexoChamado acesso, int pagina, CancellationToken ct);
+        AcessoAnexoChamado acesso, int pagina, CancellationToken ct, Guid? mensagemId = null);
     Task<ResultadoAnexoChamado<ConteudoAnexoChamado>> BaixarAsync(Guid usuario, Guid chamado, Guid anexo,
         AcessoAnexoChamado acesso, CancellationToken ct);
     Task<StatusAnexoChamado> EnviarAsync(Guid usuario, Guid chamado, Guid anexo, Guid? mensagem,

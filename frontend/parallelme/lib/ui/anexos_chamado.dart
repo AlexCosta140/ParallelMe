@@ -17,12 +17,16 @@ class AnexosChamadoTela extends StatefulWidget {
     required this.rotaChamado,
     this.atendimento = false,
     this.status,
+    this.mensagemId,
+    this.podeAnexarNaMensagem = false,
   });
 
   final ParallelMeApi api;
   final String rotaChamado;
   final bool atendimento;
   final String? status;
+  final String? mensagemId;
+  final bool podeAnexarNaMensagem;
 
   @override
   State<AnexosChamadoTela> createState() => _AnexosChamadoTelaState();
@@ -32,6 +36,7 @@ class _AnexosChamadoTelaState extends State<AnexosChamadoTela> {
   int _versao = 0;
   String get _rota => '${widget.rotaChamado}/anexos';
   bool get _podeEnviar =>
+      (widget.mensagemId == null || widget.podeAnexarNaMensagem) &&
       widget.status != 'ENCERRADO' &&
       (widget.atendimento || widget.status != 'RESOLVIDO');
 
@@ -42,6 +47,7 @@ class _AnexosChamadoTelaState extends State<AnexosChamadoTela> {
           api: widget.api,
           rota: _rota,
           atendimento: widget.atendimento,
+          mensagemId: widget.mensagemId,
         ),
       ),
     );
@@ -52,14 +58,24 @@ class _AnexosChamadoTelaState extends State<AnexosChamadoTela> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.atendimento ? 'Anexos do atendimento' : 'Anexos do chamado',
+        widget.mensagemId != null
+            ? 'Anexos da mensagem'
+            : widget.atendimento
+            ? 'Anexos do atendimento'
+            : 'Anexos do chamado',
       ),
     ),
     body: ListaPaginada(
       api: widget.api,
-      rota: _rota,
+      rota: switch (widget.mensagemId) {
+        final String id =>
+          Uri(path: _rota, queryParameters: {'mensagemId': id}).toString(),
+        _ => _rota,
+      },
       versao: _versao,
-      vazia: 'Nenhum anexo disponível neste chamado.',
+      vazia: widget.mensagemId == null
+          ? 'Nenhum anexo disponível neste chamado.'
+          : 'Nenhum arquivo vinculado a esta mensagem.',
       cabecalho: [
         if (_podeEnviar)
           Align(

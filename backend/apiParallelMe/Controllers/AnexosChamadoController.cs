@@ -17,8 +17,9 @@ public sealed class AnexosChamadoController(IAnexosChamado anexos) : ControllerB
     private const string RotaAnexo = "{anexoId:guid}";
 
     [HttpGet]
-    public Task<IActionResult> Listar(Guid chamadoId, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
-        => ListarAsync(chamadoId, Solicitante, pagina, ct);
+    public Task<IActionResult> Listar(Guid chamadoId, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default, [FromQuery] Guid? mensagemId = null)
+        => ListarAsync(chamadoId, Solicitante, pagina, ct, mensagemId);
 
     [HttpGet(RotaAtendimento)]
     public Task<IActionResult> ListarAtendimento(Guid chamadoId, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
@@ -48,11 +49,12 @@ public sealed class AnexosChamadoController(IAnexosChamado anexos) : ControllerB
         [FromForm] Guid? mensagemId, CancellationToken ct)
         => EnviarAsync(chamadoId, anexoId, arquivo, mensagemId, Atendente, ct);
 
-    private async Task<IActionResult> ListarAsync(Guid chamado, AcessoAnexoChamado acesso, int pagina, CancellationToken ct)
+    private async Task<IActionResult> ListarAsync(Guid chamado, AcessoAnexoChamado acesso, int pagina,
+        CancellationToken ct, Guid? mensagemId = null)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
-        var resultado = await anexos.ListarAsync(usuario, chamado, acesso, pagina, ct);
+        var resultado = await anexos.ListarAsync(usuario, chamado, acesso, pagina, ct, mensagemId);
         return resultado.Status == Sucesso ? Ok(resultado.Dados) : Responder(resultado.Status);
     }
 
