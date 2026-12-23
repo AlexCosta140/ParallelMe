@@ -5,6 +5,7 @@ import '../api/uuid.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 
+part 'consultas_financeiras_usuario.dart';
 part 'contratos_adicionais.dart';
 part 'downgrade_plano.dart';
 part 'upgrade_plano.dart';
@@ -82,10 +83,8 @@ class _Assinatura extends StatefulWidget {
 }
 
 class _AssinaturaState extends State<_Assinatura> {
-  static const _caminho = '$_rota/assinatura';
+  static const _caminho = _rotaAssinatura;
   late Future<Dados?> _dados = _carregar();
-  bool _ocupado = false;
-  String? _erro;
 
   Future<Dados?> _carregar() async {
     try {
@@ -96,55 +95,13 @@ class _AssinaturaState extends State<_Assinatura> {
     }
   }
 
-  Future<void> _alterar(bool agendar) async {
-    if (_ocupado) return;
-    final confirmado = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          agendar ? 'Agendar cancelamento?' : 'Desfazer cancelamento?',
-        ),
-        content: Text(
-          agendar
-              ? 'A assinatura ficará disponível até o fim do período vigente.'
-              : 'A assinatura deixará de ter um cancelamento agendado.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Voltar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirmar'),
-          ),
-        ],
+  Future<void> _revisarCancelamento() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _RevisarCancelamentoTela(api: widget.api),
       ),
     );
-    if (!mounted || confirmado != true || _ocupado) return;
-
-    setState(() {
-      _ocupado = true;
-      _erro = null;
-    });
-    try {
-      if (agendar) {
-        await widget.api.gravar('PUT', '$_caminho/cancelamento', {});
-      } else {
-        await widget.api.excluir('$_caminho/cancelamento');
-      }
-      if (mounted) setState(() => _dados = _carregar());
-    } catch (erro) {
-      if (mounted) {
-        setState(
-          () => _erro = erro is ApiFalha && erro.status == 409
-              ? 'O agendamento do cancelamento está indisponível para esta assinatura no momento.'
-              : erroVisivel(erro),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
-    }
+    if (mounted) setState(() => _dados = _carregar());
   }
 
   @override
@@ -156,6 +113,7 @@ class _AssinaturaState extends State<_Assinatura> {
         return ColunaCentral(
           children: [
             const Aviso('Você ainda não tem uma assinatura vigente.'),
+            _atalhoCapacidade(context, widget.api),
             TextButton(
               onPressed: () => DefaultTabController.of(context).animateTo(1),
               child: const Text('Consultar planos'),
@@ -176,6 +134,8 @@ class _AssinaturaState extends State<_Assinatura> {
       return ColunaCentral(
         largura: 780,
         children: [
+          _atalhoCapacidade(context, widget.api),
+          const SizedBox(height: 10),
           PainelCosmos(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,89 +167,75 @@ class _AssinaturaState extends State<_Assinatura> {
                 if (!automatica) ...[
                   const SizedBox(height: 12),
                   FilledButton.tonal(
-                    onPressed: _ocupado
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => _Renovacao(
-                                  api: widget.api,
-                                  assinaturaId:
-                                      assinatura['assinaturaId'] as String,
-                                  nomePlano: assinatura['nomePlano'] as String,
-                                ),
-                              ),
-                            );
-                            if (mounted) setState(() => _dados = _carregar());
-                          },
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => _Renovacao(
+                            api: widget.api,
+                            assinaturaId: assinatura['assinaturaId'] as String,
+                            nomePlano: assinatura['nomePlano'] as String,
+                          ),
+                        ),
+                      );
+                      if (mounted) setState(() => _dados = _carregar());
+                    },
                     child: const Text('Consultar renovação'),
                   ),
                 ],
                 if (!automatica)
                   OutlinedButton.icon(
-                    onPressed: _ocupado
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => _UpgradePlano(
-                                  api: widget.api,
-                                  assinaturaId:
-                                      assinatura['assinaturaId'] as String,
-                                ),
-                              ),
-                            );
-                            if (mounted) setState(() => _dados = _carregar());
-                          },
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => _UpgradePlano(
+                            api: widget.api,
+                            assinaturaId: assinatura['assinaturaId'] as String,
+                          ),
+                        ),
+                      );
+                      if (mounted) setState(() => _dados = _carregar());
+                    },
                     icon: const Icon(Icons.upgrade_rounded),
                     label: const Text('Upgrade de plano'),
                   ),
                 if (!automatica)
                   OutlinedButton.icon(
-                    onPressed: _ocupado
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => _DowngradePlano(
-                                  api: widget.api,
-                                  assinaturaId:
-                                      assinatura['assinaturaId'] as String,
-                                ),
-                              ),
-                            );
-                            if (mounted) setState(() => _dados = _carregar());
-                          },
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => _DowngradePlano(
+                            api: widget.api,
+                            assinaturaId: assinatura['assinaturaId'] as String,
+                          ),
+                        ),
+                      );
+                      if (mounted) setState(() => _dados = _carregar());
+                    },
                     icon: const Icon(Icons.arrow_downward_rounded),
                     label: const Text('Mudar para um plano menor'),
                   ),
                 OutlinedButton.icon(
-                  onPressed: _ocupado
-                      ? null
-                      : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => _VidasAdicionais(api: widget.api),
-                          ),
-                        ),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _VidasAdicionais(api: widget.api),
+                    ),
+                  ),
                   icon: const Icon(Icons.add_circle_outline_rounded),
                   label: const Text('Vidas adicionais'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: _ocupado
-                      ? null
-                      : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                ContratosAdicionaisTela(api: widget.api),
-                          ),
-                        ),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => ContratosAdicionaisTela(api: widget.api),
+                    ),
+                  ),
                   icon: const Icon(Icons.receipt_long_outlined),
                   label: const Text('Contratos adicionais'),
                 ),
                 if (podeAgendar) ...[
                   const SizedBox(height: 12),
                   OutlinedButton(
-                    onPressed: _ocupado ? null : () => _alterar(!agendado),
+                    onPressed: _revisarCancelamento,
                     child: Text(
                       agendado
                           ? 'Desfazer cancelamento'
@@ -300,7 +246,6 @@ class _AssinaturaState extends State<_Assinatura> {
               ],
             ),
           ),
-          if (_erro != null) Aviso(_erro!, erro: true),
         ],
       );
     },
@@ -328,6 +273,19 @@ class _PlanosState extends State<_Planos> {
       children: [
         if (planos.isEmpty)
           const Aviso('Nenhum plano disponível para consulta.'),
+        if (planos.length >= 2) ...[
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    _CompararPlanosTela(api: widget.api, planos: planos),
+              ),
+            ),
+            icon: const Icon(Icons.compare_arrows_rounded),
+            label: const Text('Comparar planos'),
+          ),
+          const SizedBox(height: 12),
+        ],
         for (final plano in planos) ...[
           PainelCosmos(
             child: Column(
@@ -356,6 +314,12 @@ class _PlanosState extends State<_Planos> {
                       context,
                     ).formatDecimal(creditos.toInt()),
                   ),
+                TextButton.icon(
+                  onPressed: () =>
+                      _abrirDetalhePlano(context, widget.api, plano),
+                  icon: const Icon(Icons.info_outline_rounded),
+                  label: const Text('Ver detalhes do plano'),
+                ),
                 if (plano['disponivelParaVenda'] == true &&
                     plano['valorMensal'] != null) ...[
                   const SizedBox(height: 12),
@@ -652,6 +616,15 @@ class _CreditosState extends State<_Creditos> {
             ),
             icon: const Icon(Icons.receipt_long_outlined),
             label: const Text('Histórico de consumo'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _CicloCreditosTela(api: widget.api),
+              ),
+            ),
+            icon: const Icon(Icons.date_range_outlined),
+            label: const Text('Ciclo de créditos'),
           ),
           IconButton(
             onPressed: _atualizar,
