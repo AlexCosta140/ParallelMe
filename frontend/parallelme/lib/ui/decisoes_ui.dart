@@ -265,3 +265,104 @@ class _EditorDecisaoTelaState extends State<EditorDecisaoTela> {
     );
   }
 }
+
+Future<bool> revisarAcao(
+  BuildContext context, {
+  required String titulo,
+  required String item,
+  required String efeito,
+  required String confirmar,
+  required IconData icone,
+  List<(String, String)> dados = const [],
+  Widget? complemento,
+}) async =>
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _RevisaoAcaoTela(
+          titulo: titulo,
+          item: item,
+          efeito: efeito,
+          confirmar: confirmar,
+          icone: icone,
+          dados: dados,
+          complemento: complemento,
+        ),
+      ),
+    ) ==
+    true;
+
+class _RevisaoAcaoTela extends StatelessWidget {
+  const _RevisaoAcaoTela({
+    required this.titulo,
+    required this.item,
+    required this.efeito,
+    required this.confirmar,
+    required this.icone,
+    required this.dados,
+    required this.complemento,
+  });
+
+  final String titulo;
+  final String item;
+  final String efeito;
+  final String confirmar;
+  final IconData icone;
+  final List<(String, String)> dados;
+  final Widget? complemento;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(titulo)),
+      body: ColunaCentral(
+        largura: 720,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icone, size: 34, color: tema.colorScheme.primary),
+                const SizedBox(height: 12),
+                Text(item, style: tema.textTheme.headlineSmall),
+                for (final (rotulo, valor) in dados)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(rotulo, style: tema.textTheme.labelLarge),
+                        const SizedBox(height: 3),
+                        SelectableText(valor),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (complemento case final Widget conteudo) ...[
+            const SizedBox(height: 12),
+            PainelCosmos(child: conteudo),
+          ],
+          const SizedBox(height: 14),
+          Aviso(efeito),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(confirmar),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Voltar'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

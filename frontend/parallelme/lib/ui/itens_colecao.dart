@@ -152,13 +152,21 @@ class _ItemColecaoTelaState extends State<_ItemColecaoTela> {
     if (mounted) _atualizar();
   }
 
-  Future<void> _remover() async {
+  Future<void> _remover(Dados item) async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Remover da coleção?',
-          'O registro continuará na realidade.',
-          'Remover',
+          titulo: 'Remover da coleção',
+          item: item['titulo'] as String,
+          efeito: 'O vínculo será removido desta coleção. '
+              'O registro permanece disponível na realidade.',
+          confirmar: 'Remover da coleção',
+          icone: Icons.bookmark_remove_outlined,
+          dados: [
+            ('Tipo de registro', widget.tipo.nome),
+            if (item['adicionadoEm'] case final String data)
+              ('Adicionado à coleção', horarioFormatado(context, data)),
+          ],
         ) ||
         !mounted ||
         _ocupado)
@@ -210,7 +218,7 @@ class _ItemColecaoTelaState extends State<_ItemColecaoTela> {
                       child: const Text('Editar ordem'),
                     ),
                     TextButton(
-                      onPressed: _ocupado ? null : _remover,
+                      onPressed: _ocupado ? null : () => _remover(item),
                       child: const Text('Remover da coleção'),
                     ),
                   ],

@@ -72,11 +72,18 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
 
   Future<void> _remover(Dados etapa) async {
     if (_ocupada) return;
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Remover etapa?',
-          '“${etapa['titulo']}” será removida desta missão.',
-          'Remover',
+          titulo: 'Remover etapa',
+          item: etapa['titulo'] as String,
+          efeito: 'A etapa será removida e deixará de entrar no progresso da missão.',
+          confirmar: 'Remover etapa',
+          icone: Icons.remove_circle_outline_rounded,
+          dados: [
+            ('Situação', etapa['concluidaEm'] == null ? 'Pendente' : 'Concluída'),
+            if (etapa['prazo'] case final String dia)
+              ('Prazo', prazoFormatado(context, dia)),
+          ],
         ) ||
         !mounted)
       return;
