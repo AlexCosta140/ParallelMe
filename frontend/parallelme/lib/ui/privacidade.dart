@@ -8,6 +8,8 @@ import 'funcionalidades_usuario.dart';
 import 'exportacoes_dados.dart';
 import 'encerramento_conta.dart';
 
+part 'acoes_titular.dart';
+
 const _rota = 'api/privacidade/solicitacoes';
 const _tipos = {
   'CONFIRMACAO': 'Confirmação de tratamento',
@@ -250,6 +252,13 @@ class _SolicitacaoTelaState extends State<_SolicitacaoTela> {
         decoration: InputDecoration(labelText: rotulo),
       );
 
+  Future<void> _abrirAcao(Widget tela) async {
+    final mudou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => tela),
+    );
+    if (mudou == true && mounted) setState(() => _dados = _carregar());
+  }
+
   Widget _detalhe(Dados item) {
     final estado = item['statusSolicitacao'];
     final evento = item['eventoComplementoId'];
@@ -273,18 +282,25 @@ class _SolicitacaoTelaState extends State<_SolicitacaoTela> {
               for (final campo in {
                 'descricaoSolicitacao': 'Descrição',
                 'escopoSolicitacao': 'Dados envolvidos',
-                'respostaTitular': 'Resposta da equipe',
-                'motivoIndeferimento': 'Motivo do indeferimento',
               }.entries)
                 if (item[campo.key] case final String texto
                     when texto.trim().isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  Text(
-                    campo.value,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  Text(campo.value, style: Theme.of(context).textTheme.titleMedium),
                   SelectableText(texto),
                 ],
+              if (_temParecer(item)) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _RespostaTitularTela(item: item),
+                    ),
+                  ),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('Ler resposta da equipe'),
+                ),
+              ],
             ],
           ),
         ),
@@ -292,49 +308,18 @@ class _SolicitacaoTelaState extends State<_SolicitacaoTela> {
         if (_erro != null) Aviso(_erro!, erro: true),
         if (estado == 'AGUARDANDO_TITULAR' &&
             evento is int &&
-            pergunta is String) ...[
-          Aviso(pergunta),
-          const SizedBox(height: 12),
-          Form(
-            key: _form,
-            child: TextFormField(
-              controller: _texto,
-              enabled: !_ocupado,
-              maxLength: 1500,
-              minLines: 2,
-              maxLines: 6,
-              validator: obrigatorio,
-              decoration: const InputDecoration(
-                labelText: 'Resposta ao pedido de complemento',
-              ),
+            pergunta is String)
+          FilledButton.tonal(
+            onPressed: () => _abrirAcao(
+              _ComplementoTitularTela(api: widget.api, item: item, evento: evento, pergunta: pergunta),
             ),
+            child: const Text('Responder pedido de complemento'),
           ),
-          AcaoPrincipal(
-            'Enviar complemento',
-            ocupado: _ocupado,
-            acao: () {
-              if (_form.currentState!.validate())
-                _gravar('$_rota/$_id/complemento', {
-                  'eventoId': evento,
-                  'resposta': _texto.text.trim(),
-                });
-            },
-          ),
-        ],
         if (estado == 'RECEBIDA' || estado == 'AGUARDANDO_TITULAR')
           TextButton(
-            onPressed: _ocupado
-                ? null
-                : () async {
-                    final confirmou = await confirmarAcao(
-                      context,
-                      'Cancelar solicitação?',
-                      'A equipe deixará de analisar este pedido.',
-                      'Cancelar solicitação',
-                    );
-                    if (confirmou && mounted)
-                      await _gravar('$_rota/$_id/cancelar', {});
-                  },
+            onPressed: () => _abrirAcao(
+              _CancelarPedidoTitularTela(api: widget.api, item: item),
+            ),
             child: const Text('Cancelar solicitação'),
           ),
       ],
@@ -352,33 +337,14 @@ class _ConsentimentosTela extends StatefulWidget {
 
 class _ConsentimentosTelaState extends State<_ConsentimentosTela> {
   int _versao = 0;
-  bool _ocupado = false;
-  String? _erro;
 
-  Future<void> _revogar(Dados item) async {
-    final confirmou = await confirmarAcao(
-      context,
-      'Revogar consentimento?',
-      'O consentimento para “${item['nome']}” será revogado.',
-      'Revogar',
+  Future<void> _abrir(Dados item) async {
+    final mudou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _DetalheConsentimentoTela(api: widget.api, item: item),
+      ),
     );
-    if (!confirmou || !mounted || _ocupado) return;
-    setState(() {
-      _ocupado = true;
-      _erro = null;
-    });
-    try {
-      await widget.api.gravar(
-        'POST',
-        'api/privacidade/consentimentos/${item['consentimentoId']}/revogar',
-        {},
-      );
-      if (mounted) setState(() => _versao++);
-    } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
-    }
+    if (mudou == true && mounted) setState(() => _versao++);
   }
 
   @override
@@ -389,24 +355,15 @@ class _ConsentimentosTelaState extends State<_ConsentimentosTela> {
       rota: 'api/privacidade/consentimentos',
       versao: _versao,
       vazia: 'Nenhum consentimento registrado.',
-      cabecalho: [if (_erro != null) Aviso(_erro!, erro: true)],
       montar: (itens) => Column(
         children: [
           for (final item in itens)
             Card(
               child: ListTile(
                 title: Text(item['nome'] as String),
-                subtitle: Text(
-                  (item['statusConsentimento'] as String)
-                      .replaceAll('_', ' ')
-                      .toLowerCase(),
-                ),
-                trailing: item['revogavel'] == true
-                    ? TextButton(
-                        onPressed: _ocupado ? null : () => _revogar(item),
-                        child: const Text('Revogar'),
-                      )
-                    : null,
+                subtitle: Text(_situacaoConsentimento(item)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _abrir(item),
               ),
             ),
         ],

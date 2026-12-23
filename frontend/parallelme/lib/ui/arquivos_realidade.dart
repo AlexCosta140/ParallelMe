@@ -534,63 +534,128 @@ class _LixeiraAnexos extends StatefulWidget {
 
 class _LixeiraAnexosState extends State<_LixeiraAnexos> {
   int _versao = 0;
+
+  Future<void> _abrir(Dados item) async {
+    final restaurou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _RecuperarAnexoTela(
+          api: widget.api,
+          rota: widget.rota,
+          item: item,
+        ),
+      ),
+    );
+    if (restaurou == true && mounted) setState(() => _versao++);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Lixeira de anexos')),
+    body: ListaPaginada(
+      api: widget.api,
+      rota: '${widget.rota}/lixeira',
+      versao: _versao,
+      tamanhoPagina: 20,
+      vazia: 'Nenhum anexo disponível para restauração.',
+      montar: (arquivos) => Column(
+        children: [
+          for (final item in arquivos)
+            Card(
+              child: ListTile(
+                title: Text(item['nomeOriginal'] as String),
+                subtitle: Text(
+                  "Recuperável até ${horarioFormatado(context, item['dataLimiteRestauracao'] as String)}",
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _abrir(item),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _RecuperarAnexoTela extends StatefulWidget {
+  const _RecuperarAnexoTela({
+    required this.api,
+    required this.rota,
+    required this.item,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final Dados item;
+
+  @override
+  State<_RecuperarAnexoTela> createState() => _RecuperarAnexoTelaState();
+}
+
+class _RecuperarAnexoTelaState extends State<_RecuperarAnexoTela> {
   bool _ocupado = false;
   String? _erro;
 
-  Future<void> _restaurar(String id) async {
+  Future<void> _restaurar() async {
     if (_ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
     });
     try {
-      await widget.api.gravar('PUT', '${widget.rota}/lixeira/$id', {});
-      if (mounted) setState(() => _versao++);
+      await widget.api.gravar(
+        'PUT',
+        '${widget.rota}/lixeira/${widget.item['arquivoId']}',
+        {},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Anexo restaurado.')),
+      );
+      Navigator.of(context).pop(true);
     } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
+      if (mounted) setState(() {
+        _ocupado = false;
+        _erro = erroVisivel(erro);
+      });
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_ocupado,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Lixeira de anexos')),
-      body: ListaPaginada(
-        api: widget.api,
-        rota: '${widget.rota}/lixeira',
-        versao: _versao,
-        tamanhoPagina: 20,
-        vazia: 'Nenhum anexo disponível para restauração.',
-        cabecalho: [
-          if (_erro != null) Aviso(_erro!, erro: true),
-          if (_ocupado) const LinearProgressIndicator(),
-        ],
-        montar: (arquivos) => Column(
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Recuperar anexo')),
+        body: ColunaCentral(
+          largura: 680,
           children: [
-            for (final item in arquivos)
-              Card(
-                child: ListTile(
-                  title: Text(item['nomeOriginal'] as String),
-                  subtitle: Text(
-                    "Recuperável até ${horarioFormatado(context, item['dataLimiteRestauracao'] as String)}",
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item['nomeOriginal'] as String,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  trailing: IconButton(
-                    tooltip: 'Restaurar anexo',
-                    onPressed: _ocupado
-                        ? null
-                        : () => _restaurar(item['arquivoId'] as String),
-                    icon: const Icon(Icons.restore_rounded),
-                  ),
-                ),
+                  const SizedBox(height: 8),
+                  Text(formatarBytes(item['tamanhoBytes'] as num)),
+                  Text('Excluído em ${horarioFormatado(context, item['dataExclusao'] as String)}'),
+                  Text('Recuperável até ${horarioFormatado(context, item['dataLimiteRestauracao'] as String)}'),
+                ],
               ),
+            ),
+            if (_erro case final String erro) ...[
+              const SizedBox(height: 12),
+              Aviso(erro, erro: true),
+            ],
+            const SizedBox(height: 12),
+            AcaoPrincipal('Restaurar anexo', ocupado: _ocupado, acao: _restaurar),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _MetadadosAnexo extends StatefulWidget {

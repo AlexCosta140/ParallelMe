@@ -3,12 +3,18 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'realidade.dart';
 
 const _rota = 'api/vidas/categorias';
 
 class CategoriasRealidadesTela extends StatefulWidget {
-  const CategoriasRealidadesTela({super.key, required this.api});
+  const CategoriasRealidadesTela({
+    super.key,
+    required this.api,
+    this.usuarioId,
+  });
   final ParallelMeApi api;
+  final String? usuarioId;
 
   @override
   State<CategoriasRealidadesTela> createState() => _CategoriasRealidadesState();
@@ -78,12 +84,25 @@ class _CategoriasRealidadesState extends State<CategoriasRealidadesTela> {
                       descricao,
                   ].join(' · '),
                 ),
-                trailing: item['ehSistema'] == true
-                    ? null
-                    : const Icon(Icons.chevron_right_rounded),
-                onTap: item['ehSistema'] == true
-                    ? null
-                    : () => _abrir(item['categoriaVidaId'] as String),
+                trailing: item['ehSistema'] != true
+                    ? IconButton(
+                        tooltip: 'Editar categoria',
+                        onPressed: () => _abrir(item['categoriaVidaId'] as String),
+                        icon: const Icon(Icons.edit_outlined),
+                      )
+                    : null,
+                onTap: switch (widget.usuarioId) {
+                  final String usuarioId => () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _RealidadesPorCategoriaTela(
+                        api: widget.api,
+                        usuarioId: usuarioId,
+                        categoria: item,
+                      ),
+                    ),
+                  ),
+                  _ => null,
+                },
               ),
             ),
         ],
@@ -267,6 +286,117 @@ class _EditarCategoriaState extends State<_EditarCategoria> {
           ],
         ),
       ),
+    ),
+  );
+}
+
+
+class _RealidadesPorCategoriaTela extends StatefulWidget {
+  const _RealidadesPorCategoriaTela({
+    required this.api,
+    required this.usuarioId,
+    required this.categoria,
+  });
+
+  final ParallelMeApi api;
+  final String usuarioId;
+  final Dados categoria;
+
+  @override
+  State<_RealidadesPorCategoriaTela> createState() =>
+      _RealidadesPorCategoriaTelaState();
+}
+
+class _RealidadesPorCategoriaTelaState extends State<_RealidadesPorCategoriaTela> {
+  bool _inativas = false;
+  int _acesso = 0;
+  late Future<Dados> _dados = _carregar();
+
+  Future<Dados> _carregar() => widget.api.obter(
+    Uri(
+      path: 'api/vidas',
+      queryParameters: {
+        'categoriaVidaId': widget.categoria['categoriaVidaId'] as String,
+        if (_inativas) 'incluirInativas': 'true',
+        if (_acesso == 1) 'somenteProprias': 'true',
+        if (_acesso == 2) 'somenteCompartilhadas': 'true',
+      },
+    ).toString(),
+  );
+
+  void _atualizar() => setState(() => _dados = _carregar());
+
+  Future<void> _abrir(Dados item) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RealidadeTela(
+          api: widget.api,
+          vidaId: item['vidaId'] as String,
+          usuarioId: widget.usuarioId,
+        ),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.categoria['nome'] as String)),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: _atualizar,
+      montar: (dados) {
+        final vidas = lista(dados['vidas']);
+        return ColunaCentral(
+          largura: 780,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (id, titulo) in const [
+                  (0, 'Todas'),
+                  (1, 'Minhas realidades'),
+                  (2, 'Compartilhadas comigo'),
+                ])
+                  ChoiceChip(
+                    label: Text(titulo),
+                    selected: _acesso == id,
+                    onSelected: (_) {
+                      _acesso = id;
+                      _atualizar();
+                    },
+                  ),
+              ],
+            ),
+            SwitchListTile(
+              title: const Text('Mostrar inativas'),
+              value: _inativas,
+              onChanged: (valor) {
+                _inativas = valor;
+                _atualizar();
+              },
+            ),
+            if (vidas.isEmpty) const Aviso('Nenhuma realidade nesta categoria e filtro.'),
+            for (final item in vidas)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.public_rounded, color: ciano),
+                  title: Text(item['nome'] as String),
+                  subtitle: Text(
+                    item['statusVida'] == 2
+                        ? 'Inativa'
+                        : item['souProprietario'] == true
+                        ? 'Minha realidade'
+                        : 'Compartilhada comigo',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _abrir(item),
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }
