@@ -9,6 +9,7 @@ import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 
 part 'historico_registros.dart';
+part 'leitura_registro.dart';
 part 'filtros_registros.dart';
 part 'categorias_registros.dart';
 
@@ -429,6 +430,18 @@ class _RegistroTelaState extends State<RegistroTela> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _LeituraRegistroTela(
+                      tipo: widget.tipo,
+                      item: item,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.menu_book_outlined),
+                label: const Text('Modo leitura'),
+              ),
               if (item['visibilidade'] == 1)
                 OutlinedButton(
                   onPressed: () => Navigator.of(context).push<void>(
