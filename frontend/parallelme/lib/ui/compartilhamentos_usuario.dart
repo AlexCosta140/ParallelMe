@@ -183,6 +183,32 @@ Widget _detalhePartilha(
             },
           ),
         ] else ...[
+          if (item['status'] == 1)
+            _BotaoUsuario('Revogar compartilhamento', () async {
+              final confirmou = await revisarAcao(
+                context,
+                titulo: 'Revogar compartilhamento',
+                item: item['titulo'] as String? ?? 'Conversa compartilhada',
+                efeito: 'Os destinatários perderão acesso a este envio no ParallelMe.',
+                confirmar: 'Revogar acesso',
+                icone: Icons.link_off_rounded,
+                dados: [
+                  ('Formato', modo.titulo),
+                  ('Público', _escopo(item['escopo'])),
+                ],
+              );
+              if (!confirmou || !context.mounted) return;
+              final rotaEnvio = Uri(
+                pathSegments: [
+                  ...Uri.parse(rota).pathSegments.take(4),
+                  item['conversaId'] as String,
+                  'compartilhamentos',
+                  id,
+                ],
+              ).toString();
+              await api.excluir(rotaEnvio);
+              if (context.mounted) await atualizar();
+            }),
           _entrada(
             'Envios desta conversa',
             Icons.outbox_outlined,

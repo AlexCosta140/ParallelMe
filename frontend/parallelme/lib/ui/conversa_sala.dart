@@ -11,6 +11,7 @@ import 'decisoes_ui.dart';
 
 part 'leitura_conversas.dart';
 part 'organizar_conversa.dart';
+part 'enviar_conversa.dart';
 
 String tituloConversa(Dados dados) {
   for (final campo in ['titulo', 'tituloSugerido']) {
@@ -418,6 +419,28 @@ class _ConversaSalaState extends State<ConversaSala> {
     setState(() => _item['categoriaId'] = categoria.isEmpty ? null : categoria);
   }
 
+  Future<void> _compartilhar() async {
+    if (!_podeEditar || !_livre || _compartilhamento != null) return;
+    final caminho = Uri.parse(widget.rota).pathSegments;
+    final enviou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _PrepararCompartilhamentoTela(
+          api: widget.api,
+          rota: '${widget.rota}/compartilhamentos',
+          rotaParticipantes: Uri(
+            pathSegments: [...caminho.take(3), 'participantes'],
+          ).toString(),
+          titulo: tituloConversa(_item),
+        ),
+      ),
+    );
+    if (enviou == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Conversa compartilhada.')),
+      );
+    }
+  }
+
   void _abrir(Widget tela) =>
       Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => tela));
 
@@ -469,6 +492,9 @@ class _ConversaSalaState extends State<ConversaSala> {
                   break;
                 case 'arquivo':
                   _revisarArquivo();
+                  break;
+                case 'compartilhar':
+                  _compartilhar();
                   break;
                 case 'categoria':
                   _classificar();
@@ -536,6 +562,11 @@ class _ConversaSalaState extends State<ConversaSala> {
                   const PopupMenuItem(
                     value: 'sugestoes',
                     child: Text('Sugestões de memória'),
+                  ),
+                if (_podeEditar)
+                  const PopupMenuItem(
+                    value: 'compartilhar',
+                    child: Text('Compartilhar conversa'),
                   ),
                 if (_podeEditar)
                   const PopupMenuItem(
