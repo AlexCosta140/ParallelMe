@@ -196,11 +196,19 @@ class _DetalheConviteTelaState extends State<_DetalheConviteTela> {
 
   Future<void> _revogar() async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Revogar convite?',
-          'O código enviado para ${widget.convite['email']} perderá a validade.',
-          'Revogar',
+          titulo: 'Revisar revogação do convite',
+          item: widget.convite['email'] as String,
+          efeito: 'O código enviado para este endereço perderá a validade.',
+          confirmar: 'Revogar convite',
+          icone: Icons.link_off_rounded,
+          dados: [
+            (
+              'Validade',
+              horarioFormatado(context, widget.convite['expiraEm'] as String),
+            ),
+          ],
         ) ||
         !mounted ||
         _ocupado) {
@@ -436,12 +444,16 @@ class _ResponderConviteTelaState extends State<ResponderConviteTela> {
 
   Future<void> _responder(bool aceitar) async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final token = _token.text.trim();
     if (!aceitar &&
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Recusar convite?',
-          'Este código deixará de poder ser usado para aceitar o convite.',
-          'Recusar',
+          titulo: 'Revisar recusa do convite',
+          item: 'Convite informado',
+          efeito:
+              'Este código deixará de poder ser usado para aceitar o convite.',
+          confirmar: 'Recusar convite',
+          icone: Icons.mail_outline,
         ))
       return;
     if (!mounted || _ocupado) return;
@@ -451,7 +463,7 @@ class _ResponderConviteTelaState extends State<ResponderConviteTela> {
     });
     try {
       await widget.api.gravar('POST', 'api/vidas/convites/responder', {
-        'token': _token.text.trim(),
+        'token': token,
         'aceitar': aceitar,
       });
       if (mounted) {

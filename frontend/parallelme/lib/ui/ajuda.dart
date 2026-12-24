@@ -463,6 +463,7 @@ class _ChamadoTelaState extends State<_ChamadoTela> {
           AtalhosChamadoUsuario(
             api: widget.api,
             rota: _rota,
+            assunto: item['assunto'] as String,
             status: item['status'] as String?,
           ),
           PainelCosmos(

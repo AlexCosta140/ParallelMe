@@ -329,11 +329,14 @@ class _SessoesTelaState extends State<_SessoesTela> {
 
   Future<void> _encerrarTodas() async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Encerrar todas as sessões?',
-          'Você sairá da conta em todos os dispositivos, incluindo este.',
-          'Encerrar todas as sessões',
+          titulo: 'Revisar encerramento de todas as sessões',
+          item: 'Todos os dispositivos conectados',
+          efeito:
+              'Você sairá da conta em todos os dispositivos, incluindo este.',
+          confirmar: 'Encerrar todas as sessões',
+          icone: Icons.devices_outlined,
         ) ||
         !mounted ||
         _ocupado) {
@@ -491,13 +494,20 @@ class _DetalheSessaoTelaState extends State<_DetalheSessaoTela> {
 
   Future<void> _encerrar() async {
     if (_ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Encerrar sessão?',
-          _atual
+          titulo: 'Revisar encerramento de sessão',
+          item: widget.titulo,
+          efeito: _atual
               ? 'Você sairá da conta neste dispositivo.'
               : 'O dispositivo precisará entrar na conta novamente.',
-          'Encerrar sessão',
+          confirmar: 'Encerrar sessão',
+          icone: Icons.devices_outlined,
+          dados: [
+            if (widget.sessao['ultimaAtividade'] case final String data)
+              ('Última atividade', horarioFormatado(context, data)),
+            if (_atual) ('Dispositivo', 'Sessão atual'),
+          ],
         ) ||
         !mounted ||
         _ocupado) {

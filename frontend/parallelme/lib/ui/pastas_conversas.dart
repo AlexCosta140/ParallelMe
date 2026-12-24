@@ -56,13 +56,15 @@ class _PastasConversasState extends State<_PastasConversas> {
   }
 
   Future<void> _excluir(Dados pasta) async {
-    if (!await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Excluir pasta?',
-      'As conversas continuarão na lista geral.',
-      'Excluir pasta',
-    ))
-      return;
+      titulo: 'Revisar exclusão da pasta',
+      item: pasta['nome'] as String,
+      efeito: 'As conversas continuarão na lista geral.',
+      confirmar: 'Excluir pasta',
+      icone: Icons.folder_outlined,
+    );
+    if (!confirmou || !mounted) return;
     await _gravar(
       () => widget.api.excluir("${widget.rota}/${pasta['pastaId']}"),
     );

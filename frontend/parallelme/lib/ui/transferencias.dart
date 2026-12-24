@@ -59,6 +59,7 @@ class _TransferenciasTelaState extends State<TransferenciasTela> {
           api: widget.api,
           rota: _rota,
           participantes: destinos,
+          vidaNome: widget.vidaNome,
         ),
       ),
     );
@@ -266,7 +267,21 @@ class _DetalheTransferenciaTelaState extends State<_DetalheTransferenciaTela> {
       false => 'A propriedade continuará com o titular atual.',
       null => 'O destinatário não poderá mais aceitar esta solicitação.',
     };
-    if (!await confirmarAcao(context, '$nome?', mensagem, nome) ||
+    if (!await revisarAcao(
+          context,
+          titulo: 'Revisar decisão sobre a transferência',
+          item: widget.vidaNome,
+          efeito: mensagem,
+          confirmar: nome,
+          icone: Icons.swap_horiz_rounded,
+          dados: [
+            ('Decisão', nome),
+            ('Solicitação', widget.titulo),
+            if (_destinoAnterior[widget.pedido['destinoProprietarioAtual']]
+                case final String destino when aceitar == true)
+              ('Papel do proprietário anterior', destino),
+          ],
+        ) ||
         !mounted ||
         _ocupado) {
       return;
@@ -394,11 +409,13 @@ class _NovaTransferenciaTela extends StatefulWidget {
     required this.api,
     required this.rota,
     required this.participantes,
+    required this.vidaNome,
   });
 
   final ParallelMeApi api;
   final String rota;
   final List<Dados> participantes;
+  final String vidaNome;
 
   @override
   State<_NovaTransferenciaTela> createState() => _NovaTransferenciaTelaState();
@@ -413,15 +430,22 @@ class _NovaTransferenciaTelaState extends State<_NovaTransferenciaTela> {
 
   Future<void> _enviar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final destinoAtual = _destinoAtual;
     final participante = widget.participantes.firstWhere(
       (p) => p['usuarioId'] == _destinatario,
     );
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Solicitar transferência?',
-          '${participante['nomeExibicao']} poderá assumir a propriedade ao aceitar a solicitação. '
-              '${_destinoAnterior[_destinoAtual]}',
-          'Solicitar',
+          titulo: 'Revisar solicitação de transferência',
+          item: widget.vidaNome,
+          efeito: 'A pessoa selecionada poderá assumir a propriedade ao aceitar a solicitação.',
+          confirmar: 'Solicitar transferência',
+          icone: Icons.swap_horiz_rounded,
+          dados: [
+            ('Novo proprietário', participante['nomeExibicao'] as String),
+            if (_destinoAnterior[destinoAtual] case final String destino)
+              ('Seu papel após o aceite', destino),
+          ],
         ) ||
         !mounted ||
         _ocupado)
@@ -432,8 +456,8 @@ class _NovaTransferenciaTelaState extends State<_NovaTransferenciaTela> {
     });
     try {
       await widget.api.gravar('POST', widget.rota, {
-        'destinatarioId': _destinatario,
-        'destinoProprietarioAtual': _destinoAtual,
+        'destinatarioId': participante['usuarioId'],
+        'destinoProprietarioAtual': destinoAtual,
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {

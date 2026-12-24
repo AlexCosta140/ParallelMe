@@ -302,38 +302,109 @@ Widget _publicoPartilha(
       : 'Destinatários do compartilhamento',
   filtro: candidatos ? null : 'incluirRemovidos',
   rotuloFiltro: candidatos ? null : 'Incluir destinatários removidos',
-  montar: (context, item, atualizar) => PainelCosmos(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          item['nome'] as String,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        _campos(context, item, const {
-          'incluidoEm': 'Incluído em',
-          'removidoEm': 'Removido em',
-        }),
-        if (editavel && (candidatos || item['removidoEm'] == null))
-          _BotaoUsuario(
-            candidatos ? 'Adicionar' : 'Remover acesso',
-            () async {
-              final atual = await api.obter(caminho);
-              final rota = "$caminho/destinatarios/${item['usuarioId']}";
-              await api.gravar(
-                candidatos ? 'PUT' : 'POST',
-                candidatos ? rota : '$rota/remocao',
-                {'versaoPublico': atual['versaoPublico']},
-              );
-              if (context.mounted) atualizar();
-            },
-            confirmar: candidatos
-                ? 'A pessoa selecionada receberá acesso a esta conversa.'
-                : 'O destinatário perderá acesso a este compartilhamento.',
-          ),
-      ],
-    ),
+  montar: (context, item, atualizar) => _entrada(
+    item['nome'] as String,
+    candidatos ? Icons.person_add_alt : Icons.person_outline,
+    () async {
+      await _abrirTela<void>(
+        context,
+        _detalhePessoaPartilha(api, caminho, item, candidatos, editavel),
+      );
+      if (context.mounted) atualizar();
+    },
+    subtitulo: candidatos
+        ? 'Participante elegível'
+        : item['removidoEm'] == null
+        ? 'Incluído na seleção'
+        : 'Removido da seleção',
   ),
+);
+
+Widget _detalhePessoaPartilha(
+  ParallelMeApi api,
+  String caminho,
+  Dados pessoa,
+  bool candidata,
+  bool editavel,
+) => _ConsultaUsuario(
+  api: api,
+  rota: caminho,
+  titulo: 'Acesso da pessoa',
+  montar: (context, valor, _) {
+    final envio = objeto(valor);
+    final nome = pessoa['nome'] as String;
+    final conversa = envio['titulo'] as String? ?? 'Conversa compartilhada';
+    final removido = pessoa['removidoEm'] != null;
+    final ativo = envio['status'] == 1;
+    final individual = envio['escopo'] == 2;
+    final acao = candidata ? 'Adicionar acesso' : 'Remover acesso';
+    final icone = candidata
+        ? Icons.person_add_alt
+        : Icons.person_remove_outlined;
+    return [
+      PainelCosmos(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.person_outline, size: 34, color: ciano),
+            const SizedBox(height: 12),
+            Text(nome, style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            Text(conversa),
+            Text('Público · ${_escopo(envio['escopo'])}'),
+            _campos(context, pessoa, const {
+              'incluidoEm': 'Incluído em',
+              'removidoEm': 'Removido em',
+            }),
+          ],
+        ),
+      ),
+      if (!ativo || !individual)
+        Aviso(
+          !ativo
+              ? 'Este compartilhamento foi revogado.'
+              : 'Este envio acompanha o acesso dos participantes da realidade.',
+        ),
+      if (editavel && ativo && individual && !removido)
+        _BotaoUsuario(acao, () async {
+          final confirmou = await revisarAcao(
+            context,
+            titulo: candidata
+                ? 'Revisar inclusão de acesso'
+                : 'Revisar remoção de acesso',
+            item: nome,
+            efeito: candidata
+                ? 'A pessoa receberá acesso a este envio da conversa.'
+                : 'A pessoa perderá acesso a este envio da conversa.',
+            confirmar: acao,
+            icone: icone,
+            dados: [('Conversa', conversa)],
+          );
+          if (!confirmou || !context.mounted) return;
+          final rota = "$caminho/destinatarios/${pessoa['usuarioId']}";
+          try {
+            await api.gravar(
+              candidata ? 'PUT' : 'POST',
+              candidata ? rota : '$rota/remocao',
+              {'versaoPublico': envio['versaoPublico']},
+            );
+          } on ApiFalha catch (erro) {
+            if (erro.status != 409) rethrow;
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'A alteração não foi aplicada. Confira se o envio continua ativo e mantenha ao menos um destinatário na seleção.',
+                ),
+              ),
+            );
+            Navigator.of(context).pop();
+            return;
+          }
+          if (context.mounted) Navigator.of(context).pop();
+        }),
+    ];
+  },
 );
 
 Widget _historicoPartilha(ParallelMeApi api, String caminho) => _ListaUsuario(
