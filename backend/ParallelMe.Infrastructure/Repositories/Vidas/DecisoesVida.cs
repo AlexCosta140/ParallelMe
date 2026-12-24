@@ -124,9 +124,14 @@ public sealed partial class DecisoesVida(ParallelMeDbContext db) : IDecisoesVida
             """).Where(m => Seguranca.Elegiveis(usuario).Any());
 
     public async Task<IReadOnlyList<MissaoResponse>> ListarMissoesAsync(Guid usuario, byte? status, int pagina,
-        CancellationToken ct, string? filtroPrazo = null)
+        CancellationToken ct, string? filtroPrazo = null, DateTime? conclusaoDe = null, DateTime? conclusaoAntesDe = null)
     {
         var missoes = Missoes(usuario).Where(m => status == null || m.StatusMissao == status);
+        if (conclusaoDe is { } de && conclusaoAntesDe is { } antesDe)
+            return await missoes.Where(m => m.DataConclusao >= de && m.DataConclusao < antesDe)
+                .OrderByDescending(m => m.DataConclusao).ThenBy(m => m.MissaoId)
+                .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
         var ate = hoje.AddDays(7);
         var ordenadas = filtroPrazo switch

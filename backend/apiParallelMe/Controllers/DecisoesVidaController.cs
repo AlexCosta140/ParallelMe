@@ -80,10 +80,20 @@ public sealed class DecisoesVidaController(IDecisoesVida decisoes) : ControllerB
 
     [HttpGet("missoes")]
     public async Task<IActionResult> Missoes([Range(1, 4)] byte? status, [Range(1, 10000)] int pagina = 1,
-        CancellationToken ct = default, [RegularExpression("^(VENCIDO|PROXIMOS_7_DIAS)$")] string? filtroPrazo = null)
-        => Identificar(out var usuario)
-            ? Ok(await decisoes.ListarMissoesAsync(usuario, status, pagina, ct, filtroPrazo))
-            : Unauthorized();
+        CancellationToken ct = default, [RegularExpression("^(VENCIDO|PROXIMOS_7_DIAS)$")] string? filtroPrazo = null,
+        DateTimeOffset? conclusaoDe = null, DateTimeOffset? conclusaoAntesDe = null)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+
+        if (conclusaoDe.HasValue != conclusaoAntesDe.HasValue ||
+            (conclusaoDe is { } de && conclusaoAntesDe is { } ate &&
+            (ate <= de || ate - de > TimeSpan.FromDays(366) || filtroPrazo is not null)))
+            return BadRequest(new { codigo = "MISSAO_PERIODO_INVALIDO" });
+
+        return Ok(await decisoes.ListarMissoesAsync(usuario, status, pagina, ct, filtroPrazo,
+            conclusaoDe?.UtcDateTime, conclusaoAntesDe?.UtcDateTime));
+    }
 
     [HttpGet("missoes/{id:guid}")]
     public async Task<IActionResult> ObterMissao(Guid id, CancellationToken ct)
