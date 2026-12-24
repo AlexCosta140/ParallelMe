@@ -7,6 +7,7 @@ import 'decisoes_ui.dart';
 
 part 'canais_usuario.dart';
 part 'compartilhamentos_usuario.dart';
+part 'editar_publico_conversa.dart';
 part 'conta_suporte_usuario.dart';
 
 typedef _AcaoUsuario = Future<void> Function();
