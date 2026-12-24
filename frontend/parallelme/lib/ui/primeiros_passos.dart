@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 
 const _rota = 'api/usuarios/me/onboarding';
 
@@ -48,13 +49,87 @@ class PrimeirosPassosTela extends StatefulWidget {
 
 class _PrimeirosPassosTelaState extends State<PrimeirosPassosTela> {
   late Future<Dados> _dados = widget.api.obter(_rota);
+  void _atualizar() => setState(() => _dados = widget.api.obter(_rota));
+
+  Future<void> _abrirEtapa(Dados etapa) async {
+    final mudou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _DetalhesPrimeirosPassosTela(api: widget.api, etapa: etapa),
+      ),
+    );
+    if (mudou == true && mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Primeiros passos')),
+    body: Leitura(
+      futuro: _dados,
+      recarregar: _atualizar,
+      montar: (dados) => ColunaCentral(
+        largura: 720,
+        children: [
+          Text(
+            'Seu progresso',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 10),
+          LinearProgressIndicator(
+            value: _progresso(dados),
+            semanticsLabel: 'Progresso dos primeiros passos',
+          ),
+          const SizedBox(height: 8),
+          Text('${(_progresso(dados) * 100).round()}% concluído'),
+          const SizedBox(height: 14),
+          if (lista(dados['etapas']).isEmpty)
+            const Aviso('Nenhuma etapa disponível.'),
+          for (final etapa in lista(dados['etapas'])) _cartaoEtapa(etapa),
+        ],
+      ),
+    ),
+  );
+
+  Widget _cartaoEtapa(Dados etapa) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Card(
+      child: ListTile(
+        leading: const Icon(Icons.task_alt_rounded),
+        title: Text(etapa['nome'] as String),
+        subtitle: Text(_situacaoEtapa(etapa['status'])),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => _abrirEtapa(etapa),
+      ),
+    ),
+  );
+}
+
+String _situacaoEtapa(Object? status) => switch (status) {
+  'CONCLUIDA' => 'Concluída',
+  'IGNORADA' => 'Pulada',
+  'EM_ANDAMENTO' => 'Em andamento',
+  _ => 'Pendente',
+};
+
+class _DetalhesPrimeirosPassosTela extends StatefulWidget {
+  const _DetalhesPrimeirosPassosTela({required this.api, required this.etapa});
+
+  final ParallelMeApi api;
+  final Dados etapa;
+
+  @override
+  State<_DetalhesPrimeirosPassosTela> createState() =>
+      _DetalhesPrimeirosPassosTelaState();
+}
+
+class _DetalhesPrimeirosPassosTelaState
+    extends State<_DetalhesPrimeirosPassosTela> {
   bool _ocupado = false;
   String? _erro;
 
-  void _atualizar() => setState(() => _dados = widget.api.obter(_rota));
-
-  Future<void> _etapa(Dados etapa, String acao) async {
+  Future<void> _aplicar(String acao) async {
     if (_ocupado) return;
+    final etapa = widget.etapa;
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -69,87 +144,87 @@ class _PrimeirosPassosTelaState extends State<PrimeirosPassosTela> {
             'quantidadeReaberturasEsperada': etapa['quantidadeReaberturas'],
         },
       );
-      if (mounted) _atualizar();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
+      if (mounted) {
+        setState(() {
+          _ocupado = false;
+          _erro = erroVisivel(erro);
+        });
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_ocupado,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Primeiros passos')),
-      body: Leitura(
-        futuro: _dados,
-        recarregar: _atualizar,
-        montar: (dados) => ColunaCentral(
-          largura: 720,
-          children: [
-            Text(
-              'Seu progresso',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: _progresso(dados),
-              semanticsLabel: 'Progresso dos primeiros passos',
-            ),
-            const SizedBox(height: 8),
-            Text('${(_progresso(dados) * 100).round()}% concluído'),
-            const SizedBox(height: 14),
-            if (_erro case final String erro) Aviso(erro, erro: true),
-            if (lista(dados['etapas']).isEmpty)
-              const Aviso('Nenhuma etapa disponível.'),
-            for (final etapa in lista(dados['etapas'])) _cartaoEtapa(etapa),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  Widget _cartaoEtapa(Dados etapa) {
+  Widget build(BuildContext context) {
+    final etapa = widget.etapa;
     final status = etapa['status'];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: PainelCosmos(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Detalhes da etapa inicial')),
+        body: ColunaCentral(
+          largura: 680,
           children: [
-            Text(
-              etapa['nome'] as String,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (etapa['descricao'] case final String descricao) Text(descricao),
-            const SizedBox(height: 8),
-            if (status == 'CONCLUIDA')
-              const Chip(label: Text('Concluída'))
-            else if (status == 'IGNORADA')
-              TextButton(
-                onPressed: _ocupado ? null : () => _etapa(etapa, 'REABRIR'),
-                child: const Text('Retomar etapa'),
-              )
-            else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            PainelCosmos(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  FilledButton.tonal(
-                    onPressed: _ocupado
-                        ? null
-                        : () => _etapa(etapa, 'CONCLUIR'),
-                    child: const Text('Marcar como concluída'),
+                  Text(
+                    etapa['nome'] as String,
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                  if (etapa['permitePular'] == true &&
-                      etapa['obrigatoria'] != true)
-                    TextButton(
-                      onPressed: _ocupado ? null : () => _etapa(etapa, 'PULAR'),
-                      child: const Text('Pular etapa'),
-                    ),
+                  const SizedBox(height: 8),
+                  if (etapa['descricao'] case final String descricao)
+                    SelectableText(descricao),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Chip(label: Text(_situacaoEtapa(status))),
+                      Chip(
+                        label: Text(
+                          etapa['obrigatoria'] == true
+                              ? 'Obrigatória'
+                              : 'Opcional',
+                        ),
+                      ),
+                    ],
+                  ),
+                  for (final (campo, rotulo) in const [
+                    ('dataInicio', 'Iniciada em'),
+                    ('dataConclusao', 'Concluída em'),
+                    ('dataIgnorada', 'Pulada em'),
+                    ('dataReabertura', 'Retomada em'),
+                  ])
+                    if (etapa[campo] case final String data)
+                      Text('$rotulo ${horarioFormatado(context, data)}'),
                 ],
               ),
+            ),
+            if (_erro case final String erro) ...[
+              const SizedBox(height: 12),
+              Aviso(erro, erro: true),
+            ],
+            const SizedBox(height: 14),
+            if (status == 'IGNORADA')
+              AcaoPrincipal(
+                'Retomar etapa',
+                ocupado: _ocupado,
+                acao: () => _aplicar('REABRIR'),
+              )
+            else if (status != 'CONCLUIDA') ...[
+              AcaoPrincipal(
+                'Marcar como concluída',
+                ocupado: _ocupado,
+                acao: () => _aplicar('CONCLUIR'),
+              ),
+              if (etapa['permitePular'] == true && etapa['obrigatoria'] != true)
+                TextButton(
+                  onPressed: _ocupado ? null : () => _aplicar('PULAR'),
+                  child: const Text('Pular etapa'),
+                ),
+            ],
           ],
         ),
       ),

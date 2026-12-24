@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'status_servico.dart';
+
+part 'recuperacao_acesso.dart';
+part 'conexao_acesso.dart';
 
 class EntradaFrame extends StatelessWidget {
   const EntradaFrame({
@@ -180,12 +184,7 @@ class _AcessoTelaState extends State<AcessoTela> {
     final email = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => CadastroTela(api: widget.api)),
     );
-    if (mounted && email != null) {
-      setState(() {
-        _email.text = email;
-        _aviso = 'E-mail confirmado. Você já pode entrar.';
-      });
-    }
+    if (mounted && email != null) _preencherEmailConfirmado(email);
   }
 
   Future<void> _confirmar() async {
@@ -195,12 +194,37 @@ class _AcessoTelaState extends State<AcessoTela> {
             ConfirmacaoTela(api: widget.api, email: _email.text.trim()),
       ),
     );
-    if (mounted && email != null) {
-      setState(() {
-        _email.text = email;
-        _aviso = 'E-mail confirmado. Você já pode entrar.';
-      });
-    }
+    if (mounted && email != null) _preencherEmailConfirmado(email);
+  }
+
+  void _preencherEmailConfirmado(String email) => setState(() {
+    _email.text = email;
+    _senha.clear();
+    _codigo.clear();
+    _segundoFator = false;
+    _mostrarSenha = false;
+    _erro = null;
+    _aviso = 'E-mail confirmado. Você já pode entrar.';
+  });
+
+  Future<void> _recuperar() async {
+    final redefinida = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => RecuperacaoTela(
+          api: widget.api,
+          email: _email.text.trim(),
+        ),
+      ),
+    );
+    if (redefinida != true || !mounted) return;
+    setState(() {
+      _senha.clear();
+      _codigo.clear();
+      _segundoFator = false;
+      _mostrarSenha = false;
+      _erro = null;
+      _aviso = 'Senha redefinida. Entre com a nova senha.';
+    });
   }
 
   @override
@@ -347,16 +371,19 @@ class _AcessoTelaState extends State<AcessoTela> {
                     TextButton(
                       onPressed: _ocupado || !widget.api.configurada
                           ? null
-                          : () => Navigator.push<void>(
-                              context,
+                          : _recuperar,
+                      child: const Text('Esqueci a senha'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _ocupado
+                          ? null
+                          : () => Navigator.of(context).push<void>(
                               MaterialPageRoute(
-                                builder: (_) => RecuperacaoTela(
-                                  api: widget.api,
-                                  email: _email.text,
-                                ),
+                                builder: (_) => _ConexaoAcessoTela(api: widget.api),
                               ),
                             ),
-                      child: const Text('Esqueci a senha'),
+                      icon: const Icon(Icons.wifi_tethering_rounded),
+                      label: const Text('Verificar conexão'),
                     ),
                   ],
                 ),
@@ -707,6 +734,12 @@ class _ConfirmacaoTelaState extends State<ConfirmacaoTela> {
           );
       } else {
         await widget.api.confirmarEmail(email, _codigo.text);
+        if (!mounted) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => _EmailConfirmadoTela(email: email),
+          ),
+        );
         if (mounted) Navigator.pop(context, email);
       }
     } catch (erro) {
@@ -765,120 +798,6 @@ class _ConfirmacaoTelaState extends State<ConfirmacaoTela> {
             onPressed: _ocupado ? null : () => _enviar(reenviar: true),
             child: const Text('Enviar novo código'),
           ),
-        ],
-      ),
-    ),
-  );
-}
-
-class RecuperacaoTela extends StatefulWidget {
-  const RecuperacaoTela({super.key, required this.api, this.email = ''});
-  final ParallelMeApi api;
-  final String email;
-
-  @override
-  State<RecuperacaoTela> createState() => _RecuperacaoTelaState();
-}
-
-class _RecuperacaoTelaState extends State<RecuperacaoTela> {
-  late final _email = TextEditingController(text: widget.email);
-  final _token = TextEditingController();
-  final _senha = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  bool _oc = false;
-  bool _redefinindo = false;
-  String? _erro;
-  String? _aviso;
-
-  Future<void> _enviar() async {
-    if (_oc || !_form.currentState!.validate()) return;
-    setState(() {
-      _oc = true;
-      _erro = null;
-    });
-    try {
-      if (_redefinindo) {
-        await widget.api.redefinirSenha(_token.text.trim(), _senha.text);
-        if (mounted) Navigator.maybePop(context);
-      } else {
-        await widget.api.recuperarSenha(_email.text.trim());
-        if (mounted)
-          setState(() {
-            _redefinindo = true;
-            _aviso =
-                'Se a conta puder ser recuperada, o e-mail terá o código de redefinição.';
-          });
-      }
-    } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
-    } finally {
-      if (mounted) setState(() => _oc = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _token.dispose();
-    _senha.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => EntradaFrame(
-    titulo: _redefinindo ? 'Redefina sua senha' : 'Recupere sua conta',
-    voltar: true,
-    child: Form(
-      key: _form,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_aviso != null) ...[Aviso(_aviso!), const SizedBox(height: 12)],
-          if (_redefinindo) ...[
-            TextFormField(
-              controller: _token,
-              enabled: !_oc,
-              maxLength: 64,
-              validator: (text) =>
-                  RegExp(r'^[A-Fa-f0-9]{64}$').hasMatch(text?.trim() ?? '')
-                  ? null
-                  : 'Cole o código de recuperação recebido por e-mail.',
-              decoration: const InputDecoration(
-                labelText: 'Código de recuperação',
-                counterText: '',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _senha,
-              enabled: !_oc,
-              validator: obrigatorio,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Nova senha'),
-            ),
-          ] else
-            TextFormField(
-              controller: _email,
-              enabled: !_oc,
-              validator: _validarEmail,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'E-mail'),
-            ),
-          if (_erro != null) ...[
-            const SizedBox(height: 12),
-            Aviso(_erro!, erro: true),
-          ],
-          const SizedBox(height: 16),
-          AcaoPrincipal(
-            _redefinindo ? 'Redefinir senha' : 'Solicitar recuperação',
-            acao: _enviar,
-            ocupado: _oc,
-          ),
-          if (!_redefinindo)
-            TextButton(
-              onPressed: _oc ? null : () => setState(() => _redefinindo = true),
-              child: const Text('Já tenho um código'),
-            ),
         ],
       ),
     ),
