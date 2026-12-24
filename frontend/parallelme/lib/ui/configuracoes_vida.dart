@@ -45,7 +45,16 @@ class _ConfiguracoesVidaTelaState extends State<ConfiguracoesVidaTela> {
     final mensagem = ativar
         ? 'A realidade voltará a ocupar uma vaga própria. Os participantes ativos terão acesso novamente.'
         : 'A realidade ficará inacessível aos participantes e pedidos de transferência pendentes serão cancelados.';
-    if (!await confirmarAcao(context, '$acao realidade?', mensagem, acao) ||
+    if (!await revisarAcao(
+          context,
+          titulo: '$acao realidade',
+          item: dados['nome'] as String,
+          efeito: mensagem,
+          confirmar: acao,
+          icone: ativar
+              ? Icons.play_circle_outline
+              : Icons.pause_circle_outline,
+        ) ||
         !mounted ||
         _ocupado)
       return;

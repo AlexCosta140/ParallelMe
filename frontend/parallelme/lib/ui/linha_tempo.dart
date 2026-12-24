@@ -281,11 +281,13 @@ class _MarcoTelaState extends State<_MarcoTela> {
   Future<void> _gravar({bool excluir = false}) async {
     if (_ocupado || (!excluir && !_form.currentState!.validate())) return;
     if (excluir &&
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Excluir marco pessoal?',
-          'O marco será removido da linha do tempo.',
-          'Excluir marco',
+          titulo: 'Excluir marco pessoal',
+          item: _titulo.text.trim(),
+          efeito: 'O marco será removido da linha do tempo.',
+          confirmar: 'Excluir marco',
+          icone: Icons.flag_outlined,
         ))
       return;
     if (!mounted || _ocupado) return;

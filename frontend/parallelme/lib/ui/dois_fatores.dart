@@ -89,6 +89,21 @@ class _DoisFatoresTelaState extends State<DoisFatoresTela> {
 
   Future<void> _alterarAtivo({required bool desativar}) async {
     if (_ocupada) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: desativar
+          ? 'Revisar desativação do autenticador'
+          : 'Revisar novos códigos de recuperação',
+      item: 'Autenticação em dois fatores',
+      efeito: desativar
+          ? 'Os códigos de recuperação perderão a validade. Outros dispositivos precisarão entrar novamente.'
+          : 'Os códigos de recuperação existentes perderão a validade.',
+      confirmar: desativar
+          ? 'Continuar para desativar'
+          : 'Continuar para gerar códigos',
+      icone: Icons.security_outlined,
+    );
+    if (!confirmou || !mounted || _ocupada) return;
     final prova = await _pedirProva(
       context,
       titulo: desativar ? 'Desativar autenticador' : 'Gerar novos códigos',
@@ -122,6 +137,15 @@ class _DoisFatoresTelaState extends State<DoisFatoresTela> {
 
   Future<void> _cancelar(Dados pendente) async {
     if (_ocupada) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar cancelamento da configuração',
+      item: 'Autenticador pendente',
+      efeito: 'A chave pendente deixará de poder ser confirmada.',
+      confirmar: 'Continuar para cancelar',
+      icone: Icons.cancel_outlined,
+    );
+    if (!confirmou || !mounted || _ocupada) return;
     final prova = await _pedirProva(
       context,
       titulo: 'Cancelar configuração',

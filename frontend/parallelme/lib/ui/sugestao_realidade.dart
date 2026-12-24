@@ -39,6 +39,16 @@ class _SugestaoRealidadeTelaState extends State<SugestaoRealidadeTela> {
   Future<void> _gerar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
     final cenario = _cenario.text.trim();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar cenário para simulação',
+      item: 'Sugestão de realidade',
+      efeito: 'O cenário será enviado ao modo de simulação para preparar uma proposta.',
+      confirmar: 'Simular cenário',
+      icone: Icons.auto_awesome_outlined,
+      dados: [('Cenário informado', cenario)],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     if (cenario != _cenarioEnviado || _operacao == null) {
       _cenarioEnviado = cenario;
       _operacao = novoUuid();
@@ -147,11 +157,13 @@ class _RevisaoSugestaoState extends State<_RevisaoSugestao> {
   });
 
   Future<void> _descartar() async {
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Descartar sugestão?',
-      'A sugestão deixará de estar disponível para esta operação.',
-      'Descartar',
+      titulo: 'Descartar sugestão',
+      item: 'Sugestão de realidade',
+      efeito: 'A sugestão deixará de estar disponível para esta operação.',
+      confirmar: 'Descartar',
+      icone: Icons.auto_awesome_outlined,
     );
     if (!confirmou || !mounted || _ocupado) return;
     setState(() {

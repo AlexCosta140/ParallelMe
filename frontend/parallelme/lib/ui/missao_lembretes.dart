@@ -264,6 +264,29 @@ class _EditorLembreteState extends State<EditorLembreteTela> {
       setState(() => _erro = 'Escolha um dia e um horário futuros.');
       return;
     }
+    final instante = _instante;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar horário do lembrete',
+      item: horarioFormatado(context, instante.toIso8601String()),
+      efeito: 'O lembrete será programado para a missão.',
+      confirmar: widget.atual == null
+          ? 'Agendar lembrete'
+          : 'Reagendar lembrete',
+      icone: Icons.schedule_rounded,
+      dados: [
+        ('Fuso horário', nomeFusoPreferido(context)),
+        if (widget.atual?['agendadoEm'] case final String anterior)
+          ('Horário anterior', horarioFormatado(context, anterior)),
+      ],
+    );
+    if (!confirmou || !mounted || _ocupada) return;
+    if (!instante.isAfter(DateTime.now())) {
+      setState(
+        () => _erro = 'O horário escolhido já passou. Escolha outro horário.',
+      );
+      return;
+    }
     setState(() {
       _ocupada = true;
       _erro = null;
@@ -274,7 +297,7 @@ class _EditorLembreteState extends State<EditorLembreteTela> {
         atual == null ? 'POST' : 'PUT',
         atual == null ? widget.rota : '${widget.rota}/${atual['lembreteId']}',
         {
-          'agendadoEm': _instante.toIso8601String(),
+          'agendadoEm': instante.toIso8601String(),
           if (atual != null) 'versao': atual['versao'],
         },
       );

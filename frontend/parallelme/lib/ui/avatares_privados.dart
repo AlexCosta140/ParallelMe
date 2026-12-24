@@ -154,6 +154,15 @@ class _CriarAvatarState extends State<_CriarAvatar> {
 
   Future<void> _gerar(String estilo) async {
     if (_ocupado || !_consentiu) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar geração de avatar',
+      item: 'Avatar privado',
+      efeito: 'A geração usará a foto do seu perfil e seguirá os limites da sua conta.',
+      confirmar: 'Gerar avatar',
+      icone: Icons.face_retouching_natural,
+    );
+    if (!confirmou || !mounted || _ocupado || !_consentiu) return;
     final operacao = _operacoes.putIfAbsent(estilo, novoUuid);
     setState(() {
       _ocupado = true;
@@ -281,11 +290,13 @@ class _DetalheAvatarState extends State<_DetalheAvatar> {
 
   Future<void> _descartar() async {
     if (_descartando) return;
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Descartar avatar?',
-      'O avatar sairá da sua galeria privada.',
-      'Descartar avatar',
+      titulo: 'Descartar avatar',
+      item: 'Avatar selecionado',
+      efeito: 'O avatar sairá da sua galeria privada.',
+      confirmar: 'Descartar avatar',
+      icone: Icons.person_remove_outlined,
     );
     if (!mounted || !confirmou || _descartando) return;
     setState(() {

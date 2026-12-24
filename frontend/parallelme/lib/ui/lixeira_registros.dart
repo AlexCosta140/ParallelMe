@@ -120,6 +120,16 @@ class _RestaurarRegistroState extends State<_RestaurarRegistro> {
   String? _erro;
   Future<void> _restaurar(Dados item) async {
     if (_ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar recuperação do registro',
+      item: item['titulo'] as String? ?? 'Registro na lixeira',
+      efeito:
+          'O registro voltará a aparecer na realidade para quem tiver acesso.',
+      confirmar: 'Restaurar registro',
+      icone: Icons.restore_from_trash_outlined,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

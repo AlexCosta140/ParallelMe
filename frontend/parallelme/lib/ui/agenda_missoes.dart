@@ -184,11 +184,19 @@ class _DetalheLembreteAgendaState extends State<_DetalheLembreteAgenda> {
   }
 
   Future<void> _cancelar(Dados item) async {
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Cancelar lembrete?',
-      'O lembrete deixará de ser enviado.',
-      'Confirmar cancelamento',
+      titulo: 'Cancelar lembrete',
+      item: 'Lembrete da missão',
+      efeito: 'O lembrete deixará de ser enviado.',
+      confirmar: 'Confirmar cancelamento',
+      icone: Icons.notifications_off_outlined,
+      dados: [
+        (
+          'Horário agendado',
+          horarioFormatado(context, item['agendadoEm'] as String),
+        ),
+      ],
     );
     if (!confirmou || !mounted || _ocupada) return;
     setState(() {

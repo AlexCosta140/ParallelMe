@@ -53,6 +53,21 @@ class _ExportarConversaState extends State<ExportarConversaTela> {
     if (_ocupado) return;
     final formato = _formato;
     final trecho = _trecho;
+    if (!previa) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar download da conversa',
+        item: trecho == null ? 'Conversa disponível' : 'Trecho selecionado',
+        efeito: 'O arquivo poderá ser acessado no local onde você o salvar.',
+        confirmar: 'Baixar conversa',
+        icone: Icons.download_outlined,
+        dados: [
+          ('Formato', formato.toUpperCase()),
+          if (trecho != null) ('Mensagens', '${trecho.$1} até ${trecho.$2}'),
+        ],
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     setState(() {
       _ocupado = true;
       _erro = null;

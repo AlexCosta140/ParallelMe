@@ -222,13 +222,29 @@ class _SolicitacaoTelaState extends State<_SolicitacaoTela> {
                   AcaoPrincipal(
                     'Enviar solicitação',
                     ocupado: _ocupado,
-                    acao: () {
-                      if (_form.currentState!.validate())
-                        _gravar(_rota, {
-                          'tipo': _tipo,
-                          'descricao': _texto.text.trim(),
-                          'escopo': _escopo.text.trim(),
-                        });
+                    acao: () async {
+                      if (_ocupado || !_form.currentState!.validate()) return;
+                      final tipo = _tipo;
+                      final descricao = _texto.text.trim();
+                      final escopo = _escopo.text.trim();
+                      final confirmou = await revisarAcao(
+                        context,
+                        titulo: 'Revisar solicitação de privacidade',
+                        item: _tipos[tipo] ?? 'Direito selecionado',
+                        efeito: 'O pedido seguirá para atendimento com os dados apresentados.',
+                        confirmar: 'Enviar solicitação',
+                        icone: Icons.privacy_tip_outlined,
+                        dados: [
+                          if (descricao.isNotEmpty) ('Descrição', descricao),
+                          if (escopo.isNotEmpty) ('Dados envolvidos', escopo),
+                        ],
+                      );
+                      if (!confirmou || !mounted || _ocupado) return;
+                      await _gravar(_rota, {
+                        'tipo': tipo,
+                        'descricao': descricao,
+                        'escopo': escopo,
+                      });
                     },
                   ),
                 ],

@@ -204,12 +204,23 @@ class _AlterarEmailTelaState extends State<_AlterarEmailTela> {
 
   Future<void> _avancar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final novoEmail = _email.text.trim();
+    if (!_confirmar) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar novo endereço de e-mail',
+        item: novoEmail,
+        efeito: 'O código de confirmação será enviado para este endereço.',
+        confirmar: 'Enviar código',
+        icone: Icons.alternate_email_rounded,
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     setState(() {
       _ocupado = true;
       _erro = null;
     });
     try {
-      final novoEmail = _email.text.trim();
       if (_confirmar) {
         await widget.api.confirmarAlteracaoEmail(
           novoEmail,

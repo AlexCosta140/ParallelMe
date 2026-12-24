@@ -210,11 +210,13 @@ class _PedidoTelaState extends State<_PedidoTela> {
                   onPressed: _ocupado
                       ? null
                       : () async {
-                          final aceito = await confirmarAcao(
+                          final aceito = await revisarAcao(
                             context,
-                            'Cancelar pedido?',
-                            'Sua conta permanecerá ativa.',
-                            'Cancelar pedido',
+                            titulo: 'Cancelar pedido',
+                            item: 'Pedido de encerramento da conta',
+                            efeito: 'Sua conta permanecerá ativa.',
+                            confirmar: 'Cancelar pedido',
+                            icone: Icons.person_outline_rounded,
                           );
                           if (aceito && mounted)
                             await _executar(() async {

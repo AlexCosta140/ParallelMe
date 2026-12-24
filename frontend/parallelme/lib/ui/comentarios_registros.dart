@@ -144,6 +144,20 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
 
   Future<void> _moderar(Dados item, String acao) async {
     if (_ocupado) return;
+    if (acao == 'fixacao') {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar fixação do comentário',
+        item: 'Comentário selecionado',
+        efeito: 'O comentário ficará em destaque na discussão do registro.',
+        confirmar: 'Fixar comentário',
+        icone: Icons.push_pin_outlined,
+        dados: [
+          if (item['texto'] case final String texto) ('Comentário', texto),
+        ],
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -169,11 +183,16 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
   }
 
   Future<void> _restaurar(Dados item) async {
-    if (await confirmarAcao(
+    if (await revisarAcao(
           context,
-          'Restaurar comentário?',
-          'O comentário voltará a aparecer para quem tem acesso ao registro.',
-          'Restaurar',
+          titulo: 'Restaurar comentário',
+          item: 'Comentário selecionado',
+          efeito: 'O comentário voltará a aparecer para quem tem acesso ao registro.',
+          confirmar: 'Restaurar',
+          icone: Icons.restore_rounded,
+          dados: [
+            if (item['texto'] case final String texto) ('Comentário', texto),
+          ],
         ) &&
         mounted) {
       await _moderar(item, 'restauracao');

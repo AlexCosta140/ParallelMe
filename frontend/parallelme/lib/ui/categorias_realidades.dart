@@ -92,15 +92,16 @@ class _CategoriasRealidadesState extends State<CategoriasRealidadesTela> {
                       )
                     : null,
                 onTap: switch (widget.usuarioId) {
-                  final String usuarioId => () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => _RealidadesPorCategoriaTela(
-                        api: widget.api,
-                        usuarioId: usuarioId,
-                        categoria: item,
+                  final String usuarioId =>
+                    () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _RealidadesPorCategoriaTela(
+                          api: widget.api,
+                          usuarioId: usuarioId,
+                          categoria: item,
+                        ),
                       ),
                     ),
-                  ),
                   _ => null,
                 },
               ),
@@ -189,11 +190,13 @@ class _EditarCategoriaState extends State<_EditarCategoria> {
 
   Future<void> _alternar(bool ativa) async {
     if (ativa &&
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Desativar categoria?',
-          'Ela deixará de aparecer entre as opções ativas.',
-          'Desativar',
+          titulo: 'Desativar categoria',
+          item: _nome.text.trim(),
+          efeito: 'Ela deixará de aparecer entre as opções ativas.',
+          confirmar: 'Desativar',
+          icone: Icons.category_outlined,
         ))
       return;
     if (!mounted) return;
@@ -287,9 +290,9 @@ class _EditarCategoriaState extends State<_EditarCategoria> {
         ),
       ),
     ),
+
   );
 }
-
 
 class _RealidadesPorCategoriaTela extends StatefulWidget {
   const _RealidadesPorCategoriaTela({

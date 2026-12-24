@@ -193,11 +193,13 @@ class _FotoPerfilTelaState extends State<FotoPerfilTela> {
   }
 
   Future<void> _remover() async {
-    if (!await confirmarAcao(
+    if (!await revisarAcao(
           context,
-          'Remover foto de perfil?',
-          'Sua conta passará a exibir o ícone padrão.',
-          'Remover',
+          titulo: 'Remover foto de perfil',
+          item: 'Foto atual do perfil',
+          efeito: 'Sua conta passará a exibir o ícone padrão.',
+          confirmar: 'Remover',
+          icone: Icons.account_circle_outlined,
         ) ||
         !mounted)
       return;
@@ -248,9 +250,28 @@ class _FotoPerfilTelaState extends State<FotoPerfilTela> {
             AcaoPrincipal(
               'Salvar foto',
               ocupado: _ocupada,
-              acao: () => _executar(
-                () => widget.api.salvarFotoPerfil(preview, png: _png),
-              ),
+              acao: () async {
+                final png = _png;
+                final confirmou = await revisarAcao(
+                  context,
+                  titulo: 'Revisar nova foto de perfil',
+                  item: 'Prévia da foto',
+                  efeito: 'A imagem selecionada substituirá a foto atual.',
+                  confirmar: 'Salvar foto',
+                  icone: Icons.account_circle_outlined,
+                  complemento: Center(
+                    child: _FotoCircular(
+                      tamanho: 148,
+                      bytes: preview,
+                      preview: true,
+                    ),
+                  ),
+                );
+                if (!confirmou || !mounted || _ocupada) return;
+                await _executar(
+                  () => widget.api.salvarFotoPerfil(preview, png: png),
+                );
+              },
             ),
           if (preview != null)
             TextButton(
