@@ -27,6 +27,9 @@ class PesquisaVidaTela extends StatefulWidget {
     required this.usuarioId,
     required this.edita,
     required this.inicio,
+    this.termoInicial,
+    this.recursoInicial,
+    this.periodoInicial,
   });
 
   final ParallelMeApi api;
@@ -35,6 +38,9 @@ class PesquisaVidaTela extends StatefulWidget {
   final String usuarioId;
   final bool edita;
   final Dados inicio;
+  final String? termoInicial;
+  final String? recursoInicial;
+  final DateTimeRange? periodoInicial;
 
   @override
   State<PesquisaVidaTela> createState() => _PesquisaVidaTelaState();
@@ -53,6 +59,28 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
   int _versao = 0;
   bool _abrindo = false;
   String? _erro;
+
+  @override
+  void initState() {
+    super.initState();
+    final termo = widget.termoInicial;
+    if (termo == null) return;
+    _termo.text = termo;
+    _tipo = _TipoPesquisa.values.firstWhere(
+      (tipo) => tipo.name == widget.recursoInicial,
+      orElse: () => _TipoPesquisa.historias,
+    );
+    _de = widget.periodoInicial?.start;
+    _ate = widget.periodoInicial?.end;
+    _consulta = (
+      tipo: _tipo,
+      parametros: {
+        'termo': termo,
+        if (_de case final DateTime de) 'de': diaIso(de),
+        if (_ate case final DateTime ate) 'ate': diaIso(ate),
+      },
+    );
+  }
 
   @override
   void dispose() {

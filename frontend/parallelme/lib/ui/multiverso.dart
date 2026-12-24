@@ -14,6 +14,7 @@ import 'fuso_conta.dart';
 import 'missoes.dart';
 import 'notificacoes.dart';
 import 'primeiros_passos.dart';
+import 'pesquisa_vida.dart';
 import 'preferencias_visuais.dart';
 import 'realidade.dart';
 import 'registros_vida.dart';
@@ -21,6 +22,7 @@ import 'sugestao_realidade.dart';
 
 part 'acoes_rapidas_multiverso.dart';
 part 'atividade_multiverso.dart';
+part 'pesquisa_multiverso.dart';
 
 class MultiversoTela extends StatefulWidget {
   const MultiversoTela({super.key, required this.api});
@@ -240,6 +242,19 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   ),
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Criar e registrar'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _BuscarMultiversoTela(
+                        api: widget.api,
+                        usuario: usuarioId,
+                        vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.search_rounded),
+                  label: const Text('Buscar no Multiverso'),
                 ),
                 for (final (diaria, titulo, icone) in const [
                   (true, 'Pulso do Dia', Icons.bolt_outlined),
