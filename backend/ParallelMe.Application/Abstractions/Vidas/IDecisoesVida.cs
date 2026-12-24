@@ -15,7 +15,7 @@ public interface IDecisoesVida
     Task<(ResultadoDecisao Resultado, Guid Id)> AdicionarAlternativaAsync(Guid usuario, Guid vida, Guid bifurcacao,
         AlternativaRequest dados, CancellationToken ct);
     Task<IReadOnlyList<MissaoResponse>> ListarMissoesAsync(Guid usuario, byte? status, int pagina,
-        CancellationToken ct, string? filtroPrazo = null);
+        CancellationToken ct, string? filtroPrazo = null, DateTime? conclusaoDe = null, DateTime? conclusaoAntesDe = null);
     Task<MissaoResponse?> ObterMissaoAsync(Guid usuario, Guid missao, CancellationToken ct);
     Task<(ResultadoDecisao Resultado, Guid Id)> CriarMissaoAsync(Guid usuario, MissaoRequest dados, CancellationToken ct);
     Task<ResultadoDecisao> AlterarStatusMissaoAsync(Guid usuario, Guid missao,
