@@ -162,7 +162,18 @@ class _CriarChatState extends State<_CriarChat> {
     }
 
     final destinatarios = _selecionados.toList()..sort();
-    final pedido = (_grupo, titulo, destinatarios.join(','));
+    final grupo = _grupo;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar criação do chat',
+      item: grupo ? titulo : 'Chat direto',
+      efeito: 'Somente os participantes adicionados e com acesso à realidade poderão entrar no chat.',
+      confirmar: 'Abrir chat',
+      icone: Icons.forum_outlined,
+      dados: [('Participantes selecionados', destinatarios.length.toString())],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
+    final pedido = (grupo, titulo, destinatarios.join(','));
     if (pedido != _pedido) {
       _pedido = pedido;
       _chave = novoUuid();
@@ -176,8 +187,8 @@ class _CriarChatState extends State<_CriarChat> {
       final dados = objeto(
         await widget.api.gravar('POST', '${widget.rotaVida}/chats', {
           'idempotencia': _chave,
-          'tipo': _grupo ? 'GRUPO' : 'DIRETO',
-          'titulo': _grupo ? titulo : null,
+          'tipo': grupo ? 'GRUPO' : 'DIRETO',
+          'titulo': grupo ? titulo : null,
           'destinatarios': destinatarios,
         }),
       );
@@ -597,26 +608,39 @@ class _MembrosChatState extends State<_MembrosChat> {
         builder: (_) => _AdicionarMembro(disponiveis: disponiveis),
       ),
     );
-    if (mounted && id != null) await _alterar(id, incluir: true);
+    if (!mounted || id == null || _ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar inclusão no chat',
+      item: disponiveis[id] ?? 'Participante selecionado',
+      efeito: 'A pessoa receberá acesso ao chat conforme as permissões da realidade.',
+      confirmar: 'Adicionar ao chat',
+      icone: Icons.person_add_alt,
+    );
+    if (confirmou && mounted) await _alterar(id, incluir: true);
   }
 
   Future<void> _remover(String id, String nome) async {
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Remover $nome?',
-      'A pessoa perderá o acesso ao chat.',
-      'Remover',
+      titulo: 'Revisar remoção da pessoa',
+      item: nome,
+      efeito: 'A pessoa perderá o acesso ao chat.',
+      confirmar: 'Remover',
+      icone: Icons.person_remove_outlined,
     );
     if (mounted && confirmou) await _alterar(id, incluir: false);
   }
 
   Future<void> _sair() async {
     if (_ocupado) return;
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Sair do chat?',
-      'Se voltar a um grupo, você verá apenas as mensagens posteriores ao seu retorno.',
-      'Sair do chat',
+      titulo: 'Sair do chat',
+      item: 'Chat atual',
+      efeito: 'Se voltar a um grupo, você verá apenas as mensagens posteriores ao seu retorno.',
+      confirmar: 'Sair do chat',
+      icone: Icons.exit_to_app_rounded,
     );
     if (!mounted || !confirmou || _ocupado) return;
     setState(() {

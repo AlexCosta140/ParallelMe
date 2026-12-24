@@ -611,6 +611,28 @@ class _EditorRegistroState extends State<_EditorRegistro> {
 
   Future<void> _salvar() async {
     if (_salvando || !_form.currentState!.validate()) return;
+    final novo = widget.existente == null;
+    final eraPrivada = widget.existente?['visibilidade'] == 2;
+    if (novo || eraPrivada != _privada) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: _historia
+            ? 'Revisar visibilidade da história'
+            : 'Revisar visibilidade da memória',
+        item: _titulo.text.trim(),
+        efeito: _privada ? 'O conteúdo ficará disponível para seu autor.' : 'Os participantes com acesso à realidade poderão consultar o conteúdo.',
+        confirmar: 'Salvar registro',
+        icone: _privada ? Icons.lock_outline : Icons.people_outline,
+        dados: [
+          if (!novo)
+            ('Visibilidade atual', eraPrivada ? 'Privada' : 'Compartilhada'),
+          ('Visibilidade ao salvar', _privada ? 'Privada' : 'Compartilhada'),
+          if (classificacoesNarrativas[_classificacao] case final String classe)
+            ('Classificação', classe),
+        ],
+      );
+      if (!confirmou || !mounted || _salvando) return;
+    }
     setState(() {
       _salvando = true;
       _erro = null;

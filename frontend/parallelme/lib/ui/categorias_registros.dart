@@ -131,11 +131,13 @@ class _EditarCategoriaRegistroState extends State<_EditarCategoriaRegistro> {
   Future<void> _gravar({bool desativar = false}) async {
     if (_ocupado || (!desativar && !_form.currentState!.validate())) return;
     if (desativar &&
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Desativar categoria?',
-          'Ela deixará de aparecer entre as opções ativas.',
-          'Desativar',
+          titulo: 'Desativar categoria',
+          item: widget.item?['nome'] as String? ?? 'Categoria selecionada',
+          efeito: 'Ela deixará de aparecer entre as opções ativas.',
+          confirmar: 'Desativar',
+          icone: Icons.category_outlined,
         ))
       return;
     if (!mounted || _ocupado) return;

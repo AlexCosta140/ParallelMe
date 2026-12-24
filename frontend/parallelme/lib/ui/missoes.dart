@@ -275,11 +275,13 @@ class _MissaoTelaState extends State<_MissaoTela> {
       _ => null,
     };
     if (confirmacao != null &&
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          confirmacao.$1,
-          confirmacao.$2,
-          confirmacao.$3,
+          titulo: confirmacao.$1,
+          item: dados['titulo'] as String,
+          efeito: confirmacao.$2,
+          confirmar: confirmacao.$3,
+          icone: Icons.flag_outlined,
         ))
       return;
     if (!mounted || _ocupada) return;

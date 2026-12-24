@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 import 'missoes.dart';
 import 'funcionalidades_usuario.dart';
 
@@ -40,8 +41,18 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
 
   Future<void> _marcarTodas() async {
     if (_ocupado) return;
-    setState(() => _ocupado = true);
     final ate = DateTime.now().toUtc().toIso8601String();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar leitura em lote',
+      item: 'Notificações recebidas até este momento',
+      efeito: 'Essas notificações sairão da lista de não lidas e continuarão disponíveis na caixa de entrada.',
+      confirmar: 'Marcar como lidas',
+      icone: Icons.done_all_rounded,
+      dados: [('Até', horarioFormatado(context, ate))],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
+    setState(() => _ocupado = true);
     try {
       await widget.api.gravar(
         'PUT',
@@ -203,8 +214,26 @@ class _DetalheState extends State<_Detalhe> {
     }
   }
 
-  Future<void> _alterar(String recurso, bool ativar) async {
+  Future<void> _alterar(
+    String recurso,
+    bool ativar, {
+    String titulo = 'Notificação selecionada',
+  }) async {
     if (_ocupado) return;
+    if (recurso == 'arquivo') {
+      final acao = ativar ? 'Arquivar notificação' : 'Desarquivar notificação';
+      final confirmou = await revisarAcao(
+        context,
+        titulo: acao,
+        item: titulo,
+        efeito: ativar
+            ? 'A notificação ficará na lista de arquivadas.'
+            : 'A notificação voltará para a caixa de entrada.',
+        confirmar: acao,
+        icone: ativar ? Icons.archive_outlined : Icons.unarchive_outlined,
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -296,7 +325,11 @@ class _DetalheState extends State<_Detalhe> {
                       OutlinedButton.icon(
                         onPressed: _ocupado
                             ? null
-                            : () => _alterar('arquivo', !arquivada),
+                            : () => _alterar(
+                                'arquivo',
+                                !arquivada,
+                                titulo: item['titulo'] as String,
+                              ),
                         icon: Icon(
                           arquivada
                               ? Icons.unarchive_outlined
@@ -333,6 +366,17 @@ class _AlertasEmailState extends State<_AlertasEmail> {
 
   Future<void> _alterar(bool inscrever) async {
     if (_ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar alertas de armazenamento',
+      item: 'Alertas por e-mail',
+      efeito: inscrever
+          ? 'Você poderá receber avisos sobre sua cota por e-mail.'
+          : 'Você deixará de receber por e-mail os avisos sobre sua cota.',
+      confirmar: inscrever ? 'Ativar alertas' : 'Desativar alertas',
+      icone: Icons.mail_outline_rounded,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

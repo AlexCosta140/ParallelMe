@@ -330,6 +330,22 @@ class _EditorEtapaState extends State<_EditorEtapa> {
 
   Future<void> _salvar() async {
     if (_ocupada || !_form.currentState!.validate()) return;
+    final titulo = _titulo.text.trim();
+    final ordem = int.parse(_ordem.text);
+    final prazo = _prazo;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar etapa da missão',
+      item: titulo,
+      efeito: 'A etapa aparecerá na lista de ações da missão.',
+      confirmar: 'Salvar etapa',
+      icone: Icons.checklist_rounded,
+      dados: [
+        ('Posição', ordem.toString()),
+        if (prazo != null) ('Prazo', prazoFormatado(context, diaIso(prazo))),
+      ],
+    );
+    if (!confirmou || !mounted || _ocupada) return;
     setState(() {
       _ocupada = true;
       _erro = null;
@@ -341,9 +357,9 @@ class _EditorEtapaState extends State<_EditorEtapa> {
         criar ? widget.rota : '${widget.rota}/$_id',
         {
           if (criar) 'etapaId': _id,
-          'titulo': _titulo.text.trim(),
-          'ordem': int.parse(_ordem.text),
-          'prazo': _prazo == null ? null : diaIso(_prazo!),
+          'titulo': titulo,
+          'ordem': ordem,
+          'prazo': prazo == null ? null : diaIso(prazo),
           if (!criar) 'versaoRegistro': widget.etapa!['versaoRegistro'],
         },
       );

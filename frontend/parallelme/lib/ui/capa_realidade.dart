@@ -127,15 +127,26 @@ class _EditarCapaRealidadeTelaState extends State<EditarCapaRealidadeTela> {
                 _HistoriasParaCapa(api: widget.api, rotaVida: widget.rotaVida),
           ),
         );
-    if (mounted && origem != null) await _alterar(vida, origem);
+    if (!mounted || origem == null || _ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar nova capa da realidade',
+      item: vida['nome'] as String,
+      efeito: 'A imagem escolhida nos anexos da história será exibida no portal desta realidade.',
+      confirmar: 'Aplicar capa',
+      icone: Icons.image_outlined,
+    );
+    if (confirmou && mounted) await _alterar(vida, origem);
   }
 
   Future<void> _remover(Dados vida) async {
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Remover capa da realidade?',
-      'A imagem continuará nos arquivos da história de origem.',
-      'Remover capa',
+      titulo: 'Remover capa da realidade',
+      item: vida['nome'] as String,
+      efeito: 'A imagem continuará nos arquivos da história de origem.',
+      confirmar: 'Remover capa',
+      icone: Icons.image_not_supported_outlined,
     );
     if (mounted && confirmou) await _alterar(vida, null);
   }

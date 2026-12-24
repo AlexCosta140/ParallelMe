@@ -142,11 +142,13 @@ class _GerenciarCapaHistoriaTelaState extends State<GerenciarCapaHistoriaTela> {
   }
 
   Future<void> _remover() async {
-    final confirmou = await confirmarAcao(
+    final confirmou = await revisarAcao(
       context,
-      'Remover a capa?',
-      'A imagem continuará disponível nos anexos da história.',
-      'Remover capa',
+      titulo: 'Remover a capa',
+      item: 'Capa atual da história',
+      efeito: 'A imagem continuará disponível nos anexos da história.',
+      confirmar: 'Remover capa',
+      icone: Icons.image_not_supported_outlined,
     );
     if (mounted && confirmou) await _alterar(null);
   }
@@ -195,7 +197,20 @@ class _GerenciarCapaHistoriaTelaState extends State<GerenciarCapaHistoriaTela> {
                     !_ocupado &&
                         imagem['capa'] != true &&
                         _formatosCapa.contains(imagem['tipoMime'])
-                    ? () => _alterar(imagem['arquivoId'] as String)
+                    ? () async {
+                        final confirmou = await revisarAcao(
+                          context,
+                          titulo: 'Revisar nova capa da história',
+                          item: imagem['nomeOriginal'] as String,
+                          efeito:
+                              'Este anexo será usado como a capa da história.',
+                          confirmar: 'Aplicar capa',
+                          icone: Icons.image_outlined,
+                        );
+                        if (confirmou && context.mounted) {
+                          await _alterar(imagem['arquivoId'] as String);
+                        }
+                      }
                     : null,
                 trailing: imagem['capa'] == true
                     ? const Icon(Icons.check_circle_outline_rounded)

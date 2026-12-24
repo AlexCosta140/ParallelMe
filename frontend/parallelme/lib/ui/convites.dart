@@ -343,14 +343,26 @@ class _NovoConviteTelaState extends State<_NovoConviteTela> {
 
   Future<void> _enviar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final email = _email.text.trim();
+    final papel = _papel;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar envio de convite',
+      item: email,
+      efeito: 'O convite por e-mail dará acesso com o papel selecionado quando for aceito.',
+      confirmar: 'Enviar convite',
+      icone: Icons.mail_outline_rounded,
+      dados: [('Papel', papel.nome)],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
     });
     try {
       await widget.api.gravar('POST', widget.rota, {
-        'email': _email.text.trim(),
-        'papel': _papel.codigo,
+        'email': email,
+        'papel': papel.codigo,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (erro) {
@@ -445,6 +457,17 @@ class _ResponderConviteTelaState extends State<ResponderConviteTela> {
   Future<void> _responder(bool aceitar) async {
     if (_ocupado || !_form.currentState!.validate()) return;
     final token = _token.text.trim();
+    if (aceitar) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar aceite do convite',
+        item: widget.email,
+        efeito: 'A realidade será adicionada à sua conta se o convite estiver válido para este endereço.',
+        confirmar: 'Aceitar convite',
+        icone: Icons.mark_email_read_outlined,
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     if (!aceitar &&
         !await revisarAcao(
           context,

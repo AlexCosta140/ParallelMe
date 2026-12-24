@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'categorias_realidades.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 
 const _coresVida = {
   '#41C4FF': 'Ciano',
@@ -77,6 +78,26 @@ class _EditorVidaTelaState extends State<EditorVidaTela> {
 
   Future<void> _salvar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final nome = _nome.text.trim();
+    final descricao = _descricao.text.trim();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: widget.vida == null
+          ? 'Revisar nova realidade'
+          : 'Revisar identidade da realidade',
+      item: nome,
+      efeito: 'A identidade será usada para identificar esta realidade no Multiverso.',
+      confirmar: 'Salvar realidade',
+      icone: iconeVida(_icone),
+      dados: [
+        if (widget.vida?['nome'] case final String anterior
+            when anterior != nome)
+          ('Nome atual', anterior),
+        if (descricao.isNotEmpty) ('Descrição', descricao),
+        if (_coresVida[_cor] case final String cor) ('Cor do portal', cor),
+      ],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -88,8 +109,8 @@ class _EditorVidaTelaState extends State<EditorVidaTela> {
           vida == null ? 'POST' : 'PUT',
           vida == null ? 'api/vidas' : 'api/vidas/${vida['vidaId']}',
           {
-            'nome': _nome.text.trim(),
-            'descricao': _descricao.text.trim(),
+            'nome': nome,
+            'descricao': descricao,
             'categoriaVidaId': _categoria,
             'icone': _icone,
             'cor': _cor,

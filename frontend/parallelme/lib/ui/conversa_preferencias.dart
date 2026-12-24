@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 
 class ResumoConversaTela extends StatefulWidget {
   const ResumoConversaTela({super.key, required this.api, required this.rota});
@@ -114,10 +115,28 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
     String? id,
     bool personalizada, {
     bool herdar = false,
+    String? nome,
   }) async {
     if (_salvando ||
         (!herdar && (id == null || !_form.currentState!.validate())))
       return;
+    final estilo = _estilo.text.trim();
+    final acao = herdar
+        ? 'Usar personalidade da realidade'
+        : 'Aplicar personalidade';
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar personalidade da conversa',
+      item: herdar
+          ? 'Personalidade herdada'
+          : nome ?? 'Personalidade selecionada',
+      efeito:
+          'A escolha será usada nas próximas respostas da IA nesta conversa.',
+      confirmar: acao,
+      icone: Icons.psychology_outlined,
+      dados: [if (personalizada && !herdar) ('Instruções de estilo', estilo)],
+    );
+    if (!confirmou || !mounted || _salvando) return;
     setState(() {
       _salvando = true;
       _erro = null;
@@ -128,7 +147,7 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
       } else {
         await widget.api.gravar('PUT', widget.rota, {
           'personalidadeId': id,
-          if (personalizada) 'estiloPersonalizado': _estilo.text.trim(),
+          if (personalizada) 'estiloPersonalizado': estilo,
         });
       }
       if (mounted) Navigator.of(context).pop();
@@ -228,7 +247,13 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
                   ocupado: _salvando,
                   acao: escolha == null
                       ? null
-                      : () => _salvar(escolha, personalizada),
+                      : () => _salvar(
+                          escolha,
+                          personalizada,
+                          nome: item.isEmpty
+                              ? null
+                              : item.first['nome'] as String?,
+                        ),
                 ),
               ],
               if (efetiva?['escopo'] == 4) ...[

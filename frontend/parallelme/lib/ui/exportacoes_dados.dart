@@ -165,27 +165,38 @@ class _ExportacaoTelaState extends State<_ExportacaoTela> {
     }
   }
 
-  Future<void> _autorizar() => _executar(() async {
-    if (!_form.currentState!.validate()) return;
-    try {
-      final dados = objeto(
-        await widget.api.gravar('POST', _rota, {'senhaAtual': _senha.text}),
-      );
-      if (!mounted) return;
-      _senha.clear();
-      setState(() {
-        _id = dados['exportacaoId'] as String;
-        _dados = Future.value(dados);
-      });
-    } on ApiFalha catch (erro) {
-      if (erro.status == 403) {
-        throw const ApiFalha(
-          'Não foi possível autorizar a exportação. Confira a senha e a sessão.',
+  Future<void> _autorizar() async {
+    if (_ocupado || !_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar exportação dos dados',
+      item: 'Dados pessoais da conta',
+      efeito: 'A confirmação autoriza a emissão do arquivo com seus dados pessoais.',
+      confirmar: 'Autorizar exportação',
+      icone: Icons.download_outlined,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
+    await _executar(() async {
+      try {
+        final dados = objeto(
+          await widget.api.gravar('POST', _rota, {'senhaAtual': _senha.text}),
         );
+        if (!mounted) return;
+        _senha.clear();
+        setState(() {
+          _id = dados['exportacaoId'] as String;
+          _dados = Future.value(dados);
+        });
+      } on ApiFalha catch (erro) {
+        if (erro.status == 403) {
+          throw const ApiFalha(
+            'Não foi possível autorizar a exportação. Confira a senha e a sessão.',
+          );
+        }
+        rethrow;
       }
-      rethrow;
-    }
-  });
+    });
+  }
 
   Future<void> _baixar() => _executar(() async {
     if (!_form.currentState!.validate()) return;
@@ -221,11 +232,13 @@ class _ExportacaoTelaState extends State<_ExportacaoTela> {
   });
 
   Future<void> _revogar() async {
-    final ok = await confirmarAcao(
+    final ok = await revisarAcao(
       context,
-      'Revogar exportação?',
-      'Esta autorização deixará de permitir novos downloads.',
-      'Revogar',
+      titulo: 'Revogar exportação',
+      item: 'Exportação selecionada',
+      efeito: 'Esta autorização deixará de permitir novos downloads.',
+      confirmar: 'Revogar',
+      icone: Icons.file_download_off_outlined,
     );
     if (!ok || !mounted) return;
     await _executar(() async {
