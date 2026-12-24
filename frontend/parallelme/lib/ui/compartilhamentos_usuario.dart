@@ -174,6 +174,21 @@ Widget _detalhePartilha(
           _BotaoUsuario(
             arquivada ? 'Desarquivar conversa' : 'Arquivar conversa',
             () async {
+              final acao = arquivada
+                  ? 'Desarquivar conversa recebida'
+                  : 'Arquivar conversa recebida';
+              final confirmou = await revisarAcao(
+                context,
+                titulo: acao,
+                item: item['titulo'] as String? ?? 'Conversa compartilhada',
+                efeito: arquivada
+                    ? 'A conversa voltará para sua lista de recebidas.'
+                    : 'A conversa será movida para seus recebidos arquivados.',
+                confirmar: acao,
+                icone: arquivada ? Icons.unarchive_outlined : Icons.archive_outlined,
+                dados: [('Formato', modo.titulo)],
+              );
+              if (!confirmou || !context.mounted) return;
               if (arquivada) {
                 await api.excluir('$caminho/arquivo');
               } else {
@@ -209,6 +224,18 @@ Widget _detalhePartilha(
               await api.excluir(rotaEnvio);
               if (context.mounted) await atualizar();
             }),
+          if (item['status'] == 1)
+            _entrada(
+              'Editar público do envio',
+              Icons.manage_accounts_outlined,
+              () async {
+                final alterou = await _abrirTela<bool>(
+                  context,
+                  _EditarPublicoConversaTela(api: api, rota: caminho, envio: item),
+                );
+                if (alterou == true && context.mounted) await atualizar();
+              },
+            ),
           _entrada(
             'Envios desta conversa',
             Icons.outbox_outlined,
