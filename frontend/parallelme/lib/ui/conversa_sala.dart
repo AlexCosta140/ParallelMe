@@ -10,6 +10,7 @@ import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
 part 'leitura_conversas.dart';
+part 'organizar_conversa.dart';
 
 String tituloConversa(Dados dados) {
   for (final campo in ['titulo', 'tituloSugerido']) {
@@ -318,7 +319,7 @@ class _ConversaSalaState extends State<ConversaSala> {
     }
   }
 
-  Future<void> _alterar(String acao, {String? titulo}) async {
+  Future<void> _alterar(String acao) async {
     if (_alterando || !_livre) return;
     setState(() {
       _alterando = true;
@@ -348,15 +349,6 @@ class _ConversaSalaState extends State<ConversaSala> {
           if (mounted)
             setState(() => _item['statusConversa'] = _arquivada ? 1 : 2);
           break;
-        case 'titulo':
-          await widget.api.gravar('PUT', '${widget.rota}/titulo', {
-            'titulo': titulo,
-          });
-          if (mounted)
-            setState(() {
-              _item['titulo'] = titulo;
-              _item['tituloSugerido'] = null;
-            });
       }
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
@@ -366,33 +358,64 @@ class _ConversaSalaState extends State<ConversaSala> {
   }
 
   Future<void> _renomear() async {
-    var titulo =
-        _item['titulo'] as String? ?? _item['tituloSugerido'] as String? ?? '';
-    final novo = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Renomear conversa'),
-        content: TextFormField(
-          initialValue: titulo,
-          maxLength: 200,
-          autofocus: true,
-          onChanged: (valor) => titulo = valor,
-          decoration: const InputDecoration(labelText: 'Título'),
+    if (!widget.proprietaria || !_abriu || !_livre) return;
+    final novo = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _EditarTituloConversaTela(
+          api: widget.api,
+          rota: widget.rota,
+          titulo: _item['titulo'] as String?,
+          sugerido: _item['tituloSugerido'] as String?,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Voltar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, titulo.trim()),
-            child: const Text('Salvar'),
-          ),
-        ],
       ),
     );
-    if (novo != null && mounted)
-      await _alterar('titulo', titulo: novo.isEmpty ? null : novo);
+    if (novo == null || !mounted) return;
+    setState(() {
+      _item['titulo'] = novo.isEmpty ? null : novo;
+      _item['tituloSugerido'] = null;
+    });
+  }
+
+  Future<void> _revisarArquivo() async {
+    if (!widget.proprietaria || !_abriu || !_livre) return;
+    final arquivada = _arquivada;
+    final acao = arquivada ? 'Desarquivar conversa' : 'Arquivar conversa';
+    final confirmou = await revisarAcao(
+      context,
+      titulo: acao,
+      item: tituloConversa(_item),
+      efeito: arquivada
+          ? 'A conversa voltará à lista principal.'
+          : 'A conversa ficará na lista de arquivadas e poderá ser aberta para leitura.',
+      confirmar: acao,
+      icone: arquivada ? Icons.unarchive_outlined : Icons.archive_outlined,
+      dados: [
+        ('Realidade', widget.vidaNome),
+        ('Situação atual', arquivada ? 'Arquivada' : 'Ativa'),
+      ],
+    );
+    if (confirmou && mounted && _arquivada == arquivada) {
+      await _alterar('arquivo');
+    }
+  }
+
+  Future<void> _classificar() async {
+    if (!_podeEditar || !_livre) return;
+    final caminho = Uri.parse(widget.rota).pathSegments;
+    final categoria = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _CategoriaConversaTela(
+          api: widget.api,
+          rota: widget.rota,
+          rotaCategorias: Uri(
+            pathSegments: [...caminho.take(3), 'historias', 'categorias'],
+          ).toString(),
+          atual: _item['categoriaId'] as String?,
+        ),
+      ),
+    );
+    if (categoria == null || !mounted) return;
+    setState(() => _item['categoriaId'] = categoria.isEmpty ? null : categoria);
   }
 
   void _abrir(Widget tela) =>
@@ -445,7 +468,10 @@ class _ConversaSalaState extends State<ConversaSala> {
                   _renomear();
                   break;
                 case 'arquivo':
-                  _alterar('arquivo');
+                  _revisarArquivo();
+                  break;
+                case 'categoria':
+                  _classificar();
                   break;
                 case 'buscar':
                   _buscarNaConversa();
@@ -510,6 +536,11 @@ class _ConversaSalaState extends State<ConversaSala> {
                   const PopupMenuItem(
                     value: 'sugestoes',
                     child: Text('Sugestões de memória'),
+                  ),
+                if (_podeEditar)
+                  const PopupMenuItem(
+                    value: 'categoria',
+                    child: Text('Categoria da conversa'),
                   ),
                 if (_podeEditar)
                   const PopupMenuItem(
