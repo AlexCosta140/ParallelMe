@@ -10,6 +10,7 @@ import 'decisoes_ui.dart';
 
 part 'historico_registros.dart';
 part 'leitura_registro.dart';
+part 'registro_salvo.dart';
 part 'filtros_registros.dart';
 part 'categorias_registros.dart';
 
@@ -614,10 +615,12 @@ class _EditorRegistroState extends State<_EditorRegistro> {
       _salvando = true;
       _erro = null;
     });
+    final atual = widget.existente;
+    final titulo = _titulo.text.trim();
+    Object? resposta;
     try {
-      final atual = widget.existente;
-      await widget.api.gravar(atual == null ? 'POST' : 'PUT', widget.rota, {
-        'titulo': _titulo.text.trim(),
+      resposta = await widget.api.gravar(atual == null ? 'POST' : 'PUT', widget.rota, {
+        'titulo': titulo,
         'conteudo': _conteudo.text.trim(),
         widget.tipo.campoCategoria: _categoria,
         'privada': _privada,
@@ -627,16 +630,44 @@ class _EditorRegistroState extends State<_EditorRegistro> {
         if (!_historia) 'importancia': _importancia,
         if (atual != null) 'versaoRegistro': atual['versaoRegistro'],
       });
-      if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _salvando = false;
           _erro = erro is ApiFalha && erro.status == 409
               ? 'O registro ou a categoria mudou. Copie suas alterações e reabra o registro para conferir a versão atual.'
               : erroVisivel(erro);
         });
+      }
+      return;
     }
+    if (!mounted) return;
+
+    final id = resposta is Dados ? resposta[widget.tipo.chave] : null;
+    if (atual == null && id is String && id.isNotEmpty) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _RegistroSalvoTela(
+            tipo: widget.tipo,
+            titulo: titulo,
+            privada: _privada,
+            abrirRegistro: (context) => Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) => RegistroTela(
+                  api: widget.api,
+                  tipo: widget.tipo,
+                  rota: '${widget.rota}/${Uri.encodeComponent(id)}',
+                  edita: true,
+                  usuarioId: widget.usuarioId,
+                  categorias: widget.categorias,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
