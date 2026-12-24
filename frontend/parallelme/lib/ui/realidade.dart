@@ -13,10 +13,12 @@ import 'decisoes_ui.dart';
 import 'editor_vida.dart';
 import 'linha_tempo.dart';
 import 'participantes.dart';
+import 'participacao_ui.dart';
 import 'pesquisa_vida.dart';
 import 'registros_vida.dart';
 
 part 'registros_recentes.dart';
+part 'atalhos_realidade.dart';
 
 class RealidadeTela extends StatefulWidget {
   const RealidadeTela({
@@ -78,7 +80,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
     }
   }
 
-  Future<void> _criarPrimeiroRegistro(TipoRegistro tipo, Dados dados) async {
+  Future<void> _criarRegistro(TipoRegistro tipo, Dados dados) async {
     final gravou = await abrirNovoRegistro(
       context,
       api: widget.api,
@@ -87,7 +89,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
       categorias: lista(dados[tipo.categoriasIniciais] ?? []),
       usuarioId: widget.usuarioId,
     );
-    if (gravou == true && mounted) {
+    if (gravou == true && mounted && _apresentarPrimeirosRegistros) {
       setState(() => _registrosCriados.add(tipo));
     }
   }
@@ -154,7 +156,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
           return _PrimeirosRegistros(
             nome: vida['nome'] as String,
             criados: _registrosCriados,
-            criar: (tipo) => _criarPrimeiroRegistro(tipo, dados),
+            criar: (tipo) => _criarRegistro(tipo, dados),
             conversar: () => _prepararConversa(vida),
             abrirRecentes: () => _abrirRecentes(dados, vida['nome'] as String, edita),
             abrirRealidade: () =>
@@ -202,6 +204,36 @@ class _RealidadeTelaState extends State<RealidadeTela> {
               ),
             ),
             const SizedBox(height: 20),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (edita)
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _CriarNaRealidadeTela(
+                          nome: vida['nome'] as String,
+                          criar: (tipo) => _criarRegistro(tipo, dados),
+                          conversar: () => _prepararConversa(vida),
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Criar na realidade'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _SobreRealidadeTela(api: widget.api, rota: _rota),
+                    ),
+                  ),
+                  icon: const Icon(Icons.info_outline_rounded),
+                  label: const Text('Sobre esta realidade'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             if (!ativa)
               const Aviso('Esta realidade está inativa.')
             else ...[
