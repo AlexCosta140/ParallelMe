@@ -5,14 +5,22 @@ import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conta.dart';
 import 'convites.dart';
+import 'conversas.dart';
 import 'categorias_realidades.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 import 'editor_vida.dart';
+import 'fuso_conta.dart';
 import 'missoes.dart';
 import 'notificacoes.dart';
 import 'primeiros_passos.dart';
+import 'preferencias_visuais.dart';
 import 'realidade.dart';
+import 'registros_vida.dart';
 import 'sugestao_realidade.dart';
+
+part 'acoes_rapidas_multiverso.dart';
+part 'atividade_multiverso.dart';
 
 class MultiversoTela extends StatefulWidget {
   const MultiversoTela({super.key, required this.api});
@@ -214,6 +222,46 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       return ColunaCentral(
         children: [
           _Observatorio(nome: perfil['nome'] as String),
+          if (vidas.any((vida) => vida['statusVida'] == 1)) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _AcoesRapidasTela(
+                        api: widget.api,
+                        usuarioId: usuarioId,
+                        vidas: vidas,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Criar e registrar'),
+                ),
+                for (final (diaria, titulo, icone) in const [
+                  (true, 'Pulso do Dia', Icons.bolt_outlined),
+                  (false, 'Resumo do Multiverso', Icons.insights_outlined),
+                ])
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _AtividadeMultiversoTela(
+                          api: widget.api,
+                          vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
+                          abrir: (vida) => _abrir(vida['vidaId'] as String, usuarioId),
+                          diaria: diaria,
+                        ),
+                      ),
+                    ),
+                    icon: Icon(icone),
+                    label: Text(titulo),
+                  ),
+              ],
+            ),
+          ],
           if (onboarding is Dados &&
               onboarding['concluido'] != true &&
               lista(onboarding['etapas']).isNotEmpty) ...[
