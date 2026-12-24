@@ -163,15 +163,24 @@ Widget _dispositivosPush(ParallelMeApi api) {
                 'dispositivoPushId': 'Dispositivo',
                 'registradoEm': 'Registrado em',
               }),
-              _BotaoUsuario(
-                'Revogar push neste dispositivo',
-                () async {
-                  await api.excluir("$rota/${item['dispositivoPushId']}");
-                  await atualizar();
-                },
-                confirmar:
-                    'Este registro deixará de receber notificações push.',
-              ),
+              _BotaoUsuario('Revogar push neste dispositivo', () async {
+                final confirmou = await revisarAcao(
+                  context,
+                  titulo: 'Revisar revogação de push',
+                  item: 'Dispositivo selecionado',
+                  efeito: 'Este registro deixará de receber notificações push.',
+                  confirmar: 'Revogar push',
+                  icone: Icons.notifications_off_outlined,
+                  dados: [
+                    ('Identificador', item['dispositivoPushId'] as String),
+                    if (item['registradoEm'] case final String data)
+                      ('Registrado em', horarioFormatado(context, data)),
+                  ],
+                );
+                if (!confirmou || !context.mounted) return;
+                await api.excluir("$rota/${item['dispositivoPushId']}");
+                if (context.mounted) await atualizar();
+              }),
             ],
           ),
         ),
@@ -219,10 +228,12 @@ class AtalhosChamadoUsuario extends StatelessWidget {
     super.key,
     required this.api,
     required this.rota,
+    required this.assunto,
     this.status,
   });
   final ParallelMeApi api;
   final String rota;
+  final String assunto;
   final String? status;
 
   @override
@@ -233,8 +244,11 @@ class AtalhosChamadoUsuario extends StatelessWidget {
       for (final (titulo, tela) in [
         ('Histórico', _historicoChamado(api, rota)),
         ('Prazos', _prazoChamado(api, rota)),
-        ('Avaliar atendimento', _avaliacaoChamado(api, rota)),
-        ('Anexos', AnexosChamadoTela(api: api, rotaChamado: rota, status: status)),
+        ('Avaliar atendimento', _avaliacaoChamado(api, rota, assunto)),
+        (
+          'Anexos',
+          AnexosChamadoTela(api: api, rotaChamado: rota, status: status),
+        ),
       ])
         OutlinedButton(
           onPressed: () => _abrirTela<void>(context, tela),
@@ -283,41 +297,56 @@ Widget _prazoChamado(ParallelMeApi api, String rota) => _ConsultaUsuario(
   },
 );
 
-Widget _avaliacaoChamado(ParallelMeApi api, String rota) => _ConsultaUsuario(
-  api: api,
-  rota: '$rota/avaliacao',
-  titulo: 'Avaliação do atendimento',
-  montar: (context, valor, atualizar) {
-    final dados = objeto(valor);
-    return [
-      if (dados['avaliacao'] case final Dados avaliacao)
-        PainelCosmos(
-          child: _campos(context, avaliacao, const {
-            'estrelas': 'Estrelas',
-            'avaliadoEm': 'Avaliado em',
-          }),
-        ),
-      if (dados['podeAvaliar'] == true) ...[
-        const Text('Escolha a nota do atendimento.'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var nota = 1; nota <= 5; nota++)
-              _BotaoUsuario(
-                '$nota ${nota == 1 ? 'estrela' : 'estrelas'}',
-                () async {
-                  await api.gravar('PUT', '$rota/avaliacao', {
-                    'estrelas': nota,
-                  });
-                  await atualizar();
-                },
-                confirmar: 'Registrar a nota $nota para este atendimento?',
-              ),
-          ],
-        ),
-      ] else if (dados['avaliacao'] == null)
-        const Aviso('Este chamado ainda não pode ser avaliado.'),
-    ];
-  },
-);
+Widget _avaliacaoChamado(ParallelMeApi api, String rota, String assunto) =>
+    _ConsultaUsuario(
+      api: api,
+      rota: '$rota/avaliacao',
+      titulo: 'Avaliação do atendimento',
+      montar: (context, valor, atualizar) {
+        final dados = objeto(valor);
+        return [
+          if (dados['avaliacao'] case final Dados avaliacao)
+            PainelCosmos(
+              child: _campos(context, avaliacao, const {
+                'estrelas': 'Estrelas',
+                'avaliadoEm': 'Avaliado em',
+              }),
+            ),
+          if (dados['podeAvaliar'] == true) ...[
+            const Text('Escolha a nota do atendimento.'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var nota = 1; nota <= 5; nota++)
+                  _BotaoUsuario(
+                    '$nota ${nota == 1 ? 'estrela' : 'estrelas'}',
+                    () async {
+                      final confirmou = await revisarAcao(
+                        context,
+                        titulo: 'Revisar avaliação do atendimento',
+                        item: assunto,
+                        dados: [
+                          (
+                            'Sua nota',
+                            '$nota ${nota == 1 ? 'estrela' : 'estrelas'}',
+                          ),
+                        ],
+                        efeito: 'A nota será registrada para este chamado.',
+                        confirmar: 'Enviar avaliação',
+                        icone: Icons.star_outline_rounded,
+                      );
+                      if (!confirmou || !context.mounted) return;
+                      await api.gravar('PUT', '$rota/avaliacao', {
+                        'estrelas': nota,
+                      });
+                      if (context.mounted) await atualizar();
+                    },
+                  ),
+              ],
+            ),
+          ] else if (dados['avaliacao'] == null)
+            const Aviso('Este chamado ainda não pode ser avaliado.'),
+        ];
+      },
+    );

@@ -243,11 +243,13 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
     final rota = widget.rotaAnexos;
     if (rota == null ||
         _ocupado ||
-        !await confirmarAcao(
+        !await revisarAcao(
           context,
-          'Mover arquivo para a lixeira?',
-          'O arquivo deixará de aparecer na história e poderá ser restaurado durante o prazo de recuperação.',
-          'Mover para lixeira',
+          titulo: 'Revisar retirada do arquivo',
+          item: widget.arquivo['nomeOriginal'] as String,
+          efeito: 'O arquivo deixará de aparecer na história e poderá ser restaurado durante o prazo de recuperação.',
+          confirmar: 'Mover para lixeira',
+          icone: Icons.delete_outline,
         ) ||
         !mounted ||
         _ocupado)
