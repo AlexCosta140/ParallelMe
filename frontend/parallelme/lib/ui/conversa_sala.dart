@@ -9,6 +9,8 @@ import 'registros_vida.dart' show SugestoesMemoriaTela;
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
+part 'leitura_conversas.dart';
+
 String tituloConversa(Dados dados) {
   for (final campo in ['titulo', 'tituloSugerido']) {
     final titulo = dados[campo] as String?;
@@ -79,7 +81,8 @@ class _ConversaSalaState extends State<ConversaSala> {
   late Dados _item = {...widget.item};
   final _mensagens = <Dados>[];
   late final _compartilhamento = widget.item['compartilhamentoId'] as String?;
-  late var _noResultado = widget.pontoPesquisa != null;
+  late _PontoMensagem? _pontoPesquisa = widget.pontoPesquisa;
+  bool get _noResultado => _pontoPesquisa != null;
   bool _buscando = false;
   bool _abriu = false;
   bool _simulacaoHabilitada = false;
@@ -125,7 +128,7 @@ class _ConversaSalaState extends State<ConversaSala> {
       _erroHistorico = null;
     });
     try {
-      final ponto = _noResultado ? widget.pontoPesquisa : null;
+      final ponto = _pontoPesquisa;
       final resposta = await widget.api.consultar(
         rotaComCompartilhamento('${widget.rota}/mensagens', _compartilhamento, {
           'maisRecentes': 'true',
@@ -184,6 +187,26 @@ class _ConversaSalaState extends State<ConversaSala> {
       ),
     );
     if (mounted) await _historico();
+  }
+
+  Future<void> _buscarNaConversa() async {
+    if (!_abriu || !_livre || _buscando) return;
+    final caminho = Uri.parse(widget.rota).pathSegments;
+    final rotaPesquisa = Uri(
+      pathSegments: [...caminho.take(3), 'pesquisa', 'conversas', caminho.last],
+    ).toString();
+    final ponto = await Navigator.of(context).push<_PontoMensagem>(
+      MaterialPageRoute(
+        builder: (_) => _BuscarMensagemTela(
+          api: widget.api,
+          rota: rotaPesquisa,
+          compartilhamento: _compartilhamento,
+        ),
+      ),
+    );
+    if (!mounted || ponto == null) return;
+    setState(() => _pontoPesquisa = ponto);
+    await _historico();
   }
 
   void _enviar() {
@@ -424,6 +447,9 @@ class _ConversaSalaState extends State<ConversaSala> {
                 case 'arquivo':
                   _alterar('arquivo');
                   break;
+                case 'buscar':
+                  _buscarNaConversa();
+                  break;
                 case 'resumo':
                   _abrir(
                     ResumoConversaTela(
@@ -462,6 +488,10 @@ class _ConversaSalaState extends State<ConversaSala> {
               }
             },
             itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'buscar',
+                child: Text('Buscar nesta conversa'),
+              ),
               const PopupMenuItem(
                 value: 'resumo',
                 child: Text('Resumo da conversa'),
@@ -534,7 +564,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                         onPressed: _buscando
                             ? null
                             : () {
-                                setState(() => _noResultado = false);
+                                setState(() => _pontoPesquisa = null);
                                 _historico();
                               },
                         icon: const Icon(Icons.arrow_downward_rounded),
@@ -594,7 +624,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                               destaque:
                                   _noResultado &&
                                   item['mensagemId'] ==
-                                      widget.pontoPesquisa?.mensagemId,
+                                      _pontoPesquisa?.mensagemId,
                               podeBloquear: _podeEditar && _livre,
                               exportar: _livre && item['numeroSequencial'] is int
                                   ? () {
@@ -911,6 +941,18 @@ class _Balao extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             SelectableText(dados['conteudo'] as String),
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => _LerMensagemTela(
+                    mensagem: dados,
+                    proprietaria: proprietaria,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Ler mensagem'),
+            ),
             if (exportar != null)
               TextButton.icon(
                 onPressed: exportar,
