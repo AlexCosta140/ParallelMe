@@ -4,6 +4,8 @@ import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
+part 'leitura_memoria_conversa.dart';
+
 class ChipsMemoriasResposta extends StatefulWidget {
   const ChipsMemoriasResposta({
     super.key,
@@ -111,8 +113,27 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
   int _versao = 0;
   String? _erro;
 
-  Future<void> _alterar(String id, bool bloquear) async {
-    if (_gravando) return;
+  Future<void> _alterar(Dados item, bool bloquear) async {
+    if (_gravando || !widget.edita) return;
+    final id = item['memoriaId'] as String;
+    final acao = bloquear ? 'Bloquear memória' : 'Desbloquear memória';
+    final confirmou = await revisarAcao(
+      context,
+      titulo: acao,
+      item: (item['titulo'] ?? item['tituloMemoriaUtilizada']) as String,
+      efeito: bloquear
+          ? 'Esta memória ficará fora do contexto das próximas respostas desta conversa.'
+          : 'Esta memória voltará a ficar disponível para as próximas respostas desta conversa.',
+      confirmar: acao,
+      icone: bloquear ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
+      dados: [
+        if (item['versaoMemoriaUtilizada'] case final int versao)
+          ('Versão consultada nesta resposta', '$versao'),
+        if (item['dataExclusao'] case final String data)
+          ('Bloqueada em', horarioFormatado(context, data)),
+      ],
+    );
+    if (!confirmou || !mounted || _gravando) return;
     setState(() {
       _gravando = true;
       _erro = null;
@@ -137,6 +158,19 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
     } finally {
       if (mounted) setState(() => _gravando = false);
     }
+  }
+
+  void _abrirOriginal(Dados item) {
+    final id = item['memoriaId'] as String;
+    final segmentos = Uri.parse(widget.rota).pathSegments;
+    final rota = Uri(
+      pathSegments: [...segmentos.take(3), 'memorias', id],
+    ).toString();
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _LeituraMemoriaConversaTela(api: widget.api, rota: rota),
+      ),
+    );
   }
 
   @override
@@ -235,6 +269,7 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
                             MaterialPageRoute(
                               builder: (_) => _DetalheMemoriaConversa(
                                 item: item,
+                                abrirOriginal: rastreando ? null : () => _abrirOriginal(item),
                                 tipo: rastreando
                                     ? _TipoMemoriaConversa.consultada
                                     : _bloqueadas
@@ -256,7 +291,7 @@ class _MemoriasConversaTelaState extends State<MemoriasConversaTela> {
                                     )
                                 ? null
                                 : () => _alterar(
-                                    item['memoriaId'] as String,
+                                    item,
                                     !_bloqueadas,
                                   ),
                             icon: Icon(
@@ -299,10 +334,12 @@ class _DetalheMemoriaConversa extends StatelessWidget {
     required this.item,
     required this.tipo,
     this.gerenciar,
+    this.abrirOriginal,
   });
   final Dados item;
   final _TipoMemoriaConversa tipo;
   final VoidCallback? gerenciar;
+  final VoidCallback? abrirOriginal;
 
   @override
   Widget build(BuildContext context) {
@@ -357,6 +394,14 @@ class _DetalheMemoriaConversa extends StatelessWidget {
               ],
             ),
           ),
+          if (abrirOriginal case final VoidCallback abrir) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: abrir,
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Ler memória atual'),
+            ),
+          ],
           if (gerenciar case final VoidCallback abrir)
             TextButton(
               onPressed: abrir,
