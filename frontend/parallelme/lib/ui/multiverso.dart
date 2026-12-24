@@ -250,6 +250,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                       MaterialPageRoute(
                         builder: (_) => _AtividadeMultiversoTela(
                           api: widget.api,
+                          usuarioId: usuarioId,
                           vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
                           abrir: (vida) => _abrir(vida['vidaId'] as String, usuarioId),
                           diaria: diaria,

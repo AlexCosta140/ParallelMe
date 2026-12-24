@@ -5,12 +5,14 @@ typedef _AtividadeRealidade = ({Dados vida, Map<String, int>? dias});
 class _AtividadeMultiversoTela extends StatefulWidget {
   const _AtividadeMultiversoTela({
     required this.api,
+    required this.usuarioId,
     required this.vidas,
     required this.abrir,
     required this.diaria,
   });
 
   final ParallelMeApi api;
+  final String usuarioId;
   final List<Dados> vidas;
   final Future<void> Function(Dados) abrir;
   final bool diaria;
@@ -208,12 +210,14 @@ class _AtividadeMultiversoTelaState extends State<_AtividadeMultiversoTela> {
                                 builder: (_) => widget.diaria
                                     ? _DiaDaRealidadeTela(
                                         api: widget.api,
+                                        usuarioId: widget.usuarioId,
                                         vida: atividade.vida,
                                         dia: inicio,
                                         abrir: widget.abrir,
                                       )
                                     : _SemanaDaRealidadeTela(
                                         api: widget.api,
+                                        usuarioId: widget.usuarioId,
                                         atividade: atividade,
                                         inicio: inicio,
                                         fim: fim,
@@ -284,6 +288,7 @@ String _rotuloPeriodo(BuildContext context, DateTime inicio, DateTime fim) =>
 class _SemanaDaRealidadeTela extends StatelessWidget {
   const _SemanaDaRealidadeTela({
     required this.api,
+    required this.usuarioId,
     required this.atividade,
     required this.inicio,
     required this.fim,
@@ -291,6 +296,7 @@ class _SemanaDaRealidadeTela extends StatelessWidget {
   });
 
   final ParallelMeApi api;
+  final String usuarioId;
   final _AtividadeRealidade atividade;
   final DateTime inicio;
   final DateTime fim;
@@ -338,6 +344,7 @@ class _SemanaDaRealidadeTela extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => _DiaDaRealidadeTela(
                       api: api,
+                      usuarioId: usuarioId,
                       vida: vida,
                       dia: dia,
                       abrir: abrir,
@@ -361,12 +368,14 @@ class _SemanaDaRealidadeTela extends StatelessWidget {
 class _DiaDaRealidadeTela extends StatelessWidget {
   const _DiaDaRealidadeTela({
     required this.api,
+    required this.usuarioId,
     required this.vida,
     required this.dia,
     required this.abrir,
   });
 
   final ParallelMeApi api;
+  final String usuarioId;
   final Dados vida;
   final DateTime dia;
   final Future<void> Function(Dados) abrir;
@@ -414,9 +423,38 @@ class _DiaDaRealidadeTela extends StatelessWidget {
         leading: Icon(icone, color: ciano),
         title: Text(item['titulo'] as String),
         subtitle: Text(tipo),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => _abrirItem(context, item),
       ),
     );
   }
+
+  Future<void> _abrirItem(BuildContext context, Dados item) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) {
+            final id = Uri.encodeComponent(item['itemId'] as String);
+            final rotaVida = "api/vidas/${vida['vidaId']}";
+            if (item['tipo'] == 'marco') {
+              return _MarcoDoDiaTela(
+                api: api,
+                rota: '$rotaVida/linha-tempo/marcos/$id',
+              );
+            }
+            final tipo = item['tipo'] == 'historia'
+                ? TipoRegistro.historia
+                : TipoRegistro.memoria;
+            return RegistroTela(
+              api: api,
+              tipo: tipo,
+              rota: '$rotaVida/${tipo.rota}/$id',
+              edita: false,
+              usuarioId: usuarioId,
+              categorias: const [],
+            );
+          },
+        ),
+      );
 }
 
 class _CompararSemanasTela extends StatefulWidget {
@@ -565,4 +603,59 @@ class _MissoesDoPeriodoTela extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MarcoDoDiaTela extends StatefulWidget {
+  const _MarcoDoDiaTela({required this.api, required this.rota});
+
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_MarcoDoDiaTela> createState() => _MarcoDoDiaTelaState();
+}
+
+class _MarcoDoDiaTelaState extends State<_MarcoDoDiaTela> {
+  late Future<Dados> _marco = widget.api.obter(widget.rota);
+
+  void _recarregar() => setState(() => _marco = widget.api.obter(widget.rota));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Marco da realidade')),
+    body: Leitura(
+      futuro: _marco,
+      recarregar: _recarregar,
+      montar: (item) => ColunaCentral(
+        largura: 720,
+        children: [
+          PainelCosmos(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.flag_outlined, color: ciano, size: 34),
+                const SizedBox(height: 12),
+                Text(
+                  item['titulo'] as String,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  dataPreferida(
+                    context,
+                    DateTime.parse(item['dataMarco'] as String),
+                  ),
+                ),
+                if (item['descricao'] case final String descricao
+                    when descricao.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SelectableText(descricao),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
