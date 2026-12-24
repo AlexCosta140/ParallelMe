@@ -9,11 +9,14 @@ import 'chats_vida.dart';
 import 'configuracoes_vida.dart';
 import 'conversas.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 import 'editor_vida.dart';
 import 'linha_tempo.dart';
 import 'participantes.dart';
 import 'pesquisa_vida.dart';
 import 'registros_vida.dart';
+
+part 'registros_recentes.dart';
 
 class RealidadeTela extends StatefulWidget {
   const RealidadeTela({
@@ -116,6 +119,22 @@ class _RealidadeTelaState extends State<RealidadeTela> {
     );
   }
 
+  void _abrirRecentes(Dados dados, String nome, bool edita) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _RegistrosRecentesTela(
+          api: widget.api,
+          rota: _rota,
+          vidaNome: nome,
+          vidaId: widget.vidaId,
+          usuarioId: widget.usuarioId,
+          edita: edita,
+          inicio: dados,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -137,6 +156,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
             criados: _registrosCriados,
             criar: (tipo) => _criarPrimeiroRegistro(tipo, dados),
             conversar: () => _prepararConversa(vida),
+            abrirRecentes: () => _abrirRecentes(dados, vida['nome'] as String, edita),
             abrirRealidade: () =>
                 setState(() => _apresentarPrimeirosRegistros = false),
           );
@@ -185,6 +205,18 @@ class _RealidadeTelaState extends State<RealidadeTela> {
             if (!ativa)
               const Aviso('Esta realidade está inativa.')
             else ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.history_rounded, color: ciano),
+                    title: const Text('Registros recentes'),
+                    subtitle: const Text('Retome suas histórias e memórias mais novas.'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _abrirRecentes(dados, vida['nome'] as String, edita),
+                  ),
+                ),
+              ),
               for (final tipo in TipoRegistro.values)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
@@ -476,6 +508,7 @@ class _PrimeirosRegistros extends StatelessWidget {
     required this.criar,
     required this.conversar,
     required this.abrirRealidade,
+    required this.abrirRecentes,
   });
 
   final String nome;
@@ -483,6 +516,7 @@ class _PrimeirosRegistros extends StatelessWidget {
   final ValueChanged<TipoRegistro> criar;
   final VoidCallback conversar;
   final VoidCallback abrirRealidade;
+  final VoidCallback abrirRecentes;
 
   @override
   Widget build(BuildContext context) => ColunaCentral(
@@ -546,6 +580,13 @@ class _PrimeirosRegistros extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 16),
+      if (criados.isNotEmpty)
+        OutlinedButton.icon(
+          onPressed: abrirRecentes,
+          icon: const Icon(Icons.history_rounded),
+          label: const Text('Ver registros recentes'),
+        ),
+      const SizedBox(height: 8),
       FilledButton.tonal(
         onPressed: abrirRealidade,
         child: const Text('Abrir minha realidade'),
