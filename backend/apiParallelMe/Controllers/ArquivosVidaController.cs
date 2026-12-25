@@ -13,12 +13,14 @@ public sealed class ArquivosVidaController(IArquivosVida arquivos) : ControllerB
 {
     [HttpGet]
     public async Task<IActionResult> Listar(Guid vidaId, Guid? historiaId, [Range(1, 10000)] int pagina = 1,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        [StringLength(120)] string? nome = null,
+        [RegularExpression("^(imagem|audio|video|pdf)$")] string? categoria = null)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
 
-        var itens = await arquivos.ListarArquivosAsync(usuario, vidaId, historiaId, pagina, ct);
+        var itens = await arquivos.ListarArquivosAsync(usuario, vidaId, historiaId, pagina, ct, nome, categoria);
         return itens is null ? NotFound() : Ok(itens);
     }
 

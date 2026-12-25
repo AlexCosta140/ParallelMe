@@ -6,13 +6,30 @@ namespace ParallelMe.Infrastructure.Repositories.Vidas;
 
 public sealed partial class HistoriaRepository
 {
-    public async Task<List<ArquivoVida>?> ListarArquivosAsync(Guid usuario, Guid vida, Guid? historia, int pagina, CancellationToken ct)
+    public async Task<List<ArquivoVida>?> ListarArquivosAsync(Guid usuario, Guid vida, Guid? historia, int pagina, CancellationToken ct,
+        string? nome = null, string? categoria = null)
     {
         if (!await Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct) ||
             (historia.HasValue && !await Visiveis(usuario, vida).AnyAsync(h => h.HistoriaId == historia, ct)))
             return null;
 
-        return await ArquivosVisiveis(usuario, vida).Where(a => !historia.HasValue || a.HistoriaId == historia)
+        var consulta = ArquivosVisiveis(usuario, vida).Where(a => !historia.HasValue || a.HistoriaId == historia);
+        if (!string.IsNullOrWhiteSpace(nome))
+        {
+            var termo = nome.Trim();
+            consulta = consulta.Where(a => a.NomeOriginal.Contains(termo));
+        }
+
+        consulta = categoria switch
+        {
+            "imagem" => consulta.Where(a => a.TipoMime.StartsWith("image/")),
+            "audio" => consulta.Where(a => a.TipoMime.StartsWith("audio/")),
+            "video" => consulta.Where(a => a.TipoMime.StartsWith("video/")),
+            "pdf" => consulta.Where(a => a.TipoMime == "application/pdf"),
+            _ => consulta
+        };
+
+        return await consulta
             .OrderByDescending(a => a.DataUpload).ThenBy(a => a.ArquivoId).ThenBy(a => a.HistoriaId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }

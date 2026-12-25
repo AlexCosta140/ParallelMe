@@ -14,6 +14,7 @@ import 'leitor_nativo.dart';
 import 'reprodutor_web_indisponivel.dart'
     if (dart.library.js_interop) 'reprodutor_web.dart';
 
+part 'acervo_multiverso.dart';
 part 'galeria_historia.dart';
 part 'reproducao_anexo.dart';
 
@@ -24,12 +25,16 @@ class ArquivosRealidadeTela extends StatefulWidget {
     required this.rotaVida,
     this.historiaId,
     this.gerenciaAnexos = false,
+    this.nome,
+    this.categoria,
   });
 
   final ParallelMeApi api;
   final String rotaVida;
   final String? historiaId;
   final bool gerenciaAnexos;
+  final String? nome;
+  final String? categoria;
 
   @override
   State<ArquivosRealidadeTela> createState() => _ArquivosRealidadeTelaState();
@@ -93,8 +98,14 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
       ),
       body: ListaPaginada(
         api: widget.api,
-        rota:
-            '${widget.rotaVida}/arquivos${historia == null ? '' : '?historiaId=${Uri.encodeQueryComponent(historia)}'}',
+        rota: Uri(
+          path: '${widget.rotaVida}/arquivos',
+          queryParameters: {
+            if (historia != null) 'historiaId': historia,
+            if (widget.nome case final String nome) 'nome': nome,
+            if (widget.categoria case final String categoria) 'categoria': categoria,
+          },
+        ).toString(),
         versao: _versao,
         tamanhoPagina: 20,
         vazia: 'Nenhum arquivo disponível.',
