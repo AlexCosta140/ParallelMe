@@ -34,6 +34,15 @@ class _EditarTituloConversaTelaState extends State<_EditarTituloConversaTela> {
   Future<void> _salvar() async {
     if (_ocupada) return;
     final titulo = _titulo.text.trim();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar título da conversa',
+      item: titulo.isEmpty ? 'Título automático' : titulo,
+      efeito: 'O título exibido na lista de conversas será atualizado.',
+      confirmar: 'Salvar título',
+      icone: Icons.title_rounded,
+    );
+    if (!confirmou || !mounted || _ocupada) return;
     setState(() {
       _ocupada = true;
       _erro = null;
@@ -103,12 +112,22 @@ class _CategoriaConversaTela extends StatefulWidget {
 
 class _CategoriaConversaTelaState extends State<_CategoriaConversaTela> {
   late String? _selecionada = widget.atual;
+  String? _nomeSelecionado;
   bool _ocupada = false;
   String? _erro;
 
   Future<void> _salvar() async {
     final id = _selecionada;
     if (_ocupada || id == widget.atual) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar categoria da conversa',
+      item: _nomeSelecionado ?? 'Sem categoria',
+      efeito: 'A alteração será aplicada à classificação desta conversa.',
+      confirmar: 'Aplicar categoria',
+      icone: Icons.category_outlined,
+    );
+    if (!confirmou || !mounted || _ocupada) return;
     setState(() {
       _ocupada = true;
       _erro = null;
@@ -131,8 +150,9 @@ class _CategoriaConversaTelaState extends State<_CategoriaConversaTela> {
     }
   }
 
-  void _selecionar(String? id) => setState(() {
+  void _selecionar(String? id, [String? nome]) => setState(() {
     _selecionada = id;
+    _nomeSelecionado = nome;
     _erro = null;
   });
 
@@ -169,7 +189,10 @@ class _CategoriaConversaTelaState extends State<_CategoriaConversaTela> {
                       : null,
                   onTap: _ocupada
                       ? null
-                      : () => _selecionar(item['categoriaId'] as String),
+                      : () => _selecionar(
+                          item['categoriaId'] as String,
+                          item['nome'] as String,
+                        ),
                 ),
               ),
           ],

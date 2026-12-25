@@ -95,13 +95,28 @@ class _EtapasMissaoTelaState extends State<EtapasMissaoTela> {
     );
   }
 
-  Future<void> _marcar(Dados etapa, bool concluida) => _gravar(
-    () => widget.api.gravar(
-      'PUT',
-      '${widget.rota}/${etapa['etapaId']}/conclusao',
-      {'concluida': concluida, 'versaoRegistro': etapa['versaoRegistro']},
-    ),
-  );
+  Future<void> _marcar(Dados etapa, bool concluida) async {
+    if (_ocupada) return;
+    final acao = concluida ? 'Concluir etapa' : 'Reabrir etapa';
+    final confirmou = await revisarAcao(
+      context,
+      titulo: acao,
+      item: etapa['titulo'] as String,
+      efeito: concluida
+          ? 'A etapa passará para a lista de ações concluídas da missão.'
+          : 'A etapa voltará para as ações pendentes da missão.',
+      confirmar: acao,
+      icone: Icons.checklist_rounded,
+    );
+    if (!confirmou || !mounted || _ocupada) return;
+    await _gravar(
+      () => widget.api.gravar(
+        'PUT',
+        '${widget.rota}/${etapa['etapaId']}/conclusao',
+        {'concluida': concluida, 'versaoRegistro': etapa['versaoRegistro']},
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(

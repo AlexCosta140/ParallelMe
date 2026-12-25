@@ -289,6 +289,20 @@ class _ConversaSalaState extends State<ConversaSala> {
   Future<void> _interromper() async {
     final pendente = _pedido;
     if (pendente == null || _interrompendo) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar interrupção da resposta',
+      item: 'Resposta em andamento',
+      efeito:
+          'A API tentará encerrar a geração se ela ainda estiver em andamento.',
+      confirmar: 'Interromper geração',
+      icone: Icons.stop_circle_outlined,
+    );
+    if (!confirmou ||
+        !mounted ||
+        _interrompendo ||
+        !identical(_pedido, pendente))
+      return;
     setState(() => _interrompendo = true);
     try {
       await widget.api.gravar(

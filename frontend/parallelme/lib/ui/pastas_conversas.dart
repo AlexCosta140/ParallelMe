@@ -46,6 +46,15 @@ class _PastasConversasState extends State<_PastasConversas> {
       builder: (_) => _NomePasta(nome: pasta?['nome'] as String?),
     );
     if (nome == null) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar nome da pasta',
+      item: nome,
+      efeito: 'O nome será usado na lista de pastas pessoais de conversas.',
+      confirmar: 'Salvar pasta',
+      icone: Icons.folder_outlined,
+    );
+    if (!confirmou || !mounted) return;
     await _gravar(
       () => widget.api.gravar(
         pasta == null ? 'POST' : 'PUT',

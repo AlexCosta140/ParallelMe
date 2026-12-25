@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 import 'preferencias_visuais.dart';
 
 part 'consultas_financeiras_usuario.dart';
@@ -902,6 +903,15 @@ class _CheckoutState extends State<CheckoutComercialTela> {
 
   Future<void> _simular(Dados pedido, bool aprovar) => _executar(() async {
     final id = pedido['transacaoId'] as String;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar resultado do pagamento simulado',
+      item: aprovar ? 'Aprovação simulada' : 'Recusa simulada',
+      efeito: 'O resultado será registrado no ambiente de simulação, sem cobrança real.',
+      confirmar: 'Aplicar simulação',
+      icone: Icons.receipt_long_outlined,
+    );
+    if (!confirmou || !mounted) return;
     await widget.api.gravar('POST', '$_rota/pagamentos/$id/simulacao', {
       'aprovar': aprovar,
     });
@@ -1324,6 +1334,19 @@ class _AdicionaisRenovacaoState extends State<_AdicionaisRenovacao> {
     if (_ocupado || !_form.currentState!.validate()) return;
     final vagas = int.parse(_vagas.text.trim());
     final pacote = _pacote;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar adicionais da renovação',
+      item: 'Seleção de renovação',
+      efeito: 'O resumo da renovação será recalculado com esta seleção.',
+      confirmar: 'Revisar cotação',
+      icone: Icons.event_repeat_outlined,
+      dados: [
+        ('Vagas adicionais', vagas.toString()),
+        ('Pacote de espaço', pacote == null ? 'Nenhum' : 'Selecionado'),
+      ],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

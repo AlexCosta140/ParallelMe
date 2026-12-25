@@ -162,6 +162,23 @@ Widget _detalheCanal(
                             ? 'Habilitar'
                             : 'Desabilitar',
                         () async {
+                          final acao = habilitada == null
+                              ? 'Restaurar padrão'
+                              : habilitada
+                              ? 'Habilitar'
+                              : 'Desabilitar';
+                          final confirmou = await revisarAcao(
+                            context,
+                            titulo: 'Revisar preferência de notificação',
+                            item: item['nome'] as String,
+                            efeito: categoria
+                                ? 'A preferência será aplicada aos tipos editáveis desta categoria.'
+                                : 'A preferência será aplicada a este tipo de notificação.',
+                            confirmar: acao,
+                            icone: Icons.notifications_outlined,
+                            dados: [('Ação', acao)],
+                          );
+                          if (!confirmou || !context.mounted) return;
                           if (habilitada == null) {
                             await api.excluir(rota);
                           } else {
@@ -171,9 +188,6 @@ Widget _detalheCanal(
                           }
                           await atualizar();
                         },
-                        confirmar: categoria
-                            ? 'A preferência será aplicada aos tipos editáveis desta categoria.'
-                            : null,
                       ),
                   ],
                 ),

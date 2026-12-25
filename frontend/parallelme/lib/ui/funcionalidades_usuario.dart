@@ -183,10 +183,9 @@ class _ListaUsuarioState extends State<_ListaUsuario> {
 }
 
 class _BotaoUsuario extends StatefulWidget {
-  const _BotaoUsuario(this.titulo, this.acao, {this.confirmar});
+  const _BotaoUsuario(this.titulo, this.acao);
   final String titulo;
   final _AcaoUsuario acao;
-  final String? confirmar;
 
   @override
   State<_BotaoUsuario> createState() => _BotaoUsuarioState();
@@ -199,10 +198,6 @@ class _BotaoUsuarioState extends State<_BotaoUsuario> {
     if (_ocupado) return;
     setState(() => _ocupado = true);
     try {
-      final confirmar = widget.confirmar;
-      if (confirmar != null &&
-          !await confirmarAcao(context, widget.titulo, confirmar, 'Confirmar'))
-        return;
       if (!mounted) return;
       await widget.acao();
     } catch (erro) {

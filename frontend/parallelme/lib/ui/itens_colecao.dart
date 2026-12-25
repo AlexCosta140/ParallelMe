@@ -22,6 +22,15 @@ class _AdicionarItemColecaoState extends State<_AdicionarItemColecao> {
 
   Future<void> _adicionar(Dados item) async {
     if (_ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar inclusão em coleção',
+      item: item['titulo'] as String,
+      efeito: 'O registro será incluído nesta coleção privada.',
+      confirmar: 'Adicionar à coleção',
+      icone: Icons.playlist_add_rounded,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -265,6 +274,19 @@ class _EditarOrdemColecaoState extends State<_EditarOrdemColecao> {
   Future<void> _salvar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
     final ordem = int.parse(_ordem.text.trim());
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar posição na coleção',
+      item: 'Item selecionado',
+      efeito: 'A posição altera a ordem de exibição dentro desta coleção.',
+      confirmar: 'Aplicar posição',
+      icone: Icons.sort_rounded,
+      dados: [
+        ('Posição atual', widget.atual.toString()),
+        ('Nova posição', ordem.toString()),
+      ],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

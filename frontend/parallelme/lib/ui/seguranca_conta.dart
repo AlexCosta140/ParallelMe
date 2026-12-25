@@ -122,6 +122,15 @@ class _AlterarSenhaTelaState extends State<_AlterarSenhaTela> {
 
   Future<void> _salvar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar alteração de senha',
+      item: 'Senha da conta',
+      efeito: 'Depois de salvar a nova senha, você precisará entrar novamente em todos os dispositivos.',
+      confirmar: 'Alterar senha',
+      icone: Icons.lock_reset_rounded,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

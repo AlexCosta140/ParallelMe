@@ -357,6 +357,17 @@ class _EditorComentarioState extends State<_EditorComentario> {
   Future<void> _salvar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
     final texto = _texto.text.trim();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar comentário',
+      item: 'Discussão do registro',
+      efeito:
+          'O comentário será exibido conforme as permissões desta discussão.',
+      confirmar: 'Publicar comentário',
+      icone: Icons.comment_outlined,
+      dados: [('Comentário', texto)],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     if (_textoTentado != null && _textoTentado != texto)
       _idempotencia = novoUuid();
     _textoTentado = texto;
@@ -490,6 +501,16 @@ class _OcultarComentarioState extends State<_OcultarComentario> {
 
   Future<void> _enviar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar ocultação de comentário',
+      item: 'Moderação do registro',
+      efeito: 'O comentário ficará oculto para os leitores da discussão.',
+      confirmar: 'Ocultar comentário',
+      icone: Icons.visibility_off_outlined,
+      dados: [('Motivo', _motivo.text.trim())],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

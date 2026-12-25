@@ -204,6 +204,19 @@ class _ExportacaoTelaState extends State<_ExportacaoTela> {
         ? 1
         : int.parse(_pagina.text.trim());
     final secao = _secao;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar download de dados pessoais',
+      item: 'Exportação da conta',
+      efeito: 'Depois de salvar, o arquivo ficará no local escolhido para o download.',
+      confirmar: 'Baixar dados',
+      icone: Icons.download_outlined,
+      dados: [
+        ('Seção', _secoes[secao] ?? secao),
+        ('Página', pagina.toString()),
+      ],
+    );
+    if (!confirmou || !mounted) return;
     final bytes = await widget.api.baixarExportacao(_id!, secao, pagina);
     if (!mounted) return;
     final nome = 'parallelme-$secao-$pagina';

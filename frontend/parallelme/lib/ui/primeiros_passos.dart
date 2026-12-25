@@ -130,6 +130,16 @@ class _DetalhesPrimeirosPassosTelaState
   Future<void> _aplicar(String acao) async {
     if (_ocupado) return;
     final etapa = widget.etapa;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar situação dos primeiros passos',
+      item: etapa['titulo'] as String? ?? 'Etapa selecionada',
+      efeito:
+          'A situação da etapa será atualizada na lista de primeiros passos.',
+      confirmar: 'Atualizar etapa',
+      icone: Icons.checklist_rounded,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

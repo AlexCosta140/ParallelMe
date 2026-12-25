@@ -344,6 +344,17 @@ class _RevisarCancelamentoTelaState extends State<_RevisarCancelamentoTela> {
 
   Future<void> _alterar(bool agendar) async {
     if (_ocupada) return;
+    if (!agendar) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar retirada do cancelamento',
+        item: 'Assinatura atual',
+        efeito: 'O cancelamento agendado será desfeito e a assinatura seguirá as regras de renovação vigentes.',
+        confirmar: 'Desfazer cancelamento',
+        icone: Icons.event_available_outlined,
+      );
+      if (!confirmou || !mounted || _ocupada) return;
+    }
     setState(() {
       _ocupada = true;
       _erro = null;

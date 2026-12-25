@@ -92,6 +92,16 @@ class _RevisarSugestaoMemoriaState extends State<_RevisarSugestaoMemoria> {
   Future<void> _aprovar() async {
     final classificacao = _classificacao;
     if (classificacao == null || _ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar memória gerada de sugestão',
+      item: widget.item['tituloSugerido'] as String,
+      efeito: 'A sugestão será salva como uma memória privada na realidade.',
+      confirmar: 'Criar memória privada',
+      icone: Icons.lock_outline,
+      dados: [('Classificação', classificacoesNarrativas[classificacao] ?? '')],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -218,6 +228,16 @@ class _RejeitarSugestaoMemoriaState extends State<_RejeitarSugestaoMemoria> {
   Future<void> _confirmar() async {
     if (_ocupado) return;
     final motivo = _motivo.text.trim();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar rejeição da sugestão',
+      item: widget.titulo,
+      efeito: 'A sugestão será rejeitada e não será convertida em memória.',
+      confirmar: 'Rejeitar sugestão',
+      icone: Icons.cancel_outlined,
+      dados: [if (motivo.isNotEmpty) ('Motivo', motivo)],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

@@ -690,6 +690,18 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
         !_form.currentState!.validate() ||
         (rota == null && _categoria == null))
       return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: rota == null
+          ? 'Revisar novo chamado'
+          : 'Revisar resposta ao suporte',
+      item: rota == null ? _assunto.text.trim() : 'Resposta ao chamado',
+      efeito: 'O texto será enviado ao atendimento do ParallelMe.',
+      confirmar: 'Enviar ao suporte',
+      icone: Icons.support_agent_rounded,
+      dados: [('Mensagem', _mensagem.text.trim())],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

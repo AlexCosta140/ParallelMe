@@ -177,6 +177,16 @@ class _EditarCategoriaState extends State<_EditarCategoria> {
 
   Future<void> _salvar(Dados dados) async {
     if (!_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar categoria de realidade',
+      item: _nome.text.trim(),
+      efeito: 'A categoria será exibida com este nome na organização do Multiverso.',
+      confirmar: 'Salvar categoria',
+      icone: Icons.category_outlined,
+      dados: [('Ordem de exibição', _ordem.text.trim())],
+    );
+    if (!confirmou || !mounted) return;
     await _executar(
       () => widget.api.gravar(widget.id == null ? 'POST' : 'PUT', _caminho, {
         'nome': _nome.text.trim(),
@@ -280,6 +290,7 @@ class _EditarCategoriaState extends State<_EditarCategoria> {
                           ),
                       ],
                     ),
+
                   ],
                 ),
               ),
@@ -290,7 +301,6 @@ class _EditarCategoriaState extends State<_EditarCategoria> {
         ),
       ),
     ),
-
   );
 }
 

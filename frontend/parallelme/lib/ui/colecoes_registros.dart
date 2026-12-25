@@ -259,6 +259,19 @@ class _EditarColecaoState extends State<_EditarColecao> {
 
   Future<void> _salvar() async {
     if (_ocupado || !_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar dados da coleção',
+      item: _nome.text.trim(),
+      efeito: 'A coleção será identificada por este nome na sua biblioteca privada.',
+      confirmar: 'Salvar coleção',
+      icone: Icons.collections_bookmark_outlined,
+      dados: [
+        if (_descricao.text.trim().isNotEmpty)
+          ('Descrição', _descricao.text.trim()),
+      ],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -353,6 +366,17 @@ class _ColecoesDoRegistroState extends State<_ColecoesDoRegistro> {
 
   Future<void> _alterar(Dados item, {required bool incluir}) async {
     if (_ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: incluir
+          ? 'Revisar inclusão na coleção'
+          : 'Revisar retirada da coleção',
+      item: item['nome'] as String,
+      efeito: incluir ? 'O registro passará a aparecer nesta coleção privada.' : 'O vínculo com esta coleção será retirado. O registro continuará na sua realidade.',
+      confirmar: incluir ? 'Adicionar registro' : 'Retirar registro',
+      icone: Icons.bookmarks_outlined,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;
@@ -360,7 +384,10 @@ class _ColecoesDoRegistroState extends State<_ColecoesDoRegistro> {
     try {
       final rota = "$_vida/colecoes/${item['colecaoId']}/itens/$_alvo";
       if (incluir) {
-        await widget.api.gravar('PUT', rota, {'ordem': 0, 'preservarOrdem': true});
+        await widget.api.gravar('PUT', rota, {
+          'ordem': 0,
+          'preservarOrdem': true,
+        });
       } else {
         await widget.api.excluir(rota);
       }
