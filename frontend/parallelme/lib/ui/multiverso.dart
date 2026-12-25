@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'arquivos_realidade.dart';
 import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conta.dart';
@@ -255,6 +256,18 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   ),
                   icon: const Icon(Icons.search_rounded),
                   label: const Text('Buscar no Multiverso'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => AcervoMultiversoTela(
+                        api: widget.api,
+                        vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.collections_bookmark_outlined),
+                  label: const Text('Acervo de arquivos'),
                 ),
                 for (final (diaria, titulo, icone) in const [
                   (true, 'Pulso do Dia', Icons.bolt_outlined),
