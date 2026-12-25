@@ -66,6 +66,9 @@ const _acoesAtendimento = [
     'POST',
     '$_chamadosOperacao/{id}/atendimento',
     _atenderChamados,
+    efeitoRevisao:
+        'O atendimento será registrado no chamado. A opção Nota interna determina a visibilidade da mensagem.',
+    camposRevisao: ['notaInterna', 'novoStatus'],
     aviso: 'Sem marcar Nota interna, a mensagem poderá ser lida pelo solicitante.',
     campos: [
       _CampoGestao('mensagem', 'Mensagem', max: 6000, opcional: true),
@@ -88,6 +91,7 @@ const _acoesAtendimento = [
     'PUT',
     '$_chamadosOperacao/{id}/responsavel',
     _atenderChamados,
+    efeitoRevisao: 'O chamado será atribuído à sua conta de atendente.',
     versao: 'versaoAtribuicao',
     campoEstado: 'semAtendente',
     estadoExigido: true,
@@ -98,6 +102,9 @@ const _acoesAtendimento = [
     'PUT',
     '$_chamadosOperacao/{id}/responsavel',
     _filaGestao,
+    efeitoRevisao:
+        'O atendente indicado passará a ser o responsável pelo chamado.',
+    camposRevisao: ['responsavelId'],
     versao: 'versaoAtribuicao',
     campos: [
       _CampoGestao(
@@ -113,6 +120,7 @@ const _acoesAtendimento = [
     'POST',
     '$_chamadosOperacao/{id}/liberacao',
     _atenderChamados,
+    efeitoRevisao: 'A atribuição será encerrada e o chamado retornará à fila.',
     versao: 'versaoAtribuicao',
     campoEstado: 'semAtendente',
     estadoExigido: false,
@@ -123,6 +131,8 @@ const _acoesAtendimento = [
     'PUT',
     '$_chamadosOperacao/{id}/prioridade',
     _filaGestao,
+    efeitoRevisao: 'A prioridade selecionada será aplicada ao chamado.',
+    camposRevisao: ['prioridade'],
     versao: 'versao',
     campos: [
       _CampoGestao('prioridade', 'Prioridade', opcoes: _prioridadesChamados),
@@ -135,6 +145,7 @@ const _acoesAtendimento = [
     'PUT',
     '$_chamadosOperacao/{id}/acompanhamento',
     _atenderChamados,
+    efeitoRevisao: 'O chamado passará a aparecer na sua lista de acompanhados.',
     campoEstado: 'seguindo',
     estadoExigido: false,
   ),
@@ -144,6 +155,7 @@ const _acoesAtendimento = [
     'DELETE',
     '$_chamadosOperacao/{id}/acompanhamento',
     _atenderChamados,
+    efeitoRevisao: 'O chamado sairá da sua lista de acompanhados.',
     campoEstado: 'seguindo',
     estadoExigido: true,
   ),
@@ -201,6 +213,7 @@ const _acoesAtendimento = [
     'PUT',
     '$_atendimentoPrivacidade/{id}/responsavel',
     _atenderPrivacidade,
+    efeitoRevisao: 'A solicitação será atribuída à sua conta de atendente.',
     versao: 'versaoAtendimento',
     campoEstado: 'statusSolicitacao',
     estadoExigido: 'RECEBIDA',
@@ -212,6 +225,8 @@ const _acoesAtendimento = [
     'POST',
     '$_atendimentoPrivacidade/{id}/complemento',
     _atenderPrivacidade,
+    efeitoRevisao:
+        'A pergunta será encaminhada ao titular e o pedido passará a aguardar complemento.',
     versao: 'versaoAtendimento',
     campoEstado: 'statusSolicitacao',
     estadoExigido: 'EM_ANALISE',
@@ -223,6 +238,9 @@ const _acoesAtendimento = [
     'PUT',
     '$_atendimentoPrivacidade/{id}/decisao',
     _atenderPrivacidade,
+    efeitoRevisao:
+        'A decisão selecionada será registrada no atendimento de privacidade.',
+    camposRevisao: ['decisao', 'identidadeVerificada'],
     versao: 'versaoAtendimento',
     campoEstado: 'statusSolicitacao',
     estadoExigido: 'EM_ANALISE',

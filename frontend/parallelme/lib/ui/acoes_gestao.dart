@@ -213,6 +213,9 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/parametros/{id}',
     _parametrosGestao,
+    efeitoRevisao:
+        'O valor será atualizado para as rotinas que consultam este parâmetro.',
+    camposRevisao: ['valor'],
     versao: 'versaoRegistro',
     campoEstado: 'editavel',
     estadoExigido: true,
@@ -233,6 +236,9 @@ const _acoesGestao = [
     'POST',
     '$_sistema/perfis',
     _perfisGestao,
+    efeitoRevisao:
+        'O perfil será criado no cadastro de perfis administrativos.',
+    camposRevisao: ['codigo', 'nome', 'descricao'],
     campos: [
       _CampoGestao('codigo', 'Código', max: 60, formato: _codigo),
       _nome120,
@@ -245,6 +251,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/perfis/{id}',
     _perfisGestao,
+    efeitoRevisao: 'O nome e a descrição do perfil serão atualizados.',
+    camposRevisao: ['nome', 'descricao'],
     campos: [_nome120, _descricao500],
   ),
   _AcaoGestao(
@@ -253,6 +261,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/perfis/{id}/ativacao',
     _perfisGestao,
+    efeitoRevisao:
+        'O perfil voltará a ficar ativo para atribuição e uso no painel.',
     campoEstado: 'ativo',
     estadoExigido: false,
   ),
@@ -262,6 +272,8 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/perfis/{id}/ativacao',
     _perfisGestao,
+    efeitoRevisao:
+        'O perfil deixará de estar ativo para atribuição e uso no painel.',
     campoEstado: 'ativo',
     estadoExigido: true,
   ),
@@ -271,6 +283,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/perfis/{id}/permissoes/{alvo}',
     _perfisGestao,
+    efeitoRevisao: 'A permissão selecionada será vinculada ao perfil.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao(
         '@alvo',
@@ -285,6 +299,9 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/perfis/{id}/permissoes/{alvo}',
     _perfisGestao,
+    efeitoRevisao:
+        'O vínculo entre a permissão selecionada e este perfil será removido.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao(
         '@alvo',
@@ -299,6 +316,9 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/administradores/usuarios/{alvo}',
     _adminsGestao,
+    efeitoRevisao:
+        'A conta indicada será cadastrada para acesso administrativo.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao('@alvo', 'Identificador do usuário', tipo: _TipoCampo.uuid),
     ],
@@ -309,6 +329,8 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/administradores/{id}/ativacao',
     _adminsGestao,
+    efeitoRevisao:
+        'O acesso administrativo do cadastro selecionado será revogado.',
     campoEstado: 'ativo',
     estadoExigido: true,
   ),
@@ -318,6 +340,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/administradores/{id}/perfis/{alvo}',
     _adminsGestao,
+    efeitoRevisao: 'O perfil indicado será vinculado ao administrador.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao('@alvo', 'Identificador do perfil', tipo: _TipoCampo.uuid),
     ],
@@ -328,6 +352,9 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/administradores/{id}/perfis/{alvo}',
     _adminsGestao,
+    efeitoRevisao:
+        'O vínculo com o perfil indicado será retirado do administrador.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao('@alvo', 'Identificador do perfil', tipo: _TipoCampo.uuid),
     ],
@@ -339,6 +366,8 @@ const _acoesGestao = [
     'POST',
     '$_sistema/manutencoes',
     _manutencaoGestao,
+    efeitoRevisao: 'O aviso e seu período serão registrados.',
+    camposRevisao: ['conteudo.titulo', 'conteudo.mensagem', 'conteudo.inicioEm', 'conteudo.fimEm'],
     campos: _camposAviso,
   ),
   _AcaoGestao(
@@ -347,6 +376,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/manutencoes/{id}',
     _manutencaoGestao,
+    efeitoRevisao: 'O conteúdo e o período de manutenção serão atualizados.',
+    camposRevisao: ['conteudo.titulo', 'conteudo.mensagem', 'conteudo.inicioEm', 'conteudo.fimEm'],
     campos: _camposAviso,
     versao: 'versaoRegistro',
   ),
@@ -356,6 +387,8 @@ const _acoesGestao = [
     'PATCH',
     '$_sistema/manutencoes/{id}/estado',
     _manutencaoGestao,
+    efeitoRevisao: 'O aviso mudará de estado conforme a opção escolhida.',
+    camposRevisao: ['estado'],
     campos: [
       _CampoGestao(
         'estado',
@@ -372,6 +405,9 @@ const _acoesGestao = [
     'POST',
     '$_sistema/incidentes',
     _manutencaoGestao,
+    efeitoRevisao:
+        'O incidente será registrado com o título e o impacto informados.',
+    camposRevisao: ['titulo', 'impacto'],
     campos: _camposIncidente,
     gerarId: 'incidenteId',
   ),
@@ -381,6 +417,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/incidentes/{id}',
     _manutencaoGestao,
+    efeitoRevisao: 'O título e o impacto do incidente serão atualizados.',
+    camposRevisao: ['titulo', 'impacto'],
     campos: _camposIncidente,
     versao: 'versaoRegistro',
   ),
@@ -390,6 +428,9 @@ const _acoesGestao = [
     'POST',
     '$_sistema/incidentes/{id}/atualizacoes',
     _manutencaoGestao,
+    efeitoRevisao:
+        'A atualização será vinculada ao incidente e poderá aparecer no status do serviço.',
+    camposRevisao: ['estado', 'mensagem'],
     campos: [
       _CampoGestao(
         'estado',
@@ -411,6 +452,9 @@ const _acoesGestao = [
     'POST',
     '$_sistema/componentes-status',
     _manutencaoGestao,
+    efeitoRevisao:
+        'O componente será registrado no catálogo do status do serviço.',
+    camposRevisao: ['nome', 'descricao', 'ordem'],
     campos: [
       _CampoGestao('slug', 'Identificador público', max: 80, formato: _slug),
       ..._camposComponente,
@@ -422,6 +466,9 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/componentes-status/{id}',
     _manutencaoGestao,
+    efeitoRevisao:
+        'O cadastro do componente no catálogo de status será atualizado.',
+    camposRevisao: ['nome', 'descricao', 'ordem'],
     campos: [..._camposComponente, _ativo],
     versao: 'versaoRegistro',
   ),
@@ -431,6 +478,8 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/incidentes/{id}/componentes/{alvo}',
     _manutencaoGestao,
+    efeitoRevisao: 'O componente indicado será associado ao incidente.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao(
         '@alvo',
@@ -445,6 +494,9 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/incidentes/{id}/componentes/{alvo}',
     _manutencaoGestao,
+    efeitoRevisao:
+        'A associação entre o incidente e o componente indicado será removida.',
+    camposRevisao: ['@alvo'],
     campos: [
       _CampoGestao(
         '@alvo',
@@ -681,6 +733,9 @@ const _acoesGestao = [
     'PUT',
     '$_politicas/{id}',
     _politicasGestao,
+    efeitoRevisao:
+        'A versão selecionada receberá os dados editoriais informados.',
+    camposRevisao: ['texto.titulo', 'texto.urlPublica', 'texto.obrigatoria'],
     campos: _textoPolitica,
     versao: 'versaoGestao',
   ),
@@ -690,6 +745,7 @@ const _acoesGestao = [
     'PUT',
     '$_politicas/{id}/publicacao',
     _politicasGestao,
+    efeitoRevisao: 'A versão selecionada será enviada para publicação.',
     versao: 'versaoGestao',
     campoEstado: 'ativa',
     estadoExigido: false,
@@ -700,6 +756,7 @@ const _acoesGestao = [
     'POST',
     '$_politicas/{id}/retirada',
     _politicasGestao,
+    efeitoRevisao: 'A versão selecionada será retirada de publicação.',
     versao: 'versaoGestao',
     campoEstado: 'ativa',
     estadoExigido: true,
