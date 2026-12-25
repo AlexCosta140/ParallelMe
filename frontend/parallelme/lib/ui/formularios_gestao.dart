@@ -55,6 +55,8 @@ class _AcaoGestao {
     this.permissaoAlternativa,
     this.segmentosDoItem = const {},
     this.aviso,
+    this.efeitoRevisao,
+    this.camposRevisao = const [],
   });
   final String origem;
   final String titulo;
@@ -72,6 +74,8 @@ class _AcaoGestao {
   final String? permissaoAlternativa;
   final Map<String, String> segmentosDoItem;
   final String? aviso;
+  final String? efeitoRevisao;
+  final List<String> camposRevisao;
 
   bool disponivel(Set<String> codigos, Dados? item, String? id) =>
       (codigos.contains(permissao) || codigos.contains(permissaoAlternativa)) &&
@@ -248,6 +252,56 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
       ),
   ];
 
+  String _rotuloRevisao(_CampoGestao campo, Object valor) {
+    if (valor is bool) return valor ? 'Sim' : 'Não';
+    return campo.opcoes[valor.toString()] ?? valor.toString();
+  }
+
+  Future<bool> _revisar(
+    String efeito,
+    List<_CampoGestao> campos,
+    Map<String, Object?> valores,
+  ) {
+    final acao = widget.acao;
+    final item = widget.item;
+    final referencia = widget.id;
+    final nome = item?['nome'] ?? item?['titulo'];
+    final destino = nome is String && nome.trim().isNotEmpty
+        ? nome
+        : item == null && referencia == null
+        ? 'Novo registro'
+        : 'Registro selecionado';
+    return revisarAcao(
+      context,
+      titulo: acao.titulo,
+      item: destino,
+      efeito: efeito,
+      confirmar: acao.titulo,
+      icone: acao.metodo == 'DELETE'
+          ? Icons.remove_circle_outline
+          : Icons.fact_check_outlined,
+      dados: [
+        if (referencia != null) ('Referência', referencia),
+        if (item?['usuarioId']
+            case final String usuario when acao.origem == 'pedido-desidentificacao')
+          ('Conta vinculada', usuario),
+        if (item?['valor']
+            case final num valor when acao.origem == 'parametros')
+          ('Valor atual', valor.toString()),
+        if (item?['numeroProtocolo'] case final Object protocolo)
+          ('Protocolo', protocolo.toString()),
+        if (item?['escopoNome'] case final String escopo)
+          ('Escopo', escopo),
+        for (final campo in campos)
+          if (valores[campo.chave]
+              case final Object valor when !campo.senha &&
+                  acao.camposRevisao.contains(campo.chave))
+            (campo.rotulo, _rotuloRevisao(campo, valor)),
+      ],
+      complemento: acao.aviso == null ? null : Text(acao.aviso!),
+    );
+  }
+
   Future<void> _enviar(
     List<Dados> parametros,
     List<_CampoGestao> campos,
@@ -264,6 +318,10 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
     });
     try {
       final valores = {for (final campo in campos) campo.chave: _valor(campo)};
+      if (acao.efeitoRevisao case final String efeito) {
+        final confirmou = await _revisar(efeito, campos, valores);
+        if (!confirmou || !mounted) return;
+      }
       final caminho = Uri(
         pathSegments: [
           for (final parte in acao.rota.split('/'))
