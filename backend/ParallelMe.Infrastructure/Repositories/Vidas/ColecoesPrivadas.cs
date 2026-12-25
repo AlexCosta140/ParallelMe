@@ -17,17 +17,30 @@ public sealed class ColecoesPrivadas(ParallelMeDbContext db)
     public Task<bool> VidaAcessivelAsync(Guid usuario, Guid vida, CancellationToken ct) =>
         Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct);
 
-    public Task<List<ColecaoPrivada>> ListarAsync(Guid usuario, Guid vida, int pagina, CancellationToken ct) =>
-        Paginar(Colecoes(usuario, vida), pagina).ToListAsync(ct);
+    public Task<List<ColecaoPrivada>> ListarAsync(Guid usuario, Guid vida, int pagina, CancellationToken ct,
+        string? nome = null, bool recentes = false)
+    {
+        var consulta = Colecoes(usuario, vida);
+        if (!string.IsNullOrWhiteSpace(nome))
+        {
+            var termo = nome.Trim();
+            consulta = consulta.Where(c => c.Nome.Contains(termo));
+        }
+
+        return recentes
+            ? consulta.OrderByDescending(c => c.AlteradaEm).ThenBy(c => c.ColecaoId)
+                .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct)
+            : Paginar(consulta, pagina).ToListAsync(ct);
+    }
 
     public Task<ColecaoPrivada?> ObterAsync(Guid usuario, Guid vida, Guid id, CancellationToken ct) =>
         Colecoes(usuario, vida).SingleOrDefaultAsync(c => c.ColecaoId == id, ct);
 
-    public async Task<List<ItemColecaoPrivada>?> ItensAsync(Guid usuario, Guid vida, Guid id, int pagina, CancellationToken ct)
+    public async Task<List<ItemColecaoPrivada>?> ItensAsync(Guid usuario, Guid vida, Guid id, int pagina, CancellationToken ct, string? tipo = null)
     {
         if (await ObterAsync(usuario, vida, id, ct) is null)
             return null;
-        return await Itens(usuario, vida, id).OrderBy(i => i.Ordem).ThenBy(i => i.Tipo).ThenBy(i => i.ConteudoId)
+        return await Itens(usuario, vida, id).Where(i => tipo == null || i.Tipo == tipo).OrderBy(i => i.Ordem).ThenBy(i => i.Tipo).ThenBy(i => i.ConteudoId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
 

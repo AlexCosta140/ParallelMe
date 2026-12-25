@@ -15,8 +15,11 @@ public sealed class ColecoesPrivadasController(ColecoesPrivadas colecoes) : Cont
     private const string Tipos = "historia|memoria";
 
     [HttpGet]
-    public Task<IActionResult> Listar(Guid vida, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default) =>
-        LerAsync(async u => await colecoes.VidaAcessivelAsync(u, vida, ct) ? await colecoes.ListarAsync(u, vida, pagina, ct) : null);
+    public Task<IActionResult> Listar(Guid vida, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default, [StringLength(120)] string? nome = null, bool recentes = false) =>
+        LerAsync(async u => await colecoes.VidaAcessivelAsync(u, vida, ct)
+            ? await colecoes.ListarAsync(u, vida, pagina, ct, nome, recentes)
+            : null);
 
     [HttpGet("{id:guid}")]
     public Task<IActionResult> Obter(Guid vida, Guid id, CancellationToken ct) =>
@@ -52,8 +55,9 @@ public sealed class ColecoesPrivadasController(ColecoesPrivadas colecoes) : Cont
     }
 
     [HttpGet("{id:guid}/itens")]
-    public Task<IActionResult> Itens(Guid vida, Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default) =>
-        LerAsync(u => colecoes.ItensAsync(u, vida, id, pagina, ct));
+    public Task<IActionResult> Itens(Guid vida, Guid id, [Range(1, 10000)] int pagina = 1,
+        CancellationToken ct = default, [RegularExpression(Tipos)] string? tipo = null) =>
+        LerAsync(u => colecoes.ItensAsync(u, vida, id, pagina, ct, tipo));
 
     [HttpGet("{id:guid}/itens/{tipo}/{conteudo:guid}")]
     public Task<IActionResult> Item(Guid vida, Guid id, [RegularExpression(Tipos)] string tipo, Guid conteudo,
