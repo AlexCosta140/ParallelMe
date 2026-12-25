@@ -269,6 +269,19 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   icon: const Icon(Icons.collections_bookmark_outlined),
                   label: const Text('Acervo de arquivos'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => BibliotecaMultiversoTela(
+                        api: widget.api,
+                        usuario: usuarioId,
+                        vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.bookmarks_outlined),
+                  label: const Text('Biblioteca privada'),
+                ),
                 for (final (diaria, titulo, icone) in const [
                   (true, 'Pulso do Dia', Icons.bolt_outlined),
                   (false, 'Resumo do Multiverso', Icons.insights_outlined),

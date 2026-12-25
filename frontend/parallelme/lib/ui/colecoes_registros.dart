@@ -11,12 +11,14 @@ class ColecoesRegistrosTela extends StatefulWidget {
     required this.usuario,
     required this.edita,
     required this.inicio,
+    this.filtroNome,
   });
   final ParallelMeApi api;
   final String rotaVida;
   final String usuario;
   final bool edita;
   final Dados inicio;
+  final String? filtroNome;
 
   @override
   State<ColecoesRegistrosTela> createState() => _ColecoesRegistrosState();
@@ -44,7 +46,9 @@ class _ColecoesRegistrosState extends State<ColecoesRegistrosTela> {
     appBar: AppBar(title: const Text('Coleções privadas')),
     body: ListaPaginada(
       api: widget.api,
-      rota: _rota,
+      rota: widget.filtroNome == null
+          ? _rota
+          : Uri(path: _rota, queryParameters: {'nome': widget.filtroNome!}).toString(),
       versao: _versao,
       vazia: 'Nenhuma coleção criada.',
       cabecalho: [
@@ -177,6 +181,18 @@ class _DetalheColecaoState extends State<_DetalheColecao> {
             spacing: 8,
             children: [
               OutlinedButton.icon(
+                onPressed: _ocupado ? null : () => _abrirRegistroTela<void>(
+                  context,
+                  _LerColecaoTela(
+                    biblioteca: widget.biblioteca,
+                    rota: widget.rota,
+                    nome: dados['nome'] as String,
+                  ),
+                ),
+                icon: const Icon(Icons.menu_book_outlined),
+                label: const Text('Ler coleção'),
+              ),
+              OutlinedButton.icon(
                 onPressed: _ocupado ? null : () => _adicionar(TipoRegistro.historia),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Adicionar história'),
@@ -185,6 +201,21 @@ class _DetalheColecaoState extends State<_DetalheColecao> {
                 onPressed: _ocupado ? null : () => _adicionar(TipoRegistro.memoria),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Adicionar memória'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _ocupado ? null : () async {
+                  final mudou = await _abrirRegistroTela<bool>(
+                    context,
+                    _SelecionarLoteColecaoTela(
+                      biblioteca: widget.biblioteca,
+                      rotaColecao: widget.rota,
+                      nome: dados['nome'] as String,
+                    ),
+                  );
+                  if (mudou == true && mounted) _atualizar();
+                },
+                icon: const Icon(Icons.playlist_add_rounded),
+                label: const Text('Adicionar vários registros'),
               ),
               TextButton(
                 onPressed: _ocupado
