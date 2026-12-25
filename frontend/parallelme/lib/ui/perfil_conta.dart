@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 import 'preferencias_visuais.dart';
 
 class EditarPerfilTela extends StatefulWidget {
@@ -48,6 +49,15 @@ class _EditarPerfilTelaState extends State<EditarPerfilTela> {
 
   Future<void> _salvar() async {
     if (_salvando || !_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar dados do perfil',
+      item: '${_nome.text.trim()} ${_sobrenome.text.trim()}',
+      efeito: 'Este nome será usado para identificar seu perfil.',
+      confirmar: 'Salvar perfil',
+      icone: Icons.person_outline_rounded,
+    );
+    if (!confirmou || !mounted || _salvando) return;
     setState(() {
       _salvando = true;
       _erro = null;

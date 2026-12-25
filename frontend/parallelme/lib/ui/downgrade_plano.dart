@@ -265,21 +265,13 @@ class _MudancaAgendadaState extends State<_MudancaAgendada> {
 
   Future<void> _cancelar() async {
     if (_ocupado) return;
-    final confirmou = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancelar a mudança agendada?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Voltar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancelar mudança'),
-          ),
-        ],
-      ),
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar cancelamento da mudança de plano',
+      item: 'Mudança agendada',
+      efeito: 'A solicitação de mudança de plano será cancelada.',
+      confirmar: 'Cancelar mudança',
+      icone: Icons.event_busy_outlined,
     );
     if (!mounted || confirmou != true || _ocupado) return;
     setState(() => _ocupado = true);

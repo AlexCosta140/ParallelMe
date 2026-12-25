@@ -141,6 +141,18 @@ class _EditarCategoriaRegistroState extends State<_EditarCategoriaRegistro> {
         ))
       return;
     if (!mounted || _ocupado) return;
+    if (!desativar) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar categoria de registro',
+        item: _nome.text.trim(),
+        efeito: 'A categoria será exibida com este nome na organização dos registros.',
+        confirmar: 'Salvar categoria',
+        icone: Icons.category_outlined,
+        dados: [('Ordem de exibição', _ordem.text.trim())],
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     final item = widget.item;
     final rota = item == null
         ? widget.caminho

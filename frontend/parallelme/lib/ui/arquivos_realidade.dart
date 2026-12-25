@@ -461,6 +461,17 @@ class _EnviarAnexoState extends State<_EnviarAnexo> {
       );
     }
     if (!mounted) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar anexo da história',
+      item: arquivo.name,
+      efeito:
+          'O arquivo ficará disponível para quem puder acessar esta história.',
+      confirmar: 'Enviar anexo',
+      icone: Icons.upload_file_outlined,
+      dados: [('Tamanho', formatarBytes(bytes.length))],
+    );
+    if (!confirmou || !mounted) return;
     await widget.api.enviarAnexoHistoria(
       '${widget.rota}/$_id',
       bytes,
@@ -610,6 +621,15 @@ class _RecuperarAnexoTelaState extends State<_RecuperarAnexoTela> {
 
   Future<void> _restaurar() async {
     if (_ocupado) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar restauração de anexo',
+      item: widget.item['nomeOriginal'] as String,
+      efeito: 'O arquivo será vinculado novamente à história de origem.',
+      confirmar: 'Restaurar anexo',
+      icone: Icons.restore_from_trash_outlined,
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

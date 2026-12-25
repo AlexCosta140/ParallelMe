@@ -439,6 +439,16 @@ class _EditarPapelParticipanteTelaState
   Future<void> _salvar() async {
     final papel = _papel;
     if (_ocupado || papel == widget.atual) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar papel do participante',
+      item: widget.nome,
+      efeito: 'O participante passará a ter as permissões do novo papel.',
+      confirmar: 'Confirmar novo papel',
+      icone: Icons.manage_accounts_outlined,
+      dados: [('Papel atual', widget.atual.nome), ('Novo papel', papel.nome)],
+    );
+    if (!confirmou || !mounted || _ocupado) return;
     setState(() {
       _ocupado = true;
       _erro = null;

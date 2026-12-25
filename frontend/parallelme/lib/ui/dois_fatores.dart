@@ -62,6 +62,17 @@ class _DoisFatoresTelaState extends State<DoisFatoresTela> {
 
   Future<void> _iniciar(bool substituir) async {
     if (_ocupada) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar configuração do autenticador',
+      item: 'Autenticação em dois fatores',
+      efeito: substituir
+          ? 'A chave pendente será substituída pela nova configuração.'
+          : 'Será gerada uma chave para cadastrar no aplicativo autenticador.',
+      confirmar: 'Continuar configuração',
+      icone: Icons.security_outlined,
+    );
+    if (!confirmou || !mounted || _ocupada) return;
     final prova = await _pedirProva(
       context,
       titulo: substituir ? 'Gerar nova chave' : 'Ativar autenticador',

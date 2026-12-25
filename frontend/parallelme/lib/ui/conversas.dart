@@ -65,6 +65,16 @@ class _PrepararConversaTelaState extends State<PrepararConversaTela> {
   Future<void> _abrir() async {
     if (_criando) return;
     final rascunho = _pergunta.text.trim();
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar nova conversa',
+      item: widget.vidaNome,
+      efeito: 'A conversa será aberta em modo privado. Você poderá editar a pergunta antes de enviá-la.',
+      confirmar: 'Abrir conversa',
+      icone: Icons.forum_outlined,
+      dados: [if (rascunho.isNotEmpty) ('Pergunta em rascunho', rascunho)],
+    );
+    if (!confirmou || !mounted || _criando) return;
     setState(() {
       _criando = true;
       _erro = null;
@@ -223,6 +233,16 @@ class _ConversasTelaState extends State<ConversasTela> {
       ),
     );
     if (!mounted || escolha == null) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar pasta da conversa',
+      item: conversa['titulo'] as String? ?? 'Conversa selecionada',
+      efeito: 'A localização da conversa será atualizada na sua organização pessoal.',
+      confirmar: 'Aplicar pasta',
+      icone: Icons.drive_file_move_outlined,
+      dados: [('Destino', escolha['nome'] as String? ?? 'Sem pasta')],
+    );
+    if (!confirmou || !mounted) return;
     final rota = Uri.parse("$_rota/${conversa['conversaId']}/pasta");
     final compartilhamento = conversa['compartilhamentoId'] as String?;
     final caminho = compartilhamento == null
@@ -309,16 +329,18 @@ class _ConversasTelaState extends State<ConversasTela> {
             tooltip: 'Conversas arquivadas',
             icon: const Icon(Icons.archive_outlined),
             onPressed: () async {
-              await Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => ConversasTela(
-                  api: widget.api,
-                  vidaId: widget.vidaId,
-                  vidaNome: widget.vidaNome,
-                  usuarioId: widget.usuarioId,
-                  edita: widget.edita,
-                  arquivadas: true,
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ConversasTela(
+                    api: widget.api,
+                    vidaId: widget.vidaId,
+                    vidaNome: widget.vidaNome,
+                    usuarioId: widget.usuarioId,
+                    edita: widget.edita,
+                    arquivadas: true,
+                  ),
                 ),
-              ));
+              );
               if (mounted) setState(() => _versao++);
             },
           ),

@@ -188,6 +188,16 @@ class _EnviarAnexoChamadoTelaState extends State<EnviarAnexoChamadoTela> {
         throw const ApiFalha('Escolha um arquivo não vazio de até 5 MB.');
       }
       if (!mounted) return;
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar anexo de suporte',
+        item: arquivo.name,
+        efeito: 'O arquivo será enviado ao atendimento junto ao chamado.',
+        confirmar: 'Enviar ao suporte',
+        icone: Icons.attach_file_rounded,
+        dados: [('Tamanho', formatarBytes(bytes.length))],
+      );
+      if (!confirmou || !mounted) return;
       await widget.api.enviarAnexo(
         '${widget.rota}/$_operacao',
         bytes,

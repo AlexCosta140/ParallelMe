@@ -266,6 +266,17 @@ class _MissaoTelaState extends State<_MissaoTela> {
 
   Future<void> _mudarStatus(Dados dados, int status) async {
     if (_ocupada) return;
+    if (status == 2) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar início da missão',
+        item: dados['titulo'] as String,
+        efeito: 'A missão passará a aparecer como em andamento.',
+        confirmar: 'Iniciar missão',
+        icone: Icons.play_circle_outline,
+      );
+      if (!confirmou || !mounted || _ocupada) return;
+    }
     final confirmacao = switch (status) {
       4 => (
         'Cancelar missão?',

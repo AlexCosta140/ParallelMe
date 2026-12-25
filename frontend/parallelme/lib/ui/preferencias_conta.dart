@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'decisoes_ui.dart';
 import 'fuso_conta.dart';
 
 class PreferenciasContaTela extends StatefulWidget {
@@ -51,12 +52,59 @@ class _PreferenciasContaTelaState extends State<PreferenciasContaTela> {
 
   Future<void> _salvar() async {
     if (_salvando || _alteracoes.isEmpty) return;
+    final alteracoes = {..._alteracoes};
+    final detalhes = <(String, String)>[
+      for (final entrada in alteracoes.entries)
+        switch (entrada.key) {
+          'temaAplicativo' => (
+            'Tema',
+            switch (entrada.value) {
+              'CLARO' => 'Claro',
+              'ESCURO' => 'Escuro',
+              _ => 'Automático',
+            },
+          ),
+          'altoContraste' => (
+            'Alto contraste',
+            entrada.value == true ? 'Ativado' : 'Desativado',
+          ),
+          'movimentoReduzido' => (
+            'Movimento reduzido',
+            entrada.value == true ? 'Ativado' : 'Desativado',
+          ),
+          'escalaTexto' => (
+            'Tamanho do texto',
+            '${((entrada.value as num) * 100).round()}%',
+          ),
+          'fusoHorarioAutomatico' => (
+            'Fuso automático',
+            entrada.value == true ? 'Ativado' : 'Desativado',
+          ),
+          'fusoHorarioId' => (
+            'Fuso horário',
+            entrada.value?.toString() ?? 'Fuso do dispositivo',
+          ),
+          'formatoData' => ('Formato da data', entrada.value.toString()),
+          'formatoRelogio' => ('Relógio', '${entrada.value} horas'),
+          _ => ('Preferência atualizada', entrada.value.toString()),
+        },
+    ];
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar preferências da conta',
+      item: 'Preferências pessoais',
+      efeito: 'Os ajustes selecionados serão gravados na sua conta.',
+      confirmar: 'Aplicar preferências',
+      icone: Icons.tune_rounded,
+      dados: detalhes,
+    );
+    if (!confirmou || !mounted || _salvando) return;
     setState(() {
       _salvando = true;
       _erro = null;
     });
     try {
-      await widget.api.salvarPreferencias({..._alteracoes});
+      await widget.api.salvarPreferencias(alteracoes);
       if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
       if (mounted)

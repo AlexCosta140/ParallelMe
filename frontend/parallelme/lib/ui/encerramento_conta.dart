@@ -180,12 +180,23 @@ class _PedidoTelaState extends State<_PedidoTela> {
                 AcaoPrincipal(
                   'Registrar pedido',
                   ocupado: _ocupado,
-                  acao: () => _executar(() async {
-                    final resultado = objeto(
-                      await widget.api.gravar('POST', _rota, {}),
+                  acao: () async {
+                    final confirmou = await revisarAcao(
+                      context,
+                      titulo: 'Revisar abertura de pedido de encerramento',
+                      item: 'Conta do ParallelMe',
+                      efeito: 'A abertura inicia o pedido. A confirmação final será feita separadamente.',
+                      confirmar: 'Registrar pedido',
+                      icone: Icons.person_outline_rounded,
                     );
-                    if (mounted) _id = resultado['encerramentoId'] as String;
-                  }),
+                    if (!confirmou || !mounted) return;
+                    await _executar(() async {
+                      final resultado = objeto(
+                        await widget.api.gravar('POST', _rota, {}),
+                      );
+                      if (mounted) _id = resultado['encerramentoId'] as String;
+                    });
+                  },
                 )
               else if (prontidao != null) ...[
                 AcaoPrincipal(
@@ -193,6 +204,15 @@ class _PedidoTelaState extends State<_PedidoTela> {
                   ocupado: _ocupado,
                   acao: prontidao['podeEncerrar'] == true
                       ? () async {
+                          final confirmou = await revisarAcao(
+                            context,
+                            titulo: 'Revisar encerramento definitivo',
+                            item: 'Conta do ParallelMe',
+                            efeito: 'A confirmação com sua senha encerrará o acesso a esta conta.',
+                            confirmar: 'Continuar para confirmar',
+                            icone: Icons.person_off_outlined,
+                          );
+                          if (!confirmou || !mounted) return;
                           final senha = await showDialog<String>(
                             context: context,
                             builder: (_) => const _ConfirmarEncerramento(),

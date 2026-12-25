@@ -166,6 +166,23 @@ class _EditorDecisaoTelaState extends State<EditorDecisaoTela> {
 
   Future<void> _salvar() async {
     if (_salvando || !_form.currentState!.validate()) return;
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Revisar ${widget.tipo.nome.toLowerCase()}',
+      item: _titulo.text.trim(),
+      efeito:
+          'Os dados serão salvos no fluxo de ${widget.tipo.nome.toLowerCase()}.',
+      confirmar: 'Salvar',
+      icone: Icons.edit_note_rounded,
+      dados: [
+        ('Descrição', _texto.text.trim()),
+        if (widget.tipo == TipoDecisao.alternativa && _classificacao != null)
+          ('Classificação', classificacoesNarrativas[_classificacao]!),
+        if (widget.tipo == TipoDecisao.missao && _prazo != null)
+          ('Prazo', dataPreferida(context, _prazo!)),
+      ],
+    );
+    if (!confirmou || !mounted || _salvando) return;
     setState(() {
       _salvando = true;
       _erro = null;

@@ -291,6 +291,18 @@ class _MarcoTelaState extends State<_MarcoTela> {
         ))
       return;
     if (!mounted || _ocupado) return;
+    if (!excluir) {
+      final confirmou = await revisarAcao(
+        context,
+        titulo: 'Revisar marco pessoal',
+        item: _titulo.text.trim(),
+        efeito: 'O marco aparecerá na data escolhida na linha do tempo.',
+        confirmar: 'Salvar marco',
+        icone: Icons.flag_outlined,
+        dados: [('Data', dataPreferida(context, _data))],
+      );
+      if (!confirmou || !mounted || _ocupado) return;
+    }
     setState(() {
       _ocupado = true;
       _erro = null;
