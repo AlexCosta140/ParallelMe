@@ -763,6 +763,8 @@ class ParallelMeApi extends ChangeNotifier {
         'A geração já foi finalizada. Atualize a conversa.',
       'CONVERSA_ANEXO_APENAS_SIMULACAO' =>
         'O envio de anexos exige a simulação local.',
+      'CONVERSA_COTA_ANEXO_INSUFICIENTE' =>
+        'Sua conta está sem espaço disponível para este anexo.',
       'CONVERSA_ANEXO_INVALIDO' =>
         'Escolha um arquivo PNG, JPEG ou PDF válido de até 1 MiB.',
       'CONVERSA_TEXTO_COM_ANEXO_LONGO' =>

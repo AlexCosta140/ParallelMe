@@ -115,7 +115,9 @@ public sealed class ExpurgoVidas(ParallelMeDbContext db)
                 FROM armazenamento.Arquivos a WITH (UPDLOCK,HOLDLOCK)
                 LEFT JOIN armazenamento.ConteudosArquivos c WITH (UPDLOCK,HOLDLOCK) ON c.ArquivoId = a.ArquivoId
                 WHERE a.StatusArquivo IN ('ATIVO','NA_LIXEIRA','FALHA') AND a.ProvedorArmazenamento = 'SQL_SERVER'
-                    AND EXISTS (SELECT 1 FROM armazenamento.VinculosArquivos l WHERE l.ArquivoId = a.ArquivoId AND l.VidaId = @VidaId)
+                    AND (EXISTS (SELECT 1 FROM armazenamento.VinculosArquivos l WHERE l.ArquivoId = a.ArquivoId AND l.VidaId = @VidaId)
+                         OR EXISTS (SELECT 1 FROM ia.AnexosMensagem x WHERE x.ArquivoId = a.ArquivoId
+                             AND x.MensagemId IN (SELECT Id FROM @mensagens)))
                     AND NOT EXISTS (SELECT 1 FROM armazenamento.VinculosArquivos l WITH (UPDLOCK,HOLDLOCK)
                         WHERE l.ArquivoId = a.ArquivoId AND l.VidaId <> @VidaId AND l.DataDesvinculo IS NULL);
 

@@ -69,16 +69,37 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
         return await ordenadas.Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
 
+    public async Task<AnexoConversaDownload?> BaixarAnexoAsync(Guid usuario, Guid vida, Guid conversa,
+        Guid mensagem, CancellationToken ct)
+    {
+        var propria = Conversas(usuario, vida).Where(c => c.ConversaId == conversa &&
+            c.CompartilhamentoId == null && c.IniciadaPorUsuarioId == usuario);
+        return await db.Database.SqlQuery<AnexoConversaDownload>($"""
+            SELECT a.NomeOriginal AS Nome, d.Conteudo
+            FROM ia.AnexosMensagem x
+            JOIN ia.Mensagens m ON m.MensagemId = x.MensagemId
+            JOIN armazenamento.Arquivos a ON a.ArquivoId = x.ArquivoId
+            JOIN armazenamento.ConteudosArquivos d ON d.ArquivoId = a.ArquivoId
+            WHERE m.MensagemId = {mensagem} AND m.ConversaId = {conversa}
+                AND m.Papel = 2 AND m.UsuarioAutorId = {usuario} AND m.StatusMensagem = 1
+                AND a.StatusArquivo = 'ATIVO'
+            """).Where(_ => propria.Any()).SingleOrDefaultAsync(ct);
+    }
+
     private IQueryable<MensagemConversa> MensagensVisiveis(IQueryable<ConversaAcessivel> fontes, Guid conversa,
         Guid? compartilhamento)
     {
         var mensagens = db.Database.SqlQuery<MensagemConversa>($"""
-            SELECT m.MensagemId, m.NumeroSequencial, m.Papel, m.Conteudo, m.DataCriacao, m.RespostaOriginalId FROM ia.Mensagens m
+            SELECT m.MensagemId, m.NumeroSequencial, m.Papel, m.Conteudo, m.DataCriacao, m.RespostaOriginalId,
+                CASE WHEN {compartilhamento} IS NULL THEN a.NomeOriginal END AS AnexoNome
+            FROM ia.Mensagens m
+            LEFT JOIN ia.AnexosMensagem x ON x.MensagemId = m.MensagemId
+            LEFT JOIN armazenamento.Arquivos a ON a.ArquivoId = x.ArquivoId AND a.StatusArquivo = 'ATIVO'
             WHERE m.ConversaId = {conversa} AND m.Papel IN (2,3) AND m.StatusMensagem = 1
             """).Where(m => fontes.Any(c => c.Modo != 2));
         var copias = db.Database.SqlQuery<MensagemConversa>($"""
             SELECT m.MensagemOriginalId AS MensagemId, m.NumeroSequencial, m.Papel,
-                   m.ConteudoSnapshot AS Conteudo, m.DataMensagemOriginal AS DataCriacao, m.RespostaOriginalId
+                   m.ConteudoSnapshot AS Conteudo, m.DataMensagemOriginal AS DataCriacao, m.RespostaOriginalId, CAST(NULL AS nvarchar(260)) AS AnexoNome
             FROM ia.ConversaCompartilhamentoMensagens m
             WHERE m.CompartilhamentoId = {compartilhamento} AND m.Papel IN (2,3)
             """).Where(m => fontes.Any(c => c.Modo == 2));
