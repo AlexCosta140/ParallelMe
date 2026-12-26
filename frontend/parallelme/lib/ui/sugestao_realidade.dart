@@ -346,19 +346,18 @@ class _GuiaPrimeiraRealidadeState extends State<GuiaPrimeiraRealidade> {
   }
 
   Future<void> _continuar({bool manual = false}) async {
-    final contexto = [
+    final respostas = [
       for (var i = 0; i < _respostas.length; i++)
         if (_respostas[i].text.trim().isNotEmpty)
-          '${_rotulos[i]}: ${_respostas[i].text.trim()}',
-    ].join('\n');
+          (_rotulos[i], _respostas[i].text.trim()),
+    ];
     final id = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => manual
             ? EditorVidaTela(api: widget.api)
-            : SugestaoRealidadeTela(
-                api: widget.api,
-                cenarioInicial: contexto.isEmpty ? null : contexto,
-              ),
+            : respostas.isEmpty
+            ? SugestaoRealidadeTela(api: widget.api)
+            : _PontoDePartidaTela(api: widget.api, respostas: respostas),
       ),
     );
     if (mounted && id != null) Navigator.pop(context, id);
@@ -376,7 +375,7 @@ class _GuiaPrimeiraRealidadeState extends State<GuiaPrimeiraRealidade> {
         ),
         const SizedBox(height: 12),
         const Aviso(
-          'As respostas são opcionais. Você poderá editar o cenário antes de enviá-lo ao simulador.',
+          'As respostas são opcionais. No final, você escolhe o que aproveitar na sua realidade.',
         ),
         const SizedBox(height: 16),
         LinearProgressIndicator(
@@ -408,12 +407,99 @@ class _GuiaPrimeiraRealidadeState extends State<GuiaPrimeiraRealidade> {
               child: Text(
                 _passo < _perguntas.length - 1
                     ? 'Próxima pergunta'
-                    : 'Revisar cenário',
+                    : 'Revisar respostas',
               ),
             ),
             TextButton(
               onPressed: () => _continuar(manual: true),
               child: const Text('Criar manualmente'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _PontoDePartidaTela extends StatefulWidget {
+  const _PontoDePartidaTela({required this.api, required this.respostas});
+
+  final ParallelMeApi api;
+  final List<(String, String)> respostas;
+
+  @override
+  State<_PontoDePartidaTela> createState() => _PontoDePartidaTelaState();
+}
+
+class _PontoDePartidaTelaState extends State<_PontoDePartidaTela> {
+  late final _selecionadas = List.filled(widget.respostas.length, true);
+
+  Future<void> _avancar({required bool simular}) async {
+    final contexto = [
+      for (final (i, (rotulo, resposta)) in widget.respostas.indexed)
+        if (_selecionadas[i]) '$rotulo: $resposta',
+    ].join('\n\n');
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => simular
+            ? SugestaoRealidadeTela(api: widget.api, cenarioInicial: contexto)
+            : EditorVidaTela(api: widget.api, descricaoSugerida: contexto),
+      ),
+    );
+    if (mounted && id != null) Navigator.of(context).pop(id);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Seu ponto de partida')),
+    body: ColunaCentral(
+      largura: 720,
+      children: [
+        PainelCosmos(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.explore_outlined, color: ciano, size: 36),
+              const SizedBox(height: 14),
+              Text(
+                'Que parte da sua história vem com você?',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Escolha as respostas que quer aproveitar. Você pode editar '
+                'o texto na próxima etapa antes de salvar ou simular.',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final (i, (rotulo, resposta)) in widget.respostas.indexed)
+          Card(
+            child: CheckboxListTile(
+              title: Text(rotulo),
+              subtitle: Text(resposta),
+              value: _selecionadas[i],
+              onChanged: (valor) =>
+                  setState(() => _selecionadas[i] = valor ?? false),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () => _avancar(simular: false),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Continuar no editor'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _selecionadas.contains(true)
+                  ? () => _avancar(simular: true)
+                  : null,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('Preparar simulação'),
             ),
           ],
         ),
