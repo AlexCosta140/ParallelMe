@@ -29,6 +29,7 @@ class _RealidadeDaAlternativaTelaState extends State<_RealidadeDaAlternativaTela
       MaterialPageRoute(
         builder: (_) => EditorVidaTela(
           api: widget.api,
+          alternativaOrigemId: widget.alternativa['alternativaId'] as String,
           nomeSugerido: _limitar(widget.alternativa['titulo'] as String, 120),
           descricaoSugerida:
               _limitar(widget.alternativa['consequencia'] as String, 1000),

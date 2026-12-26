@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import '../api/uuid.dart';
 import 'categorias_realidades.dart';
 import 'cosmos.dart';
 import 'finalizacao_fluxo.dart';
@@ -42,12 +43,14 @@ class EditorVidaTela extends StatefulWidget {
     this.vida,
     this.nomeSugerido,
     this.descricaoSugerida,
+    this.alternativaOrigemId,
   });
 
   final ParallelMeApi api;
   final Dados? vida;
   final String? nomeSugerido;
   final String? descricaoSugerida;
+  final String? alternativaOrigemId;
 
   @override
   State<EditorVidaTela> createState() => _EditorVidaTelaState();
@@ -56,6 +59,7 @@ class EditorVidaTela extends StatefulWidget {
 class _EditorVidaTelaState extends State<EditorVidaTela> {
   static const _rotaCategorias = 'api/vidas/categorias';
   final _form = GlobalKey<FormState>();
+  late final _operacaoOrigemId = novoUuid();
   late final _nome = TextEditingController(
     text: widget.vida?['nome'] as String? ?? widget.nomeSugerido,
   );
@@ -116,6 +120,10 @@ class _EditorVidaTelaState extends State<EditorVidaTela> {
             'icone': _icone,
             'cor': _cor,
             if (vida != null) 'versaoRegistro': vida['versaoRegistro'],
+            if (vida == null && widget.alternativaOrigemId != null) ...{
+              'alternativaOrigemId': widget.alternativaOrigemId,
+              'operacaoOrigemId': _operacaoOrigemId,
+            },
           },
         ),
       );

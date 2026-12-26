@@ -15,6 +15,7 @@ public sealed class VidaRepository(ParallelMeDbContext db, CalculadorCapacidadeV
  private Task<VidaCapacidadeResponse> Capacidade(Guid id,CancellationToken ct)=>calculador.CalcularAsync(id,ct);
  public async Task<VidaCapacidadeResponse?> ObterCapacidadeAsync(Guid usuarioId,CancellationToken ct=default){if(!await Seguranca.Elegiveis(usuarioId).AnyAsync(ct))return null;var r=await Capacidade(usuarioId,ct);return await Seguranca.Elegiveis(usuarioId).AnyAsync(ct)?r:null;}
  private async Task<VidaResponse[]> Consultar(Guid uid,VidaFiltro filtro,Guid? id,CancellationToken ct) {
+  var origens = db.Database.SqlQuery<Guid>($"SELECT VidaId AS [Value] FROM vidas.OrigensAlternativa");
   var itens=await (from p in Seguranca.Participacoes(uid)
    join v in db.Vidas.AsNoTracking() on p.VidaId equals v.VidaId
    join c in db.CategoriasVida.AsNoTracking() on v.CategoriaVidaId equals (Guid?)c.CategoriaVidaId into cats
@@ -26,8 +27,9 @@ public sealed class VidaRepository(ParallelMeDbContext db, CalculadorCapacidadeV
    && (!filtro.SomenteCompartilhadas || p.Papel!=PapelParticipanteVidaEnum.Proprietario)
    && (!filtro.CategoriaVidaId.HasValue || v.CategoriaVidaId==filtro.CategoriaVidaId)
    orderby v.DataCriacao descending,v.VidaId
-   select new {V=v,Papel=p.Papel,C=c}).ToListAsync(ct);
-  return itens.Select(x=>new VidaResponse(x.V.VidaId,x.V.Nome,x.V.Descricao,x.C==null?null:new VidaCategoriaResponse(x.C.CategoriaVidaId,x.C.Nome,x.C.Ativa),x.V.ImagemCapaUrl,x.V.Icone,x.V.Cor,(byte)x.V.StatusVida,(byte)x.Papel,x.Papel==PapelParticipanteVidaEnum.Proprietario,DateTime.SpecifyKind(x.V.DataCriacao,DateTimeKind.Utc),x.V.DataAlteracao.HasValue?DateTime.SpecifyKind(x.V.DataAlteracao.Value,DateTimeKind.Utc):null,x.V.VersaoRegistro)).ToArray();
+   select new {V=v,Papel=p.Papel,C=c,
+       Derivada=p.Papel==PapelParticipanteVidaEnum.Proprietario && origens.Contains(v.VidaId)}).ToListAsync(ct);
+  return itens.Select(x=>new VidaResponse(x.V.VidaId,x.V.Nome,x.V.Descricao,x.C==null?null:new VidaCategoriaResponse(x.C.CategoriaVidaId,x.C.Nome,x.C.Ativa),x.V.ImagemCapaUrl,x.V.Icone,x.V.Cor,(byte)x.V.StatusVida,(byte)x.Papel,x.Papel==PapelParticipanteVidaEnum.Proprietario,DateTime.SpecifyKind(x.V.DataCriacao,DateTimeKind.Utc),x.V.DataAlteracao.HasValue?DateTime.SpecifyKind(x.V.DataAlteracao.Value,DateTimeKind.Utc):null,x.V.VersaoRegistro,x.Derivada)).ToArray();
  }
  public async Task<VidaListaResponse?> ListarAsync(Guid usuarioId,VidaFiltro filtro,CancellationToken ct=default) {
   if(!await Seguranca.Elegiveis(usuarioId).AnyAsync(ct)) return null;
@@ -41,6 +43,37 @@ public sealed class VidaRepository(ParallelMeDbContext db, CalculadorCapacidadeV
   await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
   var u=await db.Usuarios.FromSqlInterpolated($"SELECT * FROM usuarios.Usuarios WITH (UPDLOCK, HOLDLOCK) WHERE UsuarioId = {usuarioId}").AsNoTracking().SingleOrDefaultAsync(ct);
   if(u is null || !await Seguranca.Elegiveis(usuarioId).AnyAsync(ct)) return new(StatusCriacaoVida.NaoEncontrado);
+  Guid? vidaOrigem = null;
+  if (dados.AlternativaOrigemId is Guid alternativa && dados.OperacaoOrigemId is Guid operacao)
+  {
+   var origem = await db.Database.SqlQuery<Guid>($"""
+       SELECT b.VidaId AS [Value]
+       FROM vidas.AlternativasBifurcacao a
+       JOIN vidas.Bifurcacoes b ON b.BifurcacaoId = a.BifurcacaoId
+       WHERE a.AlternativaId = {alternativa} AND a.UsuarioId = {usuarioId}
+             AND b.UsuarioId = {usuarioId}
+       """).SingleOrDefaultAsync(ct);
+   var podeUsarOrigem = origem != Guid.Empty &&
+       await Seguranca.VidasAcessiveis(usuarioId, origem).AnyAsync(ct) &&
+       await Seguranca.Participantes(usuarioId, origem)
+           .AnyAsync(participacao => participacao.Papel == PapelParticipanteVidaEnum.Proprietario ||
+                          participacao.Papel == PapelParticipanteVidaEnum.Editor, ct);
+   if (!podeUsarOrigem) return new(StatusCriacaoVida.NaoEncontrado);
+
+   var vidasDaOperacao = db.Database.SqlQuery<Guid>($"""
+       SELECT VidaId AS [Value] FROM vidas.OrigensAlternativa
+       WHERE OperacaoId = {operacao} AND AlternativaId = {alternativa}
+       """);
+   var anterior = await Seguranca.Participacoes(usuarioId)
+       .Where(participacao => participacao.Papel == PapelParticipanteVidaEnum.Proprietario && vidasDaOperacao.Contains(participacao.VidaId))
+       .Select(participacao => participacao.VidaId).SingleOrDefaultAsync(ct);
+   if (anterior != Guid.Empty) return new(StatusCriacaoVida.Sucesso, anterior);
+   if (await db.Database.SqlQuery<Guid>($"""
+       SELECT VidaId AS [Value] FROM vidas.OrigensAlternativa WHERE OperacaoId = {operacao}
+       """).AnyAsync(ct)) return new(StatusCriacaoVida.NaoEncontrado);
+
+   vidaOrigem = origem;
+  }
   if(dados.CategoriaVidaId.HasValue && !await db.CategoriasVida.AnyAsync(c=>c.CategoriaVidaId==dados.CategoriaVidaId && c.Ativa && ((c.EhSistema && c.UsuarioId==null)||(!c.EhSistema && c.UsuarioId==usuarioId)),ct)) return new(StatusCriacaoVida.CategoriaIndisponivel);
   var cap=await Capacidade(usuarioId,ct);
   if(!cap.Disponivel) return new(StatusCriacaoVida.CapacidadeIndisponivel);
@@ -49,7 +82,18 @@ public sealed class VidaRepository(ParallelMeDbContext db, CalculadorCapacidadeV
   var v=new Vida {VidaId=Guid.NewGuid(),Nome=dados.Nome,Descricao=dados.Descricao,CategoriaVidaId=dados.CategoriaVidaId,Icone=dados.Icone,Cor=dados.Cor,StatusVida=StatusVidaEnum.Ativa,DataCriacao=agora};
   var p=new ParticipanteVida {ParticipanteId=Guid.NewGuid(),VidaId=v.VidaId,UsuarioId=usuarioId,Papel=PapelParticipanteVidaEnum.Proprietario,StatusParticipacao=StatusParticipacaoVidaEnum.Ativo,DataEntrada=agora};
   var h=new ParticipanteVidaHistorico {VidaId=v.VidaId,UsuarioAfetadoId=usuarioId,UsuarioResponsavelId=usuarioId,TipoEvento=TipoEventoParticipanteVidaEnum.ProprietarioInicialCriado,PapelNovo=PapelParticipanteVidaEnum.Proprietario,DataEvento=agora};
-  try { db.Vidas.Add(v); db.ParticipantesVida.Add(p); db.ParticipantesVidaHistorico.Add(h); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+  try {
+   db.Vidas.Add(v);
+   db.ParticipantesVida.Add(p);
+   db.ParticipantesVidaHistorico.Add(h);
+   await db.SaveChangesAsync(ct);
+   if (vidaOrigem is Guid origem)
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT vidas.OrigensAlternativa (VidaId, VidaOrigemId, AlternativaId, OperacaoId)
+        VALUES ({v.VidaId}, {origem}, {dados.AlternativaOrigemId}, {dados.OperacaoOrigemId})
+        """, ct);
+   await tx.CommitAsync(ct);
+  }
   finally { db.Entry(h).State=EntityState.Detached; db.Entry(p).State=EntityState.Detached; db.Entry(v).State=EntityState.Detached; }
   return new(StatusCriacaoVida.Sucesso,v.VidaId);
  }
