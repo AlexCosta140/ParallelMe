@@ -116,6 +116,23 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         return anexo is null ? NotFound() : File(anexo.Conteudo, "application/octet-stream", anexo.Nome);
     }
 
+    [HttpGet("conversas/{conversaId:guid}/mensagens/{mensagemId:guid}/anexo/texto")]
+    [EnableRateLimiting("GeracaoConversa")]
+    public async Task<IActionResult> ObterTextoAnexo(Guid vidaId, Guid conversaId, Guid mensagemId,
+        CancellationToken ct)
+    {
+        if (!Identificar(out var usuario)) return Unauthorized();
+        if (!SimulacaoHabilitada())
+            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+
+        var anexo = await conversas.BaixarAnexoAsync(usuario, vidaId, conversaId, mensagemId, ct);
+        if (anexo is null) return NotFound();
+        var resultado = TextoPdfSimulacao.Extrair(anexo.Conteudo, ct);
+        return resultado is null
+            ? UnprocessableEntity(new { codigo = "CONVERSA_PDF_TEXTO_INDISPONIVEL" })
+            : Ok(resultado);
+    }
+
     [HttpGet("conversas/{conversaId:guid}/resumo")]
     public async Task<IActionResult> Resumir(Guid vidaId, Guid conversaId, Guid? compartilhamentoId, CancellationToken ct)
     {

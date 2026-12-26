@@ -1089,6 +1089,19 @@ class _Balao extends StatelessWidget {
                         icon: const Icon(Icons.visibility_outlined),
                         label: const Text('Visualizar anexo'),
                       ),
+                    if (nome.endsWith('.pdf'))
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => _TextoPdfConversa(
+                              api: api,
+                              rota: '$_rotaAnexo/texto',
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.text_snippet_outlined),
+                        label: const Text('Ler texto do PDF'),
+                      ),
                     TextButton.icon(
                       onPressed: () => _baixarAnexo(context, nome),
                       icon: const Icon(Icons.download_outlined),
