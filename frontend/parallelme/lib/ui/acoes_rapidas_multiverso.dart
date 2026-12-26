@@ -23,6 +23,12 @@ enum _AcaoRapida {
   final IconData icone;
 }
 
+bool _podeEditarEmAcaoRapida(Dados vida) =>
+    vida['statusVida'] == 1 &&
+    (vida['souProprietario'] == true ||
+        vida['meuPapel'] == 1 ||
+        vida['meuPapel'] == 2);
+
 class _AcoesRapidasTela extends StatelessWidget {
   const _AcoesRapidasTela({
     required this.api,
@@ -40,24 +46,25 @@ class _AcoesRapidasTela extends StatelessWidget {
     body: ColunaCentral(
       largura: 700,
       children: [
-        for (final acao in _AcaoRapida.values)
-          Card(
-            child: ListTile(
-              leading: Icon(acao.icone, color: ciano),
-              title: Text(acao.titulo),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => _RealidadeDaAcaoTela(
-                    api: api,
-                    usuarioId: usuarioId,
-                    vidas: vidas,
-                    acao: acao,
+        if (vidas.any(_podeEditarEmAcaoRapida))
+          for (final acao in _AcaoRapida.values)
+            Card(
+              child: ListTile(
+                leading: Icon(acao.icone, color: ciano),
+                title: Text(acao.titulo),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _RealidadeDaAcaoTela(
+                      api: api,
+                      usuarioId: usuarioId,
+                      vidas: vidas,
+                      acao: acao,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.flag_outlined, color: ciano),
@@ -92,12 +99,6 @@ class _RealidadeDaAcaoTelaState extends State<_RealidadeDaAcaoTela> {
   String? _abrindo;
   String? _erro;
 
-  bool _podeEditar(Dados vida) =>
-      vida['statusVida'] == 1 &&
-      (vida['souProprietario'] == true ||
-          vida['meuPapel'] == 1 ||
-          vida['meuPapel'] == 2);
-
   Future<void> _abrir(Dados selecionada) async {
     if (_abrindo != null) return;
     final id = selecionada['vidaId'] as String;
@@ -110,7 +111,7 @@ class _RealidadeDaAcaoTelaState extends State<_RealidadeDaAcaoTela> {
       final inicio = await widget.api.obter('$rota/inicio');
       if (!mounted) return;
       final vida = objeto(inicio['vida']);
-      if (!_podeEditar(vida)) {
+      if (!_podeEditarEmAcaoRapida(vida)) {
         setState(
           () => _erro = 'Esta realidade não permite novas gravações com seu acesso atual.',
         );
@@ -150,7 +151,7 @@ class _RealidadeDaAcaoTelaState extends State<_RealidadeDaAcaoTela> {
 
   @override
   Widget build(BuildContext context) {
-    final vidas = widget.vidas.where(_podeEditar).toList();
+    final vidas = widget.vidas.where(_podeEditarEmAcaoRapida).toList();
     return Scaffold(
       appBar: AppBar(title: Text(widget.acao.selecao)),
       body: ColunaCentral(

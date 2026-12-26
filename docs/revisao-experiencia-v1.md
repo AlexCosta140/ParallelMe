@@ -40,6 +40,10 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 
 A V1 também antecipa a exportação de conversas para arquivo, com acesso pela sala e pela lista de conversas próprias. Outros recursos já documentados para v2 incluem comunicação social e comentários, pesquisa semântica, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
 
+## Central de Controle na V1
+
+A Central de Controle do Multiverso reúne o Pulso do Dia, o resumo semanal, o acervo de arquivos e a biblioteca privada das realidades ativas. O pulso e o resumo ordenam as realidades pela atividade do período e sinalizam consultas indisponíveis. A Home mantém a busca e o acesso a Criar e registrar. Os atalhos de escrita e conversa exigem ao menos uma realidade ativa com acesso de edição. A criação de missões continua disponível nesse menu.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
