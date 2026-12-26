@@ -49,6 +49,15 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
     if (mounted) _atualizar();
   }
 
+  Future<void> _abrirPreferencias() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CanaisUsuarioTela(api: widget.api),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
   Future<void> _marcarTodas() async {
     if (_ocupado) return;
     final ate = DateTime.now().toUtc().toIso8601String();
@@ -156,12 +165,8 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
                 ),
                 TextButton.icon(
                   icon: const Icon(Icons.tune_rounded),
-                  label: const Text('Canais de notificação'),
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => CanaisUsuarioTela(api: widget.api),
-                    ),
-                  ),
+                  label: const Text('Preferências de notificação'),
+                  onPressed: _abrirPreferencias,
                 ),
                 IconButton(
                   tooltip: 'Atualizar notificações',

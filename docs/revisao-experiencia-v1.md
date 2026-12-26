@@ -29,7 +29,7 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 
 | Conjunto encontrado | Decisão sugerida |
 | --- | --- |
-| Canais, tipos, categorias e histórico de notificação no app, por e-mail e push | Escopo já documentado para **v2+** (§9). A V1 antecipa a consulta de alertas de prioridade alta e crítica na caixa de entrada, com filtro de leitura. Consolidar as variantes sob Notificações quando a central ampliada entrar. |
+| Canais, tipos, categorias e histórico de notificação no app, por e-mail e push | Escopo já documentado para **v2+** (§9). A V1 antecipa a consulta de alertas de prioridade alta e crítica na caixa de entrada, com filtro de leitura. Também antecipa cinco telas de preferências no aplicativo e cinco de e-mail: resumo, tipos, categorias, detalhe de preferência e histórico. A entrega de push ainda requer integração de plataforma. |
 | Compartilhamentos de conversa enviados e recebidos, público e histórico | A V1 antecipa acesso direto às caixas de conversas recebidas e enviadas, com seleção entre cópia e acesso contínuo. A avaliação dos painéis detalhados de distribuição e histórico segue registrada no **Extra**. |
 | Contas externas vinculadas, provedor e detalhe de vínculo | Agrupar em **Minha conta → Segurança**. Revisar o histórico detalhado de vínculos no **Extra**. |
 | Dispositivos de push | Associar à central ampliada e à integração da plataforma. Manter alertas críticos de novo dispositivo no escopo de segurança da v1. |
