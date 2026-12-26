@@ -408,7 +408,10 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
               isExpanded: true,
               items: [
                 for (final categoria in _CategoriaAcervo.values)
-                  DropdownMenuItem(value: categoria, child: Text(categoria.rotulo)),
+                  DropdownMenuItem(
+                    value: categoria,
+                    child: Text(categoria.rotulo),
+                  ),
               ],
               onChanged: (categoria) {
                 if (categoria == null || categoria == _categoria) return;
@@ -426,46 +429,46 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
   );
 
   Widget _resultados() => Leitura(
-      key: ValueKey(_categoria),
-      futuro: _dados,
-      recarregar: _atualizar,
-      montar: (dados) {
-        final arquivos = _ordenar(dados);
-        final parcial = dados.any((item) => item.arquivos == null);
-        return ColunaCentral(
-          largura: 780,
-          children: [
-            if (parcial)
-              const Aviso(
-                'A lista inclui os arquivos das realidades disponíveis nesta consulta.',
-              ),
-            if (arquivos.isEmpty && !parcial)
-              Aviso(_categoria == _CategoriaAcervo.todas
-                  ? 'Ainda não há arquivos visíveis no acervo.'
-                  : 'Nenhum arquivo recente neste formato.'),
-            for (final item in arquivos)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.attach_file_rounded, color: ciano),
-                  title: Text(item.arquivo['nomeOriginal'] as String),
-                  subtitle: Text(
-                    "${item.vida['nome']} · ${item.arquivo['historia']}",
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _abrirAcervo(
-                    context,
-                    _ArquivoDetalhe(
-                      api: widget.api,
-                      rotaVida: _rotaVidaAcervo(item.vida),
-                      arquivo: item.arquivo,
-                    ),
+    key: ValueKey(_categoria),
+    futuro: _dados,
+    recarregar: _atualizar,
+    montar: (dados) {
+      final arquivos = _ordenar(dados);
+      final parcial = dados.any((item) => item.arquivos == null);
+      return ColunaCentral(
+        largura: 780,
+        children: [
+          if (parcial)
+            const Aviso(
+              'A lista inclui os arquivos das realidades disponíveis nesta consulta.',
+            ),
+          if (arquivos.isEmpty && !parcial)
+            Aviso(_categoria == _CategoriaAcervo.todas
+                ? 'Ainda não há arquivos visíveis no acervo.'
+                : 'Nenhum arquivo recente neste formato.'),
+          for (final item in arquivos)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.attach_file_rounded, color: ciano),
+                title: Text(item.arquivo['nomeOriginal'] as String),
+                subtitle: Text(
+                  "${item.vida['nome']} · ${item.arquivo['historia']}",
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _abrirAcervo(
+                  context,
+                  _ArquivoDetalhe(
+                    api: widget.api,
+                    rotaVida: _rotaVidaAcervo(item.vida),
+                    arquivo: item.arquivo,
                   ),
                 ),
               ),
-          ],
-        );
-      },
-    );
+            ),
+        ],
+      );
+    },
+  );
 }
 
 bool _podeAnexarNoAcervo(Dados vida) =>
