@@ -5,6 +5,7 @@ import '../api/uuid.dart';
 import 'arquivos_realidade.dart';
 import 'capa_historia.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
 

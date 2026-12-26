@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'decisoes_ui.dart';
 import 'preferencias_visuais.dart';
 
@@ -68,6 +69,14 @@ class _EditarPerfilTelaState extends State<EditarPerfilTela> {
         'sobrenome': _sobrenome.text.trim(),
         'dataNascimento': diaIso(_nascimento),
       });
+      if (!mounted) return;
+      await mostrarFinalizacaoFluxo(
+        context,
+        titulo: 'Perfil atualizado',
+        resumo: 'O novo nome aparecerá no seu perfil.',
+        voltar: 'Voltar à conta',
+        detalhes: [('Nome', '${_nome.text.trim()} ${_sobrenome.text.trim()}')],
+      );
       if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
       if (mounted)

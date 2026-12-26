@@ -56,6 +56,7 @@ class _AcaoGestao {
     this.segmentosDoItem = const {},
     this.aviso,
     this.efeitoRevisao,
+    this.tituloFinalizacao,
     this.camposRevisao = const [],
   });
   final String origem;
@@ -75,6 +76,7 @@ class _AcaoGestao {
   final Map<String, String> segmentosDoItem;
   final String? aviso;
   final String? efeitoRevisao;
+  final String? tituloFinalizacao;
   final List<String> camposRevisao;
 
   bool disponivel(Set<String> codigos, Dados? item, String? id) =>
@@ -322,6 +324,7 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
         final confirmou = await _revisar(efeito, campos, valores);
         if (!confirmou || !mounted) return;
       }
+      final alvo = valores['@alvo'];
       final caminho = Uri(
         pathSegments: [
           for (final parte in acao.rota.split('/'))
@@ -360,20 +363,54 @@ class _FormularioGestaoState extends State<_FormularioGestao> {
             },
         ];
       }
+      Object? resposta;
       if (acao.metodo == 'DELETE') {
         await widget.api.excluir(
           caminho,
           versao: acao.versao == null ? null : widget.item![acao.versao].toString(),
         );
       } else {
-        await widget.api.gravar(acao.metodo, caminho, corpo);
+        resposta = await widget.api.gravar(acao.metodo, caminho, corpo);
       }
-      if (mounted) {
-        ScaffoldMessenger.of(
+      if (!mounted) return;
+      if (acao.tituloFinalizacao case final String titulo) {
+        final item = widget.item;
+        final retorno = resposta is Dados ? resposta : null;
+        final nome = valores['nome'] ??
+            valores['titulo'] ??
+            valores['conteudo.titulo'] ??
+            valores['texto.titulo'] ??
+            item?['nome'] ??
+            item?['titulo'];
+        final referencia =
+            retorno?['perfilId'] ??
+            retorno?['administradorId'] ??
+            retorno?['avisoId'] ??
+            retorno?['incidenteId'] ??
+            retorno?['componenteId'] ??
+            retorno?['pedidoId'] ??
+            retorno?['ensaioId'] ??
+            (acao.gerarId == null ? widget.id : _novoId);
+
+        await mostrarFinalizacaoFluxo(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Alteração registrada.')));
-        Navigator.of(context).pop(true);
+          titulo: titulo,
+          resumo: 'Volte à tela de origem para consultar os dados atualizados.',
+          voltar: 'Voltar ao painel',
+          detalhes: [
+            if (nome is String && nome.trim().isNotEmpty) ('Registro', nome),
+            if (referencia case final String id) ('Referência', id),
+            if (alvo case final String destino) ('Alvo da operação', destino),
+            if (item?['numeroProtocolo'] case final Object protocolo)
+              ('Protocolo', protocolo.toString()),
+          ],
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Alteração registrada.')),
+        );
       }
+      if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
     } finally {

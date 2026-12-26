@@ -162,6 +162,7 @@ const _acoesPrivacidadeContinuidade = [
     'POST',
     '$_desidentificacoes/contas/{id}/pedidos',
     _prepararDesidentificacao,
+    tituloFinalizacao: 'Pedido preparado para revisão',
     efeitoRevisao:
         'O pedido será registrado para revisão. A retirada dos identificadores ocorre em uma etapa posterior.',
     campoEstado: 'podePreparar',
@@ -174,6 +175,7 @@ const _acoesPrivacidadeContinuidade = [
     'POST',
     '$_desidentificacoes/{id}/aprovacao',
     _revisarDesidentificacao,
+    tituloFinalizacao: 'Pedido aprovado para aplicação',
     efeitoRevisao:
         'O pedido será aprovado para uma etapa separada de aplicação.',
     camposRevisao: ['retencaoRevisada'],
@@ -195,6 +197,7 @@ const _acoesPrivacidadeContinuidade = [
     'POST',
     '$_desidentificacoes/{id}/rejeicao',
     _revisarDesidentificacao,
+    tituloFinalizacao: 'Pedido rejeitado',
     efeitoRevisao:
         'A decisão de rejeitar o pedido de desidentificação será registrada.',
     campoEstado: 'status',
@@ -207,6 +210,7 @@ const _acoesPrivacidadeContinuidade = [
     'POST',
     '$_desidentificacoes/{id}/cancelamento',
     _revisarDesidentificacao,
+    tituloFinalizacao: 'Pedido cancelado',
     efeitoRevisao: 'O processo de desidentificação será cancelado.',
     permissaoAlternativa: _prepararDesidentificacao,
     campoEstado: 'status',
@@ -220,6 +224,7 @@ const _acoesPrivacidadeContinuidade = [
     'POST',
     '$_desidentificacoes/{id}/aplicacao',
     _revisarDesidentificacao,
+    tituloFinalizacao: 'Desidentificação aplicada',
     efeitoRevisao:
         'A aplicação do pedido aprovado removerá os identificadores previstos no processo. A remoção é definitiva.',
     camposRevisao: ['confirmoRemocao'],
@@ -243,6 +248,7 @@ const _acoesPrivacidadeContinuidade = [
     'PUT',
     '$_desidentificacoes/{id}/retencao/{escopo}',
     _revisarDesidentificacao,
+    tituloFinalizacao: 'Revisão de retenção registrada',
     efeitoRevisao:
         'A revisão e a situação de retenção serão registradas no escopo selecionado.',
     camposRevisao: ['estado', 'revisarEm', 'referenciaEvidencia'],
@@ -307,6 +313,7 @@ const _acoesPrivacidadeContinuidade = [
     'POST',
     '$_backupsContinuidade/{id}/ensaios',
     _registrarContinuidade,
+    tituloFinalizacao: 'Início do ensaio registrado',
     efeitoRevisao:
         'A operação registrará um ensaio de recuperação do backup selecionado.',
     camposRevisao: ['incidenteSimuladoEm', 'inicioEm'],
@@ -328,6 +335,7 @@ const _acoesPrivacidadeContinuidade = [
     'PUT',
     '$_backupsContinuidade/{backupId}/ensaios/{id}/resultado',
     _registrarContinuidade,
+    tituloFinalizacao: 'Resultado do ensaio registrado',
     efeitoRevisao: 'O resultado e a evidência do ensaio serão registrados.',
     camposRevisao: ['resultado', 'fimEm', 'evidenciaId'],
     segmentosDoItem: {'{backupId}': 'backupId'},

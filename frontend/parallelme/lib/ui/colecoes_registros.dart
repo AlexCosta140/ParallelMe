@@ -314,6 +314,15 @@ class _EditarColecaoState extends State<_EditarColecao> {
         'descricao': _descricao.text.trim(),
         if (item != null) 'versao': item['versao'],
       });
+      if (mounted && item == null) {
+        await mostrarFinalizacaoFluxo(
+          context,
+          titulo: 'Coleção privada criada',
+          resumo: 'Abra a coleção para adicionar histórias e memórias desta realidade.',
+          voltar: 'Voltar às coleções',
+          detalhes: [('Coleção', _nome.text.trim())],
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));

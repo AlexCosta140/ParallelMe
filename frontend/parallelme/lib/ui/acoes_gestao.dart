@@ -213,6 +213,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/parametros/{id}',
     _parametrosGestao,
+    tituloFinalizacao: 'Parâmetro atualizado',
     efeitoRevisao:
         'O valor será atualizado para as rotinas que consultam este parâmetro.',
     camposRevisao: ['valor'],
@@ -236,6 +237,7 @@ const _acoesGestao = [
     'POST',
     '$_sistema/perfis',
     _perfisGestao,
+    tituloFinalizacao: 'Perfil administrativo criado',
     efeitoRevisao:
         'O perfil será criado no cadastro de perfis administrativos.',
     camposRevisao: ['codigo', 'nome', 'descricao'],
@@ -251,6 +253,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/perfis/{id}',
     _perfisGestao,
+    tituloFinalizacao: 'Perfil administrativo atualizado',
     efeitoRevisao: 'O nome e a descrição do perfil serão atualizados.',
     camposRevisao: ['nome', 'descricao'],
     campos: [_nome120, _descricao500],
@@ -261,6 +264,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/perfis/{id}/ativacao',
     _perfisGestao,
+    tituloFinalizacao: 'Perfil ativado',
     efeitoRevisao:
         'O perfil voltará a ficar ativo para atribuição e uso no painel.',
     campoEstado: 'ativo',
@@ -272,6 +276,7 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/perfis/{id}/ativacao',
     _perfisGestao,
+    tituloFinalizacao: 'Perfil desativado',
     efeitoRevisao:
         'O perfil deixará de estar ativo para atribuição e uso no painel.',
     campoEstado: 'ativo',
@@ -283,6 +288,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/perfis/{id}/permissoes/{alvo}',
     _perfisGestao,
+    tituloFinalizacao: 'Permissão concedida',
     efeitoRevisao: 'A permissão selecionada será vinculada ao perfil.',
     camposRevisao: ['@alvo'],
     campos: [
@@ -299,6 +305,7 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/perfis/{id}/permissoes/{alvo}',
     _perfisGestao,
+    tituloFinalizacao: 'Permissão removida',
     efeitoRevisao:
         'O vínculo entre a permissão selecionada e este perfil será removido.',
     camposRevisao: ['@alvo'],
@@ -316,6 +323,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/administradores/usuarios/{alvo}',
     _adminsGestao,
+    tituloFinalizacao: 'Administrador cadastrado',
     efeitoRevisao:
         'A conta indicada será cadastrada para acesso administrativo.',
     camposRevisao: ['@alvo'],
@@ -329,6 +337,7 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/administradores/{id}/ativacao',
     _adminsGestao,
+    tituloFinalizacao: 'Acesso administrativo revogado',
     efeitoRevisao:
         'O acesso administrativo do cadastro selecionado será revogado.',
     campoEstado: 'ativo',
@@ -340,6 +349,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/administradores/{id}/perfis/{alvo}',
     _adminsGestao,
+    tituloFinalizacao: 'Perfil atribuído',
     efeitoRevisao: 'O perfil indicado será vinculado ao administrador.',
     camposRevisao: ['@alvo'],
     campos: [
@@ -352,6 +362,7 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/administradores/{id}/perfis/{alvo}',
     _adminsGestao,
+    tituloFinalizacao: 'Perfil removido do administrador',
     efeitoRevisao:
         'O vínculo com o perfil indicado será retirado do administrador.',
     camposRevisao: ['@alvo'],
@@ -366,6 +377,7 @@ const _acoesGestao = [
     'POST',
     '$_sistema/manutencoes',
     _manutencaoGestao,
+    tituloFinalizacao: 'Aviso de manutenção registrado',
     efeitoRevisao: 'O aviso e seu período serão registrados.',
     camposRevisao: ['conteudo.titulo', 'conteudo.mensagem', 'conteudo.inicioEm', 'conteudo.fimEm'],
     campos: _camposAviso,
@@ -376,6 +388,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/manutencoes/{id}',
     _manutencaoGestao,
+    tituloFinalizacao: 'Aviso de manutenção atualizado',
     efeitoRevisao: 'O conteúdo e o período de manutenção serão atualizados.',
     camposRevisao: ['conteudo.titulo', 'conteudo.mensagem', 'conteudo.inicioEm', 'conteudo.fimEm'],
     campos: _camposAviso,
@@ -387,6 +400,7 @@ const _acoesGestao = [
     'PATCH',
     '$_sistema/manutencoes/{id}/estado',
     _manutencaoGestao,
+    tituloFinalizacao: 'Estado do aviso atualizado',
     efeitoRevisao: 'O aviso mudará de estado conforme a opção escolhida.',
     camposRevisao: ['estado'],
     campos: [
@@ -405,6 +419,7 @@ const _acoesGestao = [
     'POST',
     '$_sistema/incidentes',
     _manutencaoGestao,
+    tituloFinalizacao: 'Incidente registrado',
     efeitoRevisao:
         'O incidente será registrado com o título e o impacto informados.',
     camposRevisao: ['titulo', 'impacto'],
@@ -417,6 +432,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/incidentes/{id}',
     _manutencaoGestao,
+    tituloFinalizacao: 'Incidente atualizado',
     efeitoRevisao: 'O título e o impacto do incidente serão atualizados.',
     camposRevisao: ['titulo', 'impacto'],
     campos: _camposIncidente,
@@ -428,6 +444,7 @@ const _acoesGestao = [
     'POST',
     '$_sistema/incidentes/{id}/atualizacoes',
     _manutencaoGestao,
+    tituloFinalizacao: 'Atualização do incidente registrada',
     efeitoRevisao:
         'A atualização será vinculada ao incidente e poderá aparecer no status do serviço.',
     camposRevisao: ['estado', 'mensagem'],
@@ -452,6 +469,7 @@ const _acoesGestao = [
     'POST',
     '$_sistema/componentes-status',
     _manutencaoGestao,
+    tituloFinalizacao: 'Componente registrado',
     efeitoRevisao:
         'O componente será registrado no catálogo do status do serviço.',
     camposRevisao: ['nome', 'descricao', 'ordem'],
@@ -466,6 +484,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/componentes-status/{id}',
     _manutencaoGestao,
+    tituloFinalizacao: 'Componente atualizado',
     efeitoRevisao:
         'O cadastro do componente no catálogo de status será atualizado.',
     camposRevisao: ['nome', 'descricao', 'ordem'],
@@ -478,6 +497,7 @@ const _acoesGestao = [
     'PUT',
     '$_sistema/incidentes/{id}/componentes/{alvo}',
     _manutencaoGestao,
+    tituloFinalizacao: 'Componente vinculado ao incidente',
     efeitoRevisao: 'O componente indicado será associado ao incidente.',
     camposRevisao: ['@alvo'],
     campos: [
@@ -494,6 +514,7 @@ const _acoesGestao = [
     'DELETE',
     '$_sistema/incidentes/{id}/componentes/{alvo}',
     _manutencaoGestao,
+    tituloFinalizacao: 'Componente desvinculado do incidente',
     efeitoRevisao:
         'A associação entre o incidente e o componente indicado será removida.',
     camposRevisao: ['@alvo'],
@@ -733,6 +754,7 @@ const _acoesGestao = [
     'PUT',
     '$_politicas/{id}',
     _politicasGestao,
+    tituloFinalizacao: 'Política de privacidade atualizada',
     efeitoRevisao:
         'A versão selecionada receberá os dados editoriais informados.',
     camposRevisao: ['texto.titulo', 'texto.urlPublica', 'texto.obrigatoria'],
@@ -745,6 +767,7 @@ const _acoesGestao = [
     'PUT',
     '$_politicas/{id}/publicacao',
     _politicasGestao,
+    tituloFinalizacao: 'Publicação da política registrada',
     efeitoRevisao: 'A versão selecionada será enviada para publicação.',
     versao: 'versaoGestao',
     campoEstado: 'ativa',
@@ -756,6 +779,7 @@ const _acoesGestao = [
     'POST',
     '$_politicas/{id}/retirada',
     _politicasGestao,
+    tituloFinalizacao: 'Política retirada de publicação',
     efeitoRevisao: 'A versão selecionada será retirada de publicação.',
     versao: 'versaoGestao',
     campoEstado: 'ativa',
