@@ -11,7 +11,8 @@ public sealed record VidaRequest {
 }
 public sealed record VidaFiltro(bool SomenteProprias=false,bool SomenteCompartilhadas=false,bool IncluirInativas=false,Guid? CategoriaVidaId=null);
 public sealed record VidaCategoriaResponse(Guid CategoriaVidaId,string Nome,bool Ativa);
-public sealed record VidaResponse(Guid VidaId,string Nome,string? Descricao,VidaCategoriaResponse? Categoria,string? ImagemCapaUrl,string? Icone,string? Cor,byte StatusVida,byte MeuPapel,bool SouProprietario,DateTime DataCriacao,DateTime? DataAlteracao,byte[] VersaoRegistro,bool DerivadaDeAlternativa=false);
+public sealed record VidaOrigemResponse(Guid VidaId, string Nome);
+public sealed record VidaResponse(Guid VidaId,string Nome,string? Descricao,VidaCategoriaResponse? Categoria,string? ImagemCapaUrl,string? Icone,string? Cor,byte StatusVida,byte MeuPapel,bool SouProprietario,DateTime DataCriacao,DateTime? DataAlteracao,byte[] VersaoRegistro,bool DerivadaDeAlternativa=false,VidaOrigemResponse? Origem=null);
 public sealed record VidaCapacidadeResponse(int? VidasIncluidas,int? VidasAdicionais,int? LimiteTotal,int? VidasUtilizadas,int? VidasDisponiveis,bool PodeCriarVida,bool Provisoria,bool Disponivel);
 public sealed record VidaListaResponse(VidaCapacidadeResponse Capacidade,IReadOnlyList<VidaResponse> Vidas);
 public enum StatusCriacaoVida { Sucesso,NaoEncontrado,CategoriaIndisponivel,LimiteAtingido,CapacidadeIndisponivel }

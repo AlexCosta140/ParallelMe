@@ -37,7 +37,32 @@ public sealed class VidaRepository(ParallelMeDbContext db, CalculadorCapacidadeV
   var capacidade=await Capacidade(usuarioId,ct);
   return await Seguranca.Elegiveis(usuarioId).AnyAsync(ct)?new(capacidade,vidas):null;
  }
- public async Task<VidaResponse?> ObterAsync(Guid usuarioId,Guid id,CancellationToken ct=default) => (await Consultar(usuarioId,new VidaFiltro(IncluirInativas:true),id,ct)).SingleOrDefault();
+ public async Task<VidaResponse?> ObterAsync(Guid usuarioId, Guid id, CancellationToken ct = default)
+ {
+  var vida = (await Consultar(usuarioId, new VidaFiltro(IncluirInativas: true), id, ct)).SingleOrDefault();
+  if (vida is not { DerivadaDeAlternativa: true }) return vida;
+
+  var origensDoUsuario = db.Database.SqlQuery<Guid>($"""
+      SELECT o.VidaOrigemId AS [Value]
+      FROM vidas.OrigensAlternativa o
+      JOIN vidas.AlternativasBifurcacao a ON a.AlternativaId = o.AlternativaId
+      WHERE o.VidaId = {id} AND a.UsuarioId = {usuarioId}
+      """);
+  var participacoes = Seguranca.Participacoes(usuarioId);
+  var elegivel = Seguranca.Elegiveis(usuarioId);
+  var origem = await db.Vidas.AsNoTracking()
+      .Where(v => origensDoUsuario.Contains(v.VidaId) &&
+          v.StatusVida == StatusVidaEnum.Ativa && elegivel.Any() &&
+          participacoes.Any(p => p.VidaId == v.VidaId &&
+              (p.Papel == PapelParticipanteVidaEnum.Proprietario ||
+               p.Papel == PapelParticipanteVidaEnum.Editor ||
+               p.Papel == PapelParticipanteVidaEnum.Leitor)) &&
+          participacoes.Any(p => p.VidaId == id &&
+              p.Papel == PapelParticipanteVidaEnum.Proprietario))
+      .Select(v => new VidaOrigemResponse(v.VidaId, v.Nome))
+      .SingleOrDefaultAsync(ct);
+  return vida with { Origem = origem };
+ }
  public async Task<ResultadoCriacaoVida> CriarAsync(Guid usuarioId,VidaRequest dados,CancellationToken ct=default) {
   Seguranca.ValidarTransacao();
   await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
