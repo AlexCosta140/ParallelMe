@@ -9,6 +9,7 @@ public sealed class EnviarMensagemConversaRequest
 
     public Guid OperacaoId { get; init; }
     public bool SomenteSimulacao { get; init; }
+    public byte[]? AnexoSimulacao { get; init; }
 }
 
 public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId, bool SomenteSimulacao = false);

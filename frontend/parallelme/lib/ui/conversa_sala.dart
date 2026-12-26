@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -70,11 +73,12 @@ class ConversaSala extends StatefulWidget {
 }
 
 class _Pedido {
-  _Pedido({this.texto, this.origem});
+  _Pedido({this.texto, this.origem, this.anexo});
 
   final String id = novoUuid();
   final String? texto;
   final String? origem;
+  final String? anexo;
 }
 
 class _ConversaSalaState extends State<ConversaSala> {
@@ -94,6 +98,8 @@ class _ConversaSalaState extends State<ConversaSala> {
   String? _erro;
   String? _aviso;
   _Pedido? _pedido;
+  ({String nome, String base64})? _anexo;
+  bool _selecionandoAnexo = false;
   bool _enviando = false;
   bool _interrompendo = false;
   bool _alterando = false;
@@ -211,12 +217,47 @@ class _ConversaSalaState extends State<ConversaSala> {
     await _historico();
   }
 
+  Future<void> _selecionarAnexo() async {
+    if (!_livre || !_podeEnviar || _selecionandoAnexo) return;
+    setState(() => _selecionandoAnexo = true);
+    try {
+      final arquivo = await openFile();
+      if (!mounted || arquivo == null || !_podeEnviar || !_livre) return;
+      final nome = arquivo.name;
+      final extensao = nome.split('.').last.toLowerCase();
+      final tamanho = await arquivo.length();
+      if (!mounted) return;
+      if (!const {'png', 'jpg', 'jpeg', 'pdf'}.contains(extensao) ||
+          tamanho < 8 || tamanho > 1048576) {
+        setState(() => _erro = 'Escolha um PNG, JPEG ou PDF de até 1 MiB.');
+        return;
+      }
+      final bytes = await arquivo.readAsBytes();
+      if (!mounted || !_podeEnviar || !_livre) return;
+      if (bytes.length != tamanho) {
+        setState(() => _erro = 'O arquivo mudou. Selecione-o novamente.');
+        return;
+      }
+      setState(() {
+        _erro = null;
+        _anexo = (nome: nome, base64: base64Encode(bytes));
+      });
+    } catch (erro) {
+      if (mounted) setState(() => _erro = erroVisivel(erro));
+    } finally {
+      if (mounted) setState(() => _selecionandoAnexo = false);
+    }
+  }
+
   void _enviar() {
     final mensagem = _texto.text.trim();
-    if (!_podeEnviar || !_livre || mensagem.isEmpty || mensagem.length > 4000)
-      return;
+    final anexo = _anexo;
+    final limite = anexo == null ? 4000 : 3900;
+    if (!_podeEnviar || !_livre || _selecionandoAnexo ||
+        mensagem.isEmpty || mensagem.length > limite) return;
     _texto.clear();
-    _executar(_Pedido(texto: mensagem));
+    setState(() => _anexo = null);
+    _executar(_Pedido(texto: mensagem, anexo: anexo?.base64));
   }
 
   void _regenerar(String mensagemId) {
@@ -243,6 +284,7 @@ class _ConversaSalaState extends State<ConversaSala> {
             'operacaoId': pedido.id,
             'somenteSimulacao': true,
             if (origem == null) 'mensagem': pedido.texto,
+            if (pedido.anexo != null) 'anexoSimulacao': pedido.anexo,
           }, limite: const Duration(seconds: 45)),
         );
         if (!mounted || !identical(_pedido, pedido)) return;
@@ -801,7 +843,16 @@ class _ConversaSalaState extends State<ConversaSala> {
                   ),
                 ],
               ),
-            ] else
+            ] else ...[
+              if (_anexo case final anexo) ...[
+                InputChip(
+                  avatar: const Icon(Icons.attach_file_rounded),
+                  label: Text(anexo.nome, overflow: TextOverflow.ellipsis),
+                  deleteButtonTooltipMessage: 'Remover anexo',
+                  onDeleted: _selecionandoAnexo ? null : () => setState(() => _anexo = null),
+                ),
+                const Text('Na simulação, o chat confirma o recebimento do arquivo.'),
+              ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -810,7 +861,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                       controller: _texto,
                       minLines: 1,
                       maxLines: 5,
-                      maxLength: 4000,
+                      maxLength: _anexo == null ? 4000 : 3900,
                       enabled: _livre,
                       textInputAction: TextInputAction.newline,
                       decoration: const InputDecoration(
@@ -819,12 +870,20 @@ class _ConversaSalaState extends State<ConversaSala> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Anexar imagem ou PDF',
+                    icon: const Icon(Icons.attach_file_rounded),
+                    onPressed: _podeEnviar && _livre && !_selecionandoAnexo
+                        ? _selecionarAnexo
+                        : null,
+                  ),
                   ValueListenableBuilder(
                     valueListenable: _texto,
                     builder: (context, valor, _) => IconButton.filled(
                       onPressed:
-                          !_livre || _enviando || valor.text.trim().isEmpty
+                          !_livre || _enviando || _selecionandoAnexo ||
+                          valor.text.trim().isEmpty ||
+                          valor.text.trim().length > (_anexo == null ? 4000 : 3900)
                           ? null
                           : _enviar,
                       tooltip: 'Enviar mensagem',
@@ -833,6 +892,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                   ),
                 ],
               ),
+            ],
           ],
         ),
       ),

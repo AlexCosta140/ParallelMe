@@ -64,9 +64,15 @@ Em **Primeiros passos → Abrir apresentação guiada**, o usuário pode avança
 
 ## Situação de fechamento da V1
 
-Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quântico foi uma lacuna de tela confirmada e recebeu implementação nesta rodada. As outras jornadas principais têm telas existentes no inventário acima. O fluxo de criar uma realidade privada independente a partir de uma alternativa (§5.2) já registra o vínculo na API. A homologação deve confirmar a permissão da origem, a gravação do vínculo e a independência dos registros. A homologação deve confirmar também o roteiro de apresentação inicial, anexos nas interações de IA, as regras por papel e as notificações essenciais. O inventário de telas não equivale a aceite funcional.
+Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quântico foi uma lacuna de tela confirmada e recebeu implementação nesta rodada. As outras jornadas principais têm telas existentes no inventário acima. O fluxo de criar uma realidade privada independente a partir de uma alternativa (§5.2) já registra o vínculo na API. A homologação deve confirmar a permissão da origem, a gravação do vínculo e a independência dos registros. A homologação deve confirmar também o roteiro de apresentação inicial, o envio simulado de anexos, as regras por papel e as notificações essenciais. O inventário de telas não equivale a aceite funcional.
 
 **Criar realidade a partir da alternativa** abre uma revisão em Bifurcações e reutiliza o editor de realidades. O editor recebe o título e a consequência como sugestões editáveis. A API aplica os limites de criação da conta. O fluxo cria uma realidade privada com registros próprios. A criação grava o vínculo com a origem na mesma transação. A tela **Sobre esta realidade** oferece a tela **Origem da realidade** ao proprietário. O nome e o atalho da origem aparecem para quem criou a alternativa e ainda tem acesso à realidade ativa. Aplique o [script 125](../database/125_Origens_Alternativas_Realidades.sql) no banco antes de iniciar esta versão da API.
+
+## Homologação de personalidades, chat e Multiverso
+
+- **Personalidade.** Em uma conta de homologação, configure valores diferentes para conta, realidade e conversa. Confirme no seletor qual nível está em uso. Remova a configuração da conversa, da realidade e da conta, nessa ordem. Confirme a herança de cada nível após reabrir a tela.
+- **Chat simulado.** Com saldo de desenvolvimento, envie texto com um PNG, JPEG ou PDF de até 1 MiB. Confira o registro do formato e tamanho no histórico e tente enviar um arquivo com extensão aceita e assinatura incompatível. Nesta etapa o binário é transitório. Leitura do conteúdo, cota de armazenamento e download no histórico fazem parte da integração completa de anexos.
+- **Multiverso.** Crie uma realidade com a simulação, crie outra a partir de uma alternativa e confira **Sobre esta realidade → Origem da realidade**. Em contas distintas, percorra convites, papéis e transferência, remova um acesso à origem e confirme que seu nome e atalho não são mais exibidos. Como proprietário, solicite exclusão e restaure dentro do prazo da lixeira. Aplique o script SQL 125 antes desse roteiro se o banco ainda não tiver o esquema.
 
 ## Critérios de fechamento
 
