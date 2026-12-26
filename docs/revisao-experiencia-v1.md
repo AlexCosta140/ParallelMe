@@ -54,6 +54,10 @@ A **Agenda de missões** da Central de Controle antecipa a consulta unificada do
 
 **Colaboração** reúne os atalhos de participantes e convites por realidade ativa na Central de Controle. A lista indica o papel devolvido pela API, destaca os convites nas realidades próprias e volta a consultar os acessos ao retornar das telas de gestão.
 
+## Simulador Quântico na V1
+
+O ponto de entrada **Simulador Quântico** no Multiverso reúne a criação assistida de uma realidade e a consulta ou comparação de bifurcações de realidades ativas. A criação assistida usa a simulação local e respeita a disponibilidade de vagas. O papel retornado pela API determina quais ações de edição são oferecidas. O aceite deve verificar a criação, o retorno à realidade criada e a consulta por um leitor.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

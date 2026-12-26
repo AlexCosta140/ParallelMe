@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'arquivos_realidade.dart';
+import 'bifurcacoes.dart';
 import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conta.dart';
@@ -30,6 +31,7 @@ part 'central_multiverso.dart';
 part 'colaboracao_multiverso.dart';
 part 'explorar_realidades.dart';
 part 'pesquisa_multiverso.dart';
+part 'simulador_multiverso.dart';
 
 class MultiversoTela extends StatefulWidget {
   const MultiversoTela({super.key, required this.api});
@@ -102,21 +104,38 @@ class _MultiversoTelaState extends State<MultiversoTela> {
 
   Future<void> _criar(
     String usuarioId, {
-    bool assistida = false,
     bool primeira = false,
   }) async {
     final id = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => primeira
             ? PrimeiraRealidadeTela(api: widget.api)
-            : assistida
-            ? SugestaoRealidadeTela(api: widget.api)
             : EditorVidaTela(api: widget.api),
       ),
     );
     if (id == null || !mounted) return;
     _recarregarVidas();
     await _abrir(id, usuarioId, primeira: primeira);
+  }
+
+  Future<void> _abrirSimulador(
+    String usuarioId,
+    List<Dados> ativas,
+    bool podeCriar, {
+    required bool primeira,
+  }) async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _SimuladorMultiversoTela(
+          api: widget.api,
+          vidas: ativas,
+          podeCriar: podeCriar,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _recarregarVidas();
+    if (id != null) await _abrir(id, usuarioId, primeira: primeira);
   }
 
   Future<void> _lixeira() async {
@@ -381,13 +400,16 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     icon: const Icon(Icons.category_outlined),
                     label: const Text('Categorias'),
                   ),
-                  if (!primeira)
+                  if (podeCriar || ativas.isNotEmpty)
                     OutlinedButton.icon(
-                      onPressed: podeCriar
-                          ? () => _criar(usuarioId, assistida: true)
-                          : null,
+                      onPressed: () => _abrirSimulador(
+                        usuarioId,
+                        ativas,
+                        podeCriar,
+                        primeira: primeira,
+                      ),
                       icon: const Icon(Icons.auto_awesome_outlined),
-                      label: const Text('Imaginar realidade'),
+                      label: const Text('Simulador Quântico'),
                     ),
                   if (!primeira)
                     FilledButton.icon(
