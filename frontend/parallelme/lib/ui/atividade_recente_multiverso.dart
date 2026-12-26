@@ -20,11 +20,13 @@ class _AtividadeRecenteTela extends StatefulWidget {
     required this.api,
     required this.usuarioId,
     required this.vidas,
+    this.proximosMarcos = false,
   });
 
   final ParallelMeApi api;
   final String usuarioId;
   final List<Dados> vidas;
+  final bool proximosMarcos;
 
   @override
   State<_AtividadeRecenteTela> createState() => _AtividadeRecenteTelaState();
@@ -50,7 +52,9 @@ class _AtividadeRecenteTelaState extends State<_AtividadeRecenteTela> {
         i < widget.vidas.length && mounted && consulta == _consulta;
         i += simultaneas) {
       await Future.wait(widget.vidas.skip(i).take(simultaneas).map((vida) async {
-        final rota = Uri.parse(_rotaAtividade(vida, inicio, hoje));
+        final rota = widget.proximosMarcos
+            ? Uri(path: "api/vidas/${vida['vidaId']}/linha-tempo/marcos/proximos")
+            : Uri.parse(_rotaAtividade(vida, inicio, hoje));
         try {
           final registros = await widget.api.listar(
             rota.replace(queryParameters: {
@@ -58,7 +62,19 @@ class _AtividadeRecenteTelaState extends State<_AtividadeRecenteTela> {
               if (tipo != null) 'tipo': tipo,
             }).toString(),
           );
-          itens.addAll(registros.map((item) => (vida: vida, item: item)));
+          for (final item in registros) {
+            itens.add((
+              vida: vida,
+              item: widget.proximosMarcos
+                  ? {
+                      'itemId': item['marcoId'],
+                      'dia': item['dataMarco'],
+                      'titulo': item['titulo'],
+                      'tipo': 'marco',
+                    }
+                  : item,
+            ));
+          }
         } on Exception {
           indisponiveis++;
         }
@@ -67,7 +83,7 @@ class _AtividadeRecenteTelaState extends State<_AtividadeRecenteTela> {
 
     itens.sort((a, b) {
       final data = (b.item['dia'] as String).compareTo(a.item['dia'] as String);
-      if (data != 0) return data;
+      if (data != 0) return widget.proximosMarcos ? -data : data;
       return (a.item['itemId'] as String).compareTo(b.item['itemId'] as String);
     });
     return (itens: itens.take(_limite).toList(), indisponiveis: indisponiveis);
@@ -78,12 +94,12 @@ class _AtividadeRecenteTelaState extends State<_AtividadeRecenteTela> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Atividade recente'),
+      title: Text(widget.proximosMarcos ? 'Próximos marcos' : 'Atividade recente'),
       actions: [
         IconButton(
           onPressed: _atualizar,
           icon: const Icon(Icons.refresh_rounded),
-          tooltip: 'Atualizar atividade',
+          tooltip: widget.proximosMarcos ? 'Atualizar marcos' : 'Atualizar atividade',
         ),
       ],
     ),
@@ -93,35 +109,44 @@ class _AtividadeRecenteTelaState extends State<_AtividadeRecenteTela> {
       montar: (dados) => ColunaCentral(
         largura: 820,
         children: [
-          const Text('Até 20 registros dos últimos sete dias.'),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final filtro in _FiltroAtividadeRecente.values)
-                ChoiceChip(
-                  label: Text(filtro.rotulo),
-                  selected: filtro == _filtro,
-                  onSelected: (selecionado) {
-                    if (selecionado && filtro != _filtro) {
-                      setState(() {
-                        _filtro = filtro;
-                        _dados = _carregar();
-                      });
-                    }
-                  },
-                ),
-            ],
+          Text(
+            widget.proximosMarcos
+                ? 'Até 20 marcos a partir de hoje nas suas realidades ativas.'
+                : 'Até 20 registros dos últimos sete dias.',
           ),
+          const SizedBox(height: 12),
+          if (!widget.proximosMarcos)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final filtro in _FiltroAtividadeRecente.values)
+                  ChoiceChip(
+                    label: Text(filtro.rotulo),
+                    selected: filtro == _filtro,
+                    onSelected: (selecionado) {
+                      if (selecionado && filtro != _filtro) {
+                        setState(() {
+                          _filtro = filtro;
+                          _dados = _carregar();
+                        });
+                      }
+                    },
+                  ),
+              ],
+            ),
           if (dados.indisponiveis > 0)
             Aviso(
               dados.indisponiveis == widget.vidas.length
-                  ? 'Não foi possível consultar a atividade. Tente atualizar.'
+                  ? 'Não foi possível consultar as realidades. Tente atualizar.'
                   : 'A lista inclui somente as realidades que puderam ser consultadas.',
             ),
           if (dados.itens.isEmpty && dados.indisponiveis == 0)
-            const Aviso('Nenhum registro encontrado neste período.'),
+            Aviso(
+              widget.proximosMarcos
+                  ? 'Nenhum marco previsto nas realidades consultadas.'
+                  : 'Nenhum registro encontrado neste período.',
+            ),
           for (final (:vida, :item) in dados.itens)
             Card(
               child: ListTile(
