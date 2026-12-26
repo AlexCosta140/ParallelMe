@@ -48,6 +48,8 @@ A Home mostra até seis portais e oferece o atalho para a última realidade ativ
 
 **Atividade recente** antecipa o feed da Central de Controle. Ele reúne até 20 histórias, memórias e marcos visíveis das realidades ativas nos últimos sete dias, com filtros por tipo e abertura direta em consulta. O roteiro integrado deve confirmar a visibilidade entre papéis e o aviso quando uma realidade não puder ser consultada.
 
+**Próximos marcos** reúne até 20 marcos a partir de hoje, por ordem de data, nas realidades ativas em que a API permite a consulta. A tela abre o detalhe do calendário e sinaliza quando a lista está incompleta.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

@@ -29,6 +29,23 @@ class _CentralMultiversoTela extends StatelessWidget {
         children: [
           Text('Atividade', style: tema.titleLarge),
           const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.flag_outlined, color: ciano),
+              title: const Text('Próximos marcos'),
+              subtitle: const Text('Consulte os marcos agendados nas realidades ativas.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _abrir(
+                context,
+                _AtividadeRecenteTela(
+                  api: api,
+                  usuarioId: usuarioId,
+                  vidas: vidas,
+                  proximosMarcos: true,
+                ),
+              ),
+            ),
+          ),
           for (final (diaria, titulo, descricao, icone) in const [
             (
               true,
