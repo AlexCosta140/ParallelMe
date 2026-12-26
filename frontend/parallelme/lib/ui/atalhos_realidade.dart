@@ -57,10 +57,15 @@ class _CriarNaRealidadeTela extends StatelessWidget {
 }
 
 class _SobreRealidadeTela extends StatefulWidget {
-  const _SobreRealidadeTela({required this.api, required this.rota});
+  const _SobreRealidadeTela({
+    required this.api,
+    required this.rota,
+    required this.usuarioId,
+  });
 
   final ParallelMeApi api;
   final String rota;
+  final String usuarioId;
 
   @override
   State<_SobreRealidadeTela> createState() => _SobreRealidadeTelaState();
@@ -133,9 +138,84 @@ class _SobreRealidadeTelaState extends State<_SobreRealidadeTela> {
                 ],
               ),
             ),
+            if (vida['derivadaDeAlternativa'] == true)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.alt_route_rounded, color: ciano),
+                  title: const Text('Origem da realidade'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _OrigemRealidadeTela(
+                        api: widget.api,
+                        rota: widget.rota,
+                        usuarioId: widget.usuarioId,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },
+    ),
+  );
+}
+
+class _OrigemRealidadeTela extends StatefulWidget {
+  const _OrigemRealidadeTela({
+    required this.api,
+    required this.rota,
+    required this.usuarioId,
+  });
+
+  final ParallelMeApi api;
+  final String rota;
+  final String usuarioId;
+
+  @override
+  State<_OrigemRealidadeTela> createState() => _OrigemRealidadeTelaState();
+}
+
+class _OrigemRealidadeTelaState extends State<_OrigemRealidadeTela> {
+  late Future<Dados> _vida = widget.api.obter(widget.rota);
+
+  void _atualizar() => setState(() => _vida = widget.api.obter(widget.rota));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Origem da realidade')),
+    body: Leitura(
+      futuro: _vida,
+      recarregar: _atualizar,
+      montar: (vida) => ColunaCentral(
+        largura: 720,
+        children: [
+          if (vida['origem'] case final Dados origem)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.public_outlined, color: ciano),
+                title: Text(origem['nome'] as String),
+                subtitle: const Text('Realidade de origem'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => RealidadeTela(
+                        api: widget.api,
+                        vidaId: origem['vidaId'] as String,
+                        usuarioId: widget.usuarioId,
+                      ),
+                    ),
+                  );
+                  if (mounted) _atualizar();
+                },
+              ),
+            )
+          else
+            const Aviso('A realidade de origem está indisponível para esta conta.'),
+        ],
+      ),
     ),
   );
 }

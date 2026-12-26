@@ -225,7 +225,11 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                 OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) => _SobreRealidadeTela(api: widget.api, rota: _rota),
+                      builder: (_) => _SobreRealidadeTela(
+                        api: widget.api,
+                        rota: _rota,
+                        usuarioId: widget.usuarioId,
+                      ),
                     ),
                   ),
                   icon: const Icon(Icons.info_outline_rounded),
