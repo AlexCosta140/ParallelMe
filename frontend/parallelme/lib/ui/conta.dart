@@ -1,3 +1,4 @@
+import 'conversa_preferencias.dart';
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -154,6 +155,17 @@ class _ContaPainelState extends State<ContaPainel> {
                     PreferenciasContaTela(api: widget.api),
                     'Preferências salvas.',
                   ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.psychology_outlined),
+            title: const Text('Personalidade padrão da IA'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _ocupado ? null : () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => PersonalidadeIaTela.conta(api: widget.api)),
+            ),
           ),
         ),
         const SizedBox(height: 10),
