@@ -115,6 +115,8 @@ class _SobreRealidadeTelaState extends State<_SobreRealidadeTela> {
                           vida['statusVida'] == 1 ? 'Ativa' : 'Inativa',
                         ),
                       ),
+                      if (vida['derivadaDeAlternativa'] == true)
+                        const Chip(label: Text('Criada a partir de alternativa')),
                       if (papel != null)
                         StatusAcesso(papel.nome, cor: papel.cor),
                       if (vida['categoria'] case final Dados categoria)

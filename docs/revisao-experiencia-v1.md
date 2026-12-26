@@ -64,9 +64,9 @@ Em **Primeiros passos → Abrir apresentação guiada**, o usuário pode avança
 
 ## Situação de fechamento da V1
 
-Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quântico foi uma lacuna de tela confirmada e recebeu implementação nesta rodada. As outras jornadas principais têm telas existentes no inventário acima. O fluxo de promover uma alternativa a uma ramificação com trajetória, memórias e linha do tempo próprias (§5.2) ainda precisa de verificação e integração de ponta a ponta. A homologação deve confirmar também o roteiro de apresentação inicial, anexos nas interações de IA, as regras por papel e as notificações essenciais. O inventário de telas não equivale a aceite funcional.
+Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quântico foi uma lacuna de tela confirmada e recebeu implementação nesta rodada. As outras jornadas principais têm telas existentes no inventário acima. O fluxo de criar uma realidade privada independente a partir de uma alternativa (§5.2) já registra o vínculo na API. A homologação deve confirmar a permissão da origem, a gravação do vínculo e a independência dos registros. A homologação deve confirmar também o roteiro de apresentação inicial, anexos nas interações de IA, as regras por papel e as notificações essenciais. O inventário de telas não equivale a aceite funcional.
 
-**Criar realidade a partir da alternativa** abre uma revisão em Bifurcações e reutiliza o editor de realidades. O editor recebe o título e a consequência como sugestões editáveis. A API aplica os limites de criação da conta. O fluxo cria uma realidade privada com registros próprios. A associação persistente com a realidade de origem continua pendente.
+**Criar realidade a partir da alternativa** abre uma revisão em Bifurcações e reutiliza o editor de realidades. O editor recebe o título e a consequência como sugestões editáveis. A API aplica os limites de criação da conta. O fluxo cria uma realidade privada com registros próprios. A criação grava o vínculo com a origem na mesma transação. A tela **Sobre esta realidade** identifica a origem por alternativa para o proprietário. Aplique o [script 125](../database/125_Origens_Alternativas_Realidades.sql) no banco antes de iniciar esta versão da API.
 
 ## Critérios de fechamento
 
