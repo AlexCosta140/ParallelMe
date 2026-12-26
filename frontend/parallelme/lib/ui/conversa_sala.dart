@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show Uint8List, kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -10,6 +10,7 @@ import '../api/uuid.dart';
 import 'conversa_memorias.dart';
 import 'conversa_preferencias.dart';
 import 'exportar_conversa.dart';
+import 'leitor_nativo.dart';
 import 'registros_vida.dart' show SugestoesMemoriaTela;
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
@@ -17,6 +18,7 @@ import 'decisoes_ui.dart';
 part 'leitura_conversas.dart';
 part 'organizar_conversa.dart';
 part 'enviar_conversa.dart';
+part 'previa_anexo_conversa.dart';
 
 String tituloConversa(Dados dados) {
   for (final campo in ['titulo', 'tituloSugerido']) {
@@ -1013,10 +1015,20 @@ class _Balao extends StatelessWidget {
   final VoidCallback? regenerar;
   final VoidCallback? exportar;
 
+  String get _rotaAnexo =>
+      '$rota/mensagens/${Uri.encodeComponent(dados['mensagemId'] as String)}/anexo';
+
+  void _visualizarAnexo(BuildContext context, String nome) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _PreviaAnexoConversa(api: api, rota: _rotaAnexo, nome: nome),
+      ),
+    );
+  }
+
   Future<void> _baixarAnexo(BuildContext context, String nome) async {
     try {
-      final id = Uri.encodeComponent(dados['mensagemId'] as String);
-      final bytes = await api.baixarArquivoAutenticado('$rota/mensagens/$id/anexo');
+      final bytes = await api.baixarArquivoAutenticado(_rotaAnexo);
       if (!context.mounted) return;
       final extensao = nome.split('.').last;
       if (kIsWeb) {
@@ -1068,10 +1080,21 @@ class _Balao extends StatelessWidget {
           children: [
             if (proprietaria && compartilhamento == null)
               if (dados['anexoNome'] case final String nome)
-                TextButton.icon(
-                  onPressed: () => _baixarAnexo(context, nome),
-                  icon: const Icon(Icons.download_outlined),
-                  label: Text('Baixar $nome'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    if (!nome.endsWith('.pdf') || reproducaoNativaDisponivel)
+                      TextButton.icon(
+                        onPressed: () => _visualizarAnexo(context, nome),
+                        icon: const Icon(Icons.visibility_outlined),
+                        label: const Text('Visualizar anexo'),
+                      ),
+                    TextButton.icon(
+                      onPressed: () => _baixarAnexo(context, nome),
+                      icon: const Icon(Icons.download_outlined),
+                      label: Text('Baixar $nome'),
+                    ),
+                  ],
                 ),
 
             Wrap(

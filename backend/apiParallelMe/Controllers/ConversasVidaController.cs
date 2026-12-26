@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.ComponentModel.DataAnnotations;
 using apiParallelMe.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -143,12 +144,14 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             if (!dados.SomenteSimulacao)
                 return BadRequest(new { codigo = "CONVERSA_ANEXO_APENAS_SIMULACAO" });
             var formato = FormatoAnexo(anexo);
-            if (formato is null)
+            var dimensoes = DimensoesImagem(anexo, formato);
+            if (formato is null || (formato != "PDF" && dimensoes is null))
                 return BadRequest(new { codigo = "CONVERSA_ANEXO_INVALIDO" });
             var texto = dados.Mensagem.Trim();
             if (texto.Length > 3900)
                 return BadRequest(new { codigo = "CONVERSA_TEXTO_COM_ANEXO_LONGO" });
 
+            var tamanhoImagem = dimensoes is { } medida ? $", {medida.Largura} × {medida.Altura} px" : "";
             dados = new EnviarMensagemConversaRequest
             {
                 OperacaoId = dados.OperacaoId,
@@ -158,7 +161,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
                 {
                     "PNG" => "image/png", "JPEG" => "image/jpeg", _ => "application/pdf"
                 },
-                Mensagem = $"{texto}\n\n[Anexo recebido na simulação: {formato}, {anexo.Length} bytes.]"
+                Mensagem = $"{texto}\n\n[Anexo recebido na simulação: {formato}, {anexo.Length} bytes{tamanhoImagem}.]"
             };
         }
         return ResultadoGeracao(await geracao.EnviarAsync(usuario, vidaId, conversaId, dados, ct));
@@ -185,6 +188,40 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         if (arquivo.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return "PNG";
         if (arquivo.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF })) return "JPEG";
         return arquivo.StartsWith("%PDF-"u8) ? "PDF" : null;
+    }
+
+    private static (int Largura, int Altura)? DimensoesImagem(ReadOnlySpan<byte> arquivo, string? formato)
+    {
+        if (formato == "PNG" && arquivo.Length >= 33 &&
+            BinaryPrimitives.ReadUInt32BigEndian(arquivo[8..]) == 13 &&
+            arquivo.Slice(12, 4).SequenceEqual("IHDR"u8))
+        {
+            var largura = BinaryPrimitives.ReadInt32BigEndian(arquivo[16..]);
+            var altura = BinaryPrimitives.ReadInt32BigEndian(arquivo[20..]);
+            return largura > 0 && altura > 0 ? (largura, altura) : null;
+        }
+
+        if (formato != "JPEG") return null;
+        var posicao = 2;
+        while (posicao < arquivo.Length && arquivo[posicao++] == 0xFF)
+        {
+            while (posicao < arquivo.Length && arquivo[posicao] == 0xFF) posicao++;
+            if (posicao >= arquivo.Length) return null;
+            var marcador = arquivo[posicao++];
+            if (marcador is 0xDA or 0xD9 or 0 || posicao + 2 > arquivo.Length) return null;
+            var comprimento = BinaryPrimitives.ReadUInt16BigEndian(arquivo[posicao..]);
+            if (comprimento < 2 || comprimento > arquivo.Length - posicao) return null;
+            if (marcador is 0xC0 or 0xC1 or 0xC2 or 0xC3 or 0xC5 or 0xC6 or 0xC7
+                or 0xC9 or 0xCA or 0xCB or 0xCD or 0xCE or 0xCF)
+            {
+                if (comprimento < 8) return null;
+                var altura = BinaryPrimitives.ReadUInt16BigEndian(arquivo[(posicao + 3)..]);
+                var largura = BinaryPrimitives.ReadUInt16BigEndian(arquivo[(posicao + 5)..]);
+                return largura > 0 && altura > 0 ? (largura, altura) : null;
+            }
+            posicao += comprimento;
+        }
+        return null;
     }
 
     private bool SimulacaoHabilitada() =>
