@@ -71,21 +71,46 @@ class _ResumoConversaTelaState extends State<ResumoConversaTela> {
   );
 }
 
-class PersonalidadeConversaTela extends StatefulWidget {
-  const PersonalidadeConversaTela({
+enum _EscopoPersonalidade {
+  conta(2, 'Personalidade da conta', 'Padrão do sistema', 'para esta conta'),
+  realidade(3, 'Personalidade da realidade', 'Preferência da conta', 'para esta realidade'),
+  conversa(4, 'Personalidade da conversa', 'Preferência da realidade', 'para esta conversa');
+
+  const _EscopoPersonalidade(this.codigo, this.titulo, this.padrao, this.destino);
+
+  final int codigo;
+  final String titulo;
+  final String padrao;
+  final String destino;
+}
+
+class PersonalidadeIaTela extends StatefulWidget {
+  const PersonalidadeIaTela.conversa({
     super.key,
     required this.api,
     required this.rota,
-  });
+  }) : _escopo = _EscopoPersonalidade.conversa;
+
+  const PersonalidadeIaTela.conta({super.key, required this.api})
+    : rota = 'api/ia/personalidades/preferencia',
+      _escopo = _EscopoPersonalidade.conta;
+
+  PersonalidadeIaTela.realidade({
+    super.key,
+    required this.api,
+    required String vidaId,
+  }) : rota = 'api/vidas/${Uri.encodeComponent(vidaId)}/personalidade',
+       _escopo = _EscopoPersonalidade.realidade;
   final ParallelMeApi api;
   final String rota;
+  final _EscopoPersonalidade _escopo;
 
   @override
-  State<PersonalidadeConversaTela> createState() =>
-      _PersonalidadeConversaTelaState();
+  State<PersonalidadeIaTela> createState() =>
+      _PersonalidadeIaTelaState();
 }
 
-class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
+class _PersonalidadeIaTelaState extends State<PersonalidadeIaTela> {
   final _form = GlobalKey<FormState>();
   final _estilo = TextEditingController();
   late Future<(List<Dados>, Dados?)> _dados = _carregar();
@@ -121,17 +146,17 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
         (!herdar && (id == null || !_form.currentState!.validate())))
       return;
     final estilo = _estilo.text.trim();
-    final acao = herdar
-        ? 'Usar personalidade da realidade'
-        : 'Aplicar personalidade';
+    final escopo = widget._escopo;
+    final acao = herdar ? 'Restaurar herança' : 'Aplicar personalidade';
     final confirmou = await revisarAcao(
       context,
-      titulo: 'Revisar personalidade da conversa',
+      titulo: escopo.titulo,
       item: herdar
-          ? 'Personalidade herdada'
+          ? escopo.padrao
           : nome ?? 'Personalidade selecionada',
-      efeito:
-          'A escolha será usada nas próximas respostas da IA nesta conversa.',
+      efeito: herdar
+          ? 'A preferência deste nível será removida. O app voltará a resolver a personalidade pela hierarquia.'
+          : 'A escolha será usada nas próximas respostas ${escopo.destino} quando não houver uma preferência mais específica.',
       confirmar: acao,
       icone: Icons.psychology_outlined,
       dados: [if (personalizada && !herdar) ('Instruções de estilo', estilo)],
@@ -162,7 +187,7 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Personalidade da IA')),
+    appBar: AppBar(title: Text(widget._escopo.titulo)),
     body: Leitura(
       futuro: _dados,
       recarregar: () => setState(() => _dados = _carregar()),
@@ -202,7 +227,7 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
                   initialValue: escolha,
                   isExpanded: true,
                   decoration: const InputDecoration(
-                    labelText: 'Personalidade nesta conversa',
+                    labelText: 'Personalidade',
                   ),
                   items: [
                     for (final item in opcoes)
@@ -243,7 +268,7 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
                 ],
                 const SizedBox(height: 14),
                 AcaoPrincipal(
-                  'Salvar para esta conversa',
+                  'Salvar ${widget._escopo.destino}',
                   ocupado: _salvando,
                   acao: escolha == null
                       ? null
@@ -256,7 +281,7 @@ class _PersonalidadeConversaTelaState extends State<PersonalidadeConversaTela> {
                         ),
                 ),
               ],
-              if (efetiva?['escopo'] == 4) ...[
+              if (efetiva?['escopo'] == widget._escopo.codigo) ...[
                 const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: _salvando

@@ -1,3 +1,4 @@
+import 'conversa_preferencias.dart';
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -173,6 +174,19 @@ class _ConfiguracoesVidaTelaState extends State<ConfiguracoesVidaTela> {
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: disponivel ? () => _editar(vida) : null,
                     ),
+                  ),
+                ),
+              if (ativa)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.psychology_outlined, color: ciano),
+                    title: const Text('Personalidade da IA nesta realidade'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: disponivel ? () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(builder: (_) => PersonalidadeIaTela.realidade(
+                        api: widget.api, vidaId: widget.vidaId,
+                      )),
+                    ) : null,
                   ),
                 ),
               Card(

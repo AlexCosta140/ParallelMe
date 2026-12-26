@@ -546,7 +546,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                   break;
                 case 'personalidade':
                   _abrir(
-                    PersonalidadeConversaTela(
+                    PersonalidadeIaTela.conversa(
                       api: widget.api,
                       rota: '${widget.rota}/personalidade',
                     ),
