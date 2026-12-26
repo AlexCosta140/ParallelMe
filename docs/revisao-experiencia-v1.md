@@ -58,6 +58,10 @@ A **Agenda de missões** da Central de Controle antecipa a consulta unificada do
 
 O ponto de entrada **Simulador Quântico** no Multiverso reúne a criação assistida de uma realidade e a consulta ou comparação de bifurcações de realidades ativas. A criação assistida usa a simulação local e respeita a disponibilidade de vagas. O papel retornado pela API determina quais ações de edição são oferecidas. O aceite deve verificar a criação, o retorno à realidade criada e a consulta por um leitor.
 
+## Situação de fechamento da V1
+
+Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quântico foi uma lacuna de tela confirmada e recebeu implementação nesta rodada. As outras jornadas principais têm telas existentes no inventário acima. O fluxo de promover uma alternativa a uma ramificação com trajetória, memórias e linha do tempo próprias (§5.2) ainda precisa de verificação e integração de ponta a ponta. A homologação deve confirmar também o roteiro de apresentação inicial, anexos nas interações de IA, as regras por papel e as notificações essenciais. O inventário de telas não equivale a aceite funcional.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
