@@ -19,8 +19,9 @@ public sealed class NotificacoesUsuario(ParallelMeDbContext db) : INotificacoesU
         """);
 
     public async Task<IReadOnlyList<NotificacaoUsuario>> ListarAsync(Guid usuario, int pagina, bool somenteNaoLidas,
-        bool arquivadas, CancellationToken ct)
-        => await Visiveis(usuario).Where(n => n.Arquivada == arquivadas && (!somenteNaoLidas || !n.Lida))
+        bool arquivadas, CancellationToken ct, bool prioritarias = false)
+        => await Visiveis(usuario).Where(n => n.Arquivada == arquivadas && (!somenteNaoLidas || !n.Lida)
+                && (!prioritarias || n.Prioridade == "ALTA" || n.Prioridade == "CRITICA"))
             .OrderByDescending(n => n.DataCriacao).ThenBy(n => n.NotificacaoId)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
 
