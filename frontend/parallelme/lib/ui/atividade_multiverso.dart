@@ -3,7 +3,7 @@ part of 'multiverso.dart';
 typedef _AtividadeRealidade = ({Dados vida, Map<String, int>? dias});
 
 int _totalAtividade(_AtividadeRealidade atividade) =>
-    atividade.dias?.values.fold(0, (total, dia) => total + dia) ?? 0;
+    atividade.dias?.values.fold<int>(0, (total, dia) => total + dia) ?? 0;
 
 class _AtividadeMultiversoTela extends StatefulWidget {
   const _AtividadeMultiversoTela({
