@@ -23,6 +23,7 @@ import 'sugestao_realidade.dart';
 
 part 'acoes_rapidas_multiverso.dart';
 part 'atividade_multiverso.dart';
+part 'atividade_recente_multiverso.dart';
 part 'central_multiverso.dart';
 part 'explorar_realidades.dart';
 part 'pesquisa_multiverso.dart';
