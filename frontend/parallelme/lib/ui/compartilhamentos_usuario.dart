@@ -26,61 +26,118 @@ class CompartilhamentosUsuarioTela extends StatelessWidget {
     body: ColunaCentral(
       largura: 820,
       children: [
-        for (final modo in _ModoPartilha.values) ...[
-          Text(modo.titulo, style: Theme.of(context).textTheme.titleLarge),
-          for (final recebidos in [false, true])
-            _entrada(
-              recebidos ? 'Recebidos' : 'Enviados',
-              recebidos ? Icons.inbox_outlined : Icons.outbox_outlined,
-              () => _abrirTela<void>(
-                context,
-                _resumoPartilhas(
-                  api,
-                  '$rotaConversas/compartilhamentos/${modo.name}',
-                  modo,
-                  recebidos,
-                  abrirConversa,
-                ),
-              ),
+        _entrada(
+          'Conversas recebidas',
+          Icons.inbox_outlined,
+          () => _abrirTela<void>(
+            context,
+            _CaixaPartilhasTela(
+              api: api,
+              rotaConversas: rotaConversas,
+              recebidos: true,
+              abrirConversa: abrirConversa,
             ),
-          const SizedBox(height: 12),
-        ],
+          ),
+          subtitulo: 'Abra o que compartilharam com você e organize seu arquivo.',
+        ),
+        _entrada(
+          'Conversas enviadas',
+          Icons.outbox_outlined,
+          () => _abrirTela<void>(
+            context,
+            _CaixaPartilhasTela(
+              api: api,
+              rotaConversas: rotaConversas,
+              recebidos: false,
+              abrirConversa: abrirConversa,
+            ),
+          ),
+          subtitulo: 'Consulte seus envios e gerencie os acessos concedidos.',
+        ),
       ],
     ),
   );
 }
 
-Widget _resumoPartilhas(
-  ParallelMeApi api,
-  String rota,
-  _ModoPartilha modo,
-  bool recebidos,
-  ValueChanged<Dados> abrirConversa,
-) {
-  final secao = recebidos ? 'recebidos' : 'enviados';
-  return _ConsultaUsuario(
-    api: api,
-    rota: '$rota/$secao/resumo',
-    titulo: '${recebidos ? 'Recebidos' : 'Enviados'} · ${modo.titulo}',
-    montar: (context, valor, _) => [
-      PainelCosmos(
-        child: _campos(context, objeto(valor), const {
-          'ativos': 'Ativos',
-          'revogados': 'Revogados',
-          'naCaixa': 'Na caixa de entrada',
-          'arquivados': 'Arquivados',
-        }),
+class _CaixaPartilhasTela extends StatefulWidget {
+  const _CaixaPartilhasTela({
+    required this.api,
+    required this.rotaConversas,
+    required this.recebidos,
+    required this.abrirConversa,
+  });
+
+  final ParallelMeApi api;
+  final String rotaConversas;
+  final bool recebidos;
+  final ValueChanged<Dados> abrirConversa;
+
+  @override
+  State<_CaixaPartilhasTela> createState() => _CaixaPartilhasTelaState();
+}
+
+class _CaixaPartilhasTelaState extends State<_CaixaPartilhasTela> {
+  _ModoPartilha _modo = _ModoPartilha.copias;
+
+  @override
+  Widget build(BuildContext context) {
+    final rota = '${widget.rotaConversas}/compartilhamentos/${_modo.name}';
+    final secao = widget.recebidos ? 'recebidos' : 'enviados';
+    return _listarPartilhas(
+      widget.api,
+      rota,
+      _modo,
+      widget.recebidos,
+      widget.abrirConversa,
+      cabecalho: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final modo in _ModoPartilha.values)
+                ChoiceChip(
+                  label: Text(modo.titulo),
+                  selected: _modo == modo,
+                  onSelected: (selecionado) {
+                    if (selecionado) setState(() => _modo = modo);
+                  },
+                ),
+              TextButton.icon(
+                onPressed: () => _abrirTela<void>(
+                  context,
+                  _ConsultaUsuario(
+                    api: widget.api,
+                    rota: '$rota/$secao/resumo',
+                    titulo: 'Resumo · ${_modo.titulo}',
+                    montar: (context, valor, _) => [
+                      PainelCosmos(
+                        child: _campos(context, objeto(valor), const {
+                          'ativos': 'Ativos',
+                          'revogados': 'Revogados',
+                          'naCaixa': 'Na caixa de entrada',
+                          'arquivados': 'Arquivados',
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+                icon: const Icon(Icons.summarize_outlined),
+                label: const Text('Resumo'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _modo == _ModoPartilha.copias
+                ? 'A cópia conserva as mensagens do momento do envio.'
+                : 'As novas mensagens ficam disponíveis enquanto o acesso estiver ativo.',
+          ),
+        ],
       ),
-      _entrada(
-        recebidos ? 'Ver recebidos' : 'Ver enviados',
-        Icons.list_alt_outlined,
-        () => _abrirTela<void>(
-          context,
-          _listarPartilhas(api, rota, modo, recebidos, abrirConversa),
-        ),
-      ),
-    ],
-  );
+    );
+  }
 }
 
 Widget _listarPartilhas(
@@ -90,6 +147,7 @@ Widget _listarPartilhas(
   bool recebidos,
   ValueChanged<Dados> abrirConversa, {
   String? conversa,
+  Widget? cabecalho,
 }) {
   final caminho = recebidos
       ? '$rota/recebidos'
@@ -103,6 +161,7 @@ Widget _listarPartilhas(
         '${conversa == null ? (recebidos ? 'Conversas recebidas' : 'Conversas enviadas') : 'Envios desta conversa'} · ${modo.titulo}',
     filtro: recebidos ? 'arquivados' : null,
     rotuloFiltro: recebidos ? 'Mostrar arquivados' : null,
+    cabecalho: cabecalho,
     montar: (context, item, atualizar) => _entrada(
       item['titulo'] as String? ?? 'Conversa compartilhada',
       Icons.forum_outlined,
