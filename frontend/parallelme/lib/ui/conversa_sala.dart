@@ -19,6 +19,7 @@ part 'leitura_conversas.dart';
 part 'organizar_conversa.dart';
 part 'enviar_conversa.dart';
 part 'previa_anexo_conversa.dart';
+part 'biblioteca_anexos_conversa.dart';
 
 String tituloConversa(Dados dados) {
   for (final campo in ['titulo', 'tituloSugerido']) {
@@ -253,12 +254,28 @@ class _ConversaSalaState extends State<ConversaSala> {
     }
   }
 
-  void _enviar() {
+  Future<void> _enviar() async {
     final mensagem = _texto.text.trim();
     final anexo = _anexo;
     final limite = anexo == null ? 4000 : 3900;
     if (!_podeEnviar || !_livre || _selecionandoAnexo ||
         mensagem.isEmpty || mensagem.length > limite) return;
+    if (anexo != null) {
+      setState(() => _selecionandoAnexo = true);
+      try {
+        final confirmou = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => _RevisarAnexoConversa(
+              nome: anexo.nome,
+              mensagem: mensagem,
+            ),
+          ),
+        );
+        if (confirmou != true || !mounted || !_podeEnviar || !_livre) return;
+      } finally {
+        if (mounted) setState(() => _selecionandoAnexo = false);
+      }
+    }
     _texto.clear();
     setState(() => _anexo = null);
     _executar(_Pedido(texto: mensagem, anexo: anexo));
@@ -592,6 +609,27 @@ class _ConversaSalaState extends State<ConversaSala> {
                     ),
                   );
                   break;
+                case 'anexos':
+                  _abrir(_BibliotecaAnexosConversa(
+                    api: widget.api,
+                    rota: widget.rota,
+                    titulo: tituloConversa(_item),
+                    abrirMensagem: (anexo) => _abrir(
+                      ConversaSala(
+                        api: widget.api,
+                        rota: widget.rota,
+                        item: _item,
+                        proprietaria: widget.proprietaria,
+                        edita: widget.edita,
+                        vidaNome: widget.vidaNome,
+                        pontoPesquisa: (
+                          mensagemId: anexo['mensagemId'] as String,
+                          numeroSequencial: anexo['numeroSequencial'] as int,
+                        ),
+                      ),
+                    ),
+                  ));
+                  break;
                 case 'personalidade':
                   _abrir(
                     PersonalidadeIaTela.conversa(
@@ -610,6 +648,8 @@ class _ConversaSalaState extends State<ConversaSala> {
                 value: 'resumo',
                 child: Text('Resumo da conversa'),
               ),
+              if (widget.proprietaria && _compartilhamento == null)
+                const PopupMenuItem(value: 'anexos', child: Text('Anexos da conversa')),
               if (widget.proprietaria) ...[
                 const PopupMenuItem(value: 'titulo', child: Text('Renomear')),
                 PopupMenuItem(
@@ -1026,29 +1066,8 @@ class _Balao extends StatelessWidget {
     );
   }
 
-  Future<void> _baixarAnexo(BuildContext context, String nome) async {
-    try {
-      final bytes = await api.baixarArquivoAutenticado(_rotaAnexo);
-      if (!context.mounted) return;
-      final extensao = nome.split('.').last;
-      if (kIsWeb) {
-        await FileSaver.instance.saveFile(
-          name: 'anexo', bytes: bytes, fileExtension: extensao,
-        );
-      } else {
-        await FileSaver.instance.saveAs(
-          name: 'anexo', bytes: bytes, fileExtension: extensao,
-          mimeType: MimeType.custom, customMimeType: 'application/octet-stream',
-        );
-      }
-    } catch (erro) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(erroVisivel(erro))),
-        );
-      }
-    }
-  }
+  Future<void> _baixarAnexo(BuildContext context, String nome) =>
+      _salvarAnexoConversa(context, api, _rotaAnexo, nome);
 
   @override
   Widget build(BuildContext context) {

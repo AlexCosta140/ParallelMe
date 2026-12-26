@@ -108,6 +108,16 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             : Ok(itens);
     }
 
+    [HttpGet("conversas/{conversaId:guid}/anexos")]
+    public async Task<IActionResult> ListarAnexos(Guid vidaId, Guid conversaId,
+        [RegularExpression("imagem|pdf")] string? formato,
+        [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+    {
+        if (!Identificar(out var usuario)) return Unauthorized();
+        var anexos = await conversas.ListarAnexosAsync(usuario, vidaId, conversaId, formato, pagina, ct);
+        return anexos is null ? NotFound() : Ok(anexos);
+    }
+
     [HttpGet("conversas/{conversaId:guid}/mensagens/{mensagemId:guid}/anexo")]
     public async Task<IActionResult> BaixarAnexo(Guid vidaId, Guid conversaId, Guid mensagemId, CancellationToken ct)
     {
