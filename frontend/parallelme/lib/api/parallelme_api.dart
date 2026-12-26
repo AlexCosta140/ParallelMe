@@ -761,6 +761,12 @@ class ParallelMeApi extends ChangeNotifier {
       'GERACAO_IA_INTERROMPIDA' => 'A geração foi interrompida.',
       'GERACAO_IA_JA_FINALIZADA' =>
         'A geração já foi finalizada. Atualize a conversa.',
+      'CONVERSA_ANEXO_APENAS_SIMULACAO' =>
+        'O envio de anexos exige a simulação local.',
+      'CONVERSA_ANEXO_INVALIDO' =>
+        'Escolha um arquivo PNG, JPEG ou PDF válido de até 1 MiB.',
+      'CONVERSA_TEXTO_COM_ANEXO_LONGO' =>
+        'Use até 3.900 caracteres na mensagem com anexo.',
       'CONVERSA_OPERACAO_EM_CONFLITO' =>
         'Outra geração está em andamento ou o pedido já mudou. Confira o histórico da conversa.',
       'IA_PERSONALIDADE_INVALIDA' =>

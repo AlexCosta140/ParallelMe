@@ -118,6 +118,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
     }
 
     [HttpPost("conversas/{conversaId:guid}/mensagens")]
+    [RequestSizeLimit(1_500_000)]
     [EnableRateLimiting("GeracaoConversa")]
     public async Task<IActionResult> Enviar(Guid vidaId, Guid conversaId, EnviarMensagemConversaRequest dados,
         [FromServices] IGeracaoConversas geracao, CancellationToken ct)
@@ -129,6 +130,24 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         if (dados.SomenteSimulacao && !SimulacaoHabilitada())
             return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
 
+        if (dados.AnexoSimulacao is { } anexo)
+        {
+            if (!dados.SomenteSimulacao)
+                return BadRequest(new { codigo = "CONVERSA_ANEXO_APENAS_SIMULACAO" });
+            var formato = FormatoAnexo(anexo);
+            if (formato is null)
+                return BadRequest(new { codigo = "CONVERSA_ANEXO_INVALIDO" });
+            var texto = dados.Mensagem.Trim();
+            if (texto.Length > 3900)
+                return BadRequest(new { codigo = "CONVERSA_TEXTO_COM_ANEXO_LONGO" });
+
+            dados = new EnviarMensagemConversaRequest
+            {
+                OperacaoId = dados.OperacaoId,
+                SomenteSimulacao = true,
+                Mensagem = $"{texto}\n\n[Anexo recebido na simulação: {formato}, {anexo.Length} bytes.]"
+            };
+        }
         return ResultadoGeracao(await geracao.EnviarAsync(usuario, vidaId, conversaId, dados, ct));
     }
 
@@ -145,6 +164,14 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
 
         return ResultadoGeracao(await geracao.RegenerarAsync(usuario, vidaId, conversaId, mensagemId, dados.OperacaoId, ct));
+    }
+
+    private static string? FormatoAnexo(ReadOnlySpan<byte> arquivo)
+    {
+        if (arquivo.Length is < 8 or > 1_048_576) return null;
+        if (arquivo.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return "PNG";
+        if (arquivo.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF })) return "JPEG";
+        return arquivo.StartsWith("%PDF-"u8) ? "PDF" : null;
     }
 
     private bool SimulacaoHabilitada() =>
