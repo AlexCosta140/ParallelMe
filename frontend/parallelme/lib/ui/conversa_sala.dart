@@ -844,7 +844,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                 ],
               ),
             ] else ...[
-              if (_anexo case final anexo) ...[
+              if (_anexo case final anexo?) ...[
                 InputChip(
                   avatar: const Icon(Icons.attach_file_rounded),
                   label: Text(anexo.nome, overflow: TextOverflow.ellipsis),
