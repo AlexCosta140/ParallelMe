@@ -14,6 +14,8 @@ import 'editor_vida.dart';
 import 'fuso_conta.dart';
 import 'missoes.dart';
 import 'notificacoes.dart';
+import 'participacao_ui.dart';
+import 'participantes.dart';
 import 'primeiros_passos.dart';
 import 'pesquisa_vida.dart';
 import 'preferencias_visuais.dart';
@@ -25,6 +27,7 @@ part 'acoes_rapidas_multiverso.dart';
 part 'atividade_multiverso.dart';
 part 'atividade_recente_multiverso.dart';
 part 'central_multiverso.dart';
+part 'colaboracao_multiverso.dart';
 part 'explorar_realidades.dart';
 part 'pesquisa_multiverso.dart';
 
@@ -298,17 +301,22 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   label: const Text('Buscar no Multiverso'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => _CentralMultiversoTela(
-                        api: widget.api,
-                        usuarioId: usuarioId,
-                        vidas: ativas,
-                        abrirRealidade: (vida) =>
-                            _abrir(vida['vidaId'] as String, usuarioId),
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _CentralMultiversoTela(
+                          api: widget.api,
+                          usuarioId: usuarioId,
+                          vidas: ativas,
+                          abrirRealidade: (vida) =>
+                              _abrir(vida['vidaId'] as String, usuarioId),
+                          responderConvite: () =>
+                              _responderConvite(perfil['email'] as String),
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                    if (mounted) _recarregarVidas();
+                  },
                   icon: const Icon(Icons.dashboard_outlined),
                   label: const Text('Central de Controle'),
                 ),
