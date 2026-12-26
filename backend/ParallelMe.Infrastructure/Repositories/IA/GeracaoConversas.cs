@@ -28,14 +28,15 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable
 
     public Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> EnviarAsync(
         Guid usuario, Guid vida, Guid conversa, EnviarMensagemConversaRequest dados, CancellationToken ct)
-        => GerarAsync(usuario, vida, conversa, dados.OperacaoId, dados.Mensagem.Trim(), null, ct);
+        => GerarAsync(usuario, vida, conversa, dados.OperacaoId, dados.Mensagem.Trim(), null, ct, dados.AnexoSimulacao, dados.MimeAnexo);
 
     public Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> RegenerarAsync(
         Guid usuario, Guid vida, Guid conversa, Guid respostaOriginal, Guid operacao, CancellationToken ct)
         => GerarAsync(usuario, vida, conversa, operacao, "", respostaOriginal, ct);
 
     private async Task<(ResultadoGeracaoConversa Resultado, RespostaGeradaConversa? Resposta)> GerarAsync(
-        Guid usuario, Guid vida, Guid conversa, Guid operacao, string mensagem, Guid? respostaOriginal, CancellationToken ct)
+        Guid usuario, Guid vida, Guid conversa, Guid operacao, string mensagem, Guid? respostaOriginal, CancellationToken ct,
+        byte[]? anexo = null, string? mime = null)
     {
         ResultadoGeracaoConversa resultado;
         RespostaGeradaConversa? resposta;
@@ -74,7 +75,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable
 
         using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var pendente = new GeracaoPendente(usuario, vida, conversa, operacao, resposta.MensagemId, DateTime.UtcNow);
-        var estadoFinal = await FinalizarAsync(pendente, gerado, contexto.Memorias, apenasVencido: false, limite.Token);
+        var estadoFinal = await FinalizarAsync(pendente, gerado, contexto.Memorias, apenasVencido: false, limite.Token, anexo, mime);
         return (estadoFinal, estadoFinal == ResultadoGeracaoConversa.Sucesso
             ? resposta with { Conteudo = gerado!.Conteudo } : resposta);
     }
@@ -258,7 +259,8 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable
             """).AnyAsync(ct);
 
     private async Task<ResultadoGeracaoConversa> FinalizarAsync(GeracaoPendente pendente, TextoGerado? texto,
-        IReadOnlyList<MemoriaContexto> memorias, bool apenasVencido, CancellationToken ct)
+        IReadOnlyList<MemoriaContexto> memorias, bool apenasVencido, CancellationToken ct,
+        byte[]? anexo = null, string? mime = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var usuario = pendente.UsuarioId;
@@ -300,6 +302,10 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable
             }
         }
 
+        var cotaInsuficiente = podePublicar && anexo is not null && mime is not null &&
+            !await GravarAnexoAsync(pendente, anexo, mime, ct);
+        podePublicar &= !cotaInsuficiente;
+
         await LiquidarAsync(usuario, conversa, operacao, podePublicar ? (byte)1 : (byte)3,
             texto, ct);
 
@@ -324,6 +330,7 @@ public sealed partial class GeracaoConversas(ParallelMeDbContext db, IEnumerable
         }
 
         await tx.CommitAsync(ct);
+        if (cotaInsuficiente) return ResultadoGeracaoConversa.CotaAnexoInsuficiente;
         return podePublicar ? ResultadoGeracaoConversa.Sucesso : ResultadoGeracaoConversa.Falhou;
     }
 

@@ -10,6 +10,8 @@ public sealed class EnviarMensagemConversaRequest
     public Guid OperacaoId { get; init; }
     public bool SomenteSimulacao { get; init; }
     public byte[]? AnexoSimulacao { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? MimeAnexo { get; init; }
 }
 
 public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId, bool SomenteSimulacao = false);
@@ -21,5 +23,5 @@ public sealed record RespostaGeradaConversa(Guid OperacaoId, Guid MensagemId, st
 
 public enum ResultadoGeracaoConversa
 {
-    Sucesso, Processando, NaoEncontrada, Proibida, Conflito, SaldoInsuficiente, Indisponivel, Falhou, Interrompida
+    Sucesso, Processando, NaoEncontrada, Proibida, Conflito, SaldoInsuficiente, Indisponivel, Falhou, Interrompida, CotaAnexoInsuficiente
 }

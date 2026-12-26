@@ -60,7 +60,8 @@ VALUES
     (N'vidas.ItensLinhaTempo', N'V', NULL),
     (N'vidas.ConteudosLixeira', N'V', NULL),
     (N'usuarios.LembretesMissoes', N'U', NULL),
-    (N'vidas.OrigensAlternativa', N'U', NULL);
+    (N'vidas.OrigensAlternativa', N'U', NULL),
+    (N'ia.AnexosMensagem', N'U', NULL);
 
 SELECT r.Objeto, r.TipoObjeto, r.Coluna
 FROM @Requisitos AS r

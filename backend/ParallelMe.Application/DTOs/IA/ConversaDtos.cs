@@ -21,7 +21,8 @@ public sealed class CompartilharConversaRequest
 public sealed record ConversaAcessivel(Guid ConversaId, Guid? CompartilhamentoId, string? Titulo,
     Guid IniciadaPorUsuarioId, byte Modo, byte StatusConversa, DateTime DataReferencia, bool Favorita = false, Guid? PastaId = null, string? TituloSugerido = null, Guid? CategoriaId = null);
 public sealed record MensagemConversa(Guid MensagemId, long NumeroSequencial, byte Papel,
-    string Conteudo, DateTime DataCriacao, Guid? RespostaOriginalId = null);
+    string Conteudo, DateTime DataCriacao, Guid? RespostaOriginalId = null, string? AnexoNome = null);
+public sealed record AnexoConversaDownload(string Nome, byte[] Conteudo);
 public sealed record ResumoPesquisaVida(long Historias, long Memorias, long Conversas);
 public sealed record ResultadoPesquisaVida(Guid Id, Guid? CompartilhamentoId, string Tipo, string? Titulo,
     Guid? CategoriaId, DateTime DataReferencia);

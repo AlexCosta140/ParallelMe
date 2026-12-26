@@ -107,6 +107,14 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             : Ok(itens);
     }
 
+    [HttpGet("conversas/{conversaId:guid}/mensagens/{mensagemId:guid}/anexo")]
+    public async Task<IActionResult> BaixarAnexo(Guid vidaId, Guid conversaId, Guid mensagemId, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario)) return Unauthorized();
+        var anexo = await conversas.BaixarAnexoAsync(usuario, vidaId, conversaId, mensagemId, ct);
+        return anexo is null ? NotFound() : File(anexo.Conteudo, "application/octet-stream", anexo.Nome);
+    }
+
     [HttpGet("conversas/{conversaId:guid}/resumo")]
     public async Task<IActionResult> Resumir(Guid vidaId, Guid conversaId, Guid? compartilhamentoId, CancellationToken ct)
     {
@@ -145,6 +153,11 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             {
                 OperacaoId = dados.OperacaoId,
                 SomenteSimulacao = true,
+                AnexoSimulacao = anexo,
+                MimeAnexo = formato switch
+                {
+                    "PNG" => "image/png", "JPEG" => "image/jpeg", _ => "application/pdf"
+                },
                 Mensagem = $"{texto}\n\n[Anexo recebido na simulação: {formato}, {anexo.Length} bytes.]"
             };
         }
@@ -187,6 +200,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             ResultadoGeracaoConversa.NaoEncontrada => NotFound(),
             ResultadoGeracaoConversa.Proibida => Forbid(),
             ResultadoGeracaoConversa.Conflito => Conflict(new { codigo = "CONVERSA_OPERACAO_EM_CONFLITO" }),
+            ResultadoGeracaoConversa.CotaAnexoInsuficiente => Conflict(new { codigo = "CONVERSA_COTA_ANEXO_INSUFICIENTE" }),
             ResultadoGeracaoConversa.SaldoInsuficiente => StatusCode(402, new { codigo = "CREDITOS_IA_INSUFICIENTES" }),
             ResultadoGeracaoConversa.Indisponivel => StatusCode(503, new { codigo = "IA_INDISPONIVEL" }),
             ResultadoGeracaoConversa.Interrompida => Conflict(new { codigo = "GERACAO_IA_INTERROMPIDA", resposta }),

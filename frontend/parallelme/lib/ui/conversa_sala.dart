@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:file_saver/file_saver.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -78,7 +80,7 @@ class _Pedido {
   final String id = novoUuid();
   final String? texto;
   final String? origem;
-  final String? anexo;
+  final ({String nome, String base64})? anexo;
 }
 
 class _ConversaSalaState extends State<ConversaSala> {
@@ -257,7 +259,7 @@ class _ConversaSalaState extends State<ConversaSala> {
         mensagem.isEmpty || mensagem.length > limite) return;
     _texto.clear();
     setState(() => _anexo = null);
-    _executar(_Pedido(texto: mensagem, anexo: anexo?.base64));
+    _executar(_Pedido(texto: mensagem, anexo: anexo));
   }
 
   void _regenerar(String mensagemId) {
@@ -284,7 +286,7 @@ class _ConversaSalaState extends State<ConversaSala> {
             'operacaoId': pedido.id,
             'somenteSimulacao': true,
             if (origem == null) 'mensagem': pedido.texto,
-            if (pedido.anexo != null) 'anexoSimulacao': pedido.anexo,
+            if (pedido.anexo case final anexo?) 'anexoSimulacao': anexo.base64,
           }, limite: const Duration(seconds: 45)),
         );
         if (!mounted || !identical(_pedido, pedido)) return;
@@ -320,6 +322,7 @@ class _ConversaSalaState extends State<ConversaSala> {
         if (!incerto) {
           _pedido = null;
           if (pedido.texto case final String texto) _texto.text = texto;
+          _anexo = pedido.anexo;
         }
       });
       await _historico();
@@ -851,7 +854,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                   deleteButtonTooltipMessage: 'Remover anexo',
                   onDeleted: _selecionandoAnexo ? null : () => setState(() => _anexo = null),
                 ),
-                const Text('Na simulação, o chat confirma o recebimento do arquivo.'),
+                const Text('O arquivo ficará disponível para você no histórico, sujeito à cota da conta.'),
               ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1010,6 +1013,31 @@ class _Balao extends StatelessWidget {
   final VoidCallback? regenerar;
   final VoidCallback? exportar;
 
+  Future<void> _baixarAnexo(BuildContext context, String nome) async {
+    try {
+      final id = Uri.encodeComponent(dados['mensagemId'] as String);
+      final bytes = await api.baixarArquivoAutenticado('$rota/mensagens/$id/anexo');
+      if (!context.mounted) return;
+      final extensao = nome.split('.').last;
+      if (kIsWeb) {
+        await FileSaver.instance.saveFile(
+          name: 'anexo', bytes: bytes, fileExtension: extensao,
+        );
+      } else {
+        await FileSaver.instance.saveAs(
+          name: 'anexo', bytes: bytes, fileExtension: extensao,
+          mimeType: MimeType.custom, customMimeType: 'application/octet-stream',
+        );
+      }
+    } catch (erro) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(erroVisivel(erro))),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final resposta = dados['papel'] == 3;
@@ -1038,6 +1066,14 @@ class _Balao extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (proprietaria && compartilhamento == null)
+              if (dados['anexoNome'] case final String nome)
+                TextButton.icon(
+                  onPressed: () => _baixarAnexo(context, nome),
+                  icon: const Icon(Icons.download_outlined),
+                  label: Text('Baixar $nome'),
+                ),
+
             Wrap(
               spacing: 8,
               runSpacing: 4,
