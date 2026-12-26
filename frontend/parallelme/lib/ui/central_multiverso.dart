@@ -6,12 +6,14 @@ class _CentralMultiversoTela extends StatelessWidget {
     required this.usuarioId,
     required this.vidas,
     required this.abrirRealidade,
+    required this.responderConvite,
   });
 
   final ParallelMeApi api;
   final String usuarioId;
   final List<Dados> vidas;
   final Future<void> Function(Dados) abrirRealidade;
+  final Future<void> Function() responderConvite;
 
   void _abrir(BuildContext context, Widget tela) {
     Navigator.of(context).push<void>(
@@ -85,6 +87,24 @@ class _CentralMultiversoTela extends StatelessWidget {
               subtitle: const Text('Veja prazos, missões vencidas e lembretes pendentes.'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _abrir(context, AgendaMultiversoTela(api: api)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text('Acessos', style: tema.titleLarge),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.groups_outlined, color: ciano),
+              title: const Text('Colaboração'),
+              subtitle: const Text('Consulte papéis, participantes e convites.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _abrir(
+                context,
+                _ColaboracaoMultiversoTela(
+                  api: api,
+                  responderConvite: responderConvite,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 20),

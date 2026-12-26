@@ -52,6 +52,8 @@ A Home mostra até seis portais e oferece o atalho para a última realidade ativ
 
 A **Agenda de missões** da Central de Controle antecipa a consulta unificada dos próximos prazos, das missões vencidas e dos lembretes pendentes. Cada lista abre o detalhe já usado em Missões Reais e se atualiza quando o usuário retorna.
 
+**Colaboração** reúne os atalhos de participantes e convites por realidade ativa na Central de Controle. A lista indica o papel devolvido pela API, destaca os convites nas realidades próprias e volta a consultar os acessos ao retornar das telas de gestão.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
