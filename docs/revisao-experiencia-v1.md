@@ -46,6 +46,8 @@ A Central de Controle do Multiverso reúne o Pulso do Dia, o resumo semanal, o a
 
 A Home mostra até seis portais e oferece o atalho para a última realidade ativa aberta na sessão, quando ela ainda consta na lista autorizada. **Explorar realidades** abre a lista da API com filtros por nome e vínculo, e pode incluir as inativas. O aceite deve cobrir uma conta com mais de seis realidades, um convite aceito e a remoção de acesso a uma realidade compartilhada.
 
+**Atividade recente** antecipa o feed da Central de Controle. Ele reúne até 20 histórias, memórias e marcos visíveis das realidades ativas nos últimos sete dias, com filtros por tipo e abertura direta em consulta. O roteiro integrado deve confirmar a visibilidade entre papéis e o aviso quando uma realidade não puder ser consultada.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

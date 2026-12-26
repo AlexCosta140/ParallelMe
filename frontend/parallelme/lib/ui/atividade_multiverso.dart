@@ -441,32 +441,40 @@ class _DiaDaRealidadeTela extends StatelessWidget {
   }
 
   Future<void> _abrirItem(BuildContext context, Dados item) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) {
-            final id = Uri.encodeComponent(item['itemId'] as String);
-            final rotaVida = "api/vidas/${vida['vidaId']}";
-            if (item['tipo'] == 'marco') {
-              return _MarcoDoDiaTela(
-                api: api,
-                rota: '$rotaVida/linha-tempo/marcos/$id',
-              );
-            }
-            final tipo = item['tipo'] == 'historia'
-                ? TipoRegistro.historia
-                : TipoRegistro.memoria;
-            return RegistroTela(
-              api: api,
-              tipo: tipo,
-              rota: '$rotaVida/${tipo.rota}/$id',
-              edita: false,
-              usuarioId: usuarioId,
-              categorias: const [],
-            );
-          },
-        ),
-      );
+      _abrirItemAtividade(context, api, usuarioId, vida, item);
 }
+
+Future<void> _abrirItemAtividade(
+  BuildContext context,
+  ParallelMeApi api,
+  String usuarioId,
+  Dados vida,
+  Dados item,
+) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) {
+      final id = Uri.encodeComponent(item['itemId'] as String);
+      final rotaVida = "api/vidas/${vida['vidaId']}";
+      if (item['tipo'] == 'marco') {
+        return _MarcoDoDiaTela(
+          api: api,
+          rota: '$rotaVida/linha-tempo/marcos/$id',
+        );
+      }
+      final tipo = item['tipo'] == 'historia'
+          ? TipoRegistro.historia
+          : TipoRegistro.memoria;
+      return RegistroTela(
+        api: api,
+        tipo: tipo,
+        rota: '$rotaVida/${tipo.rota}/$id',
+        edita: false,
+        usuarioId: usuarioId,
+        categorias: const [],
+      );
+    },
+  ),
+);
 
 class _CompararSemanasTela extends StatefulWidget {
   const _CompararSemanasTela({
