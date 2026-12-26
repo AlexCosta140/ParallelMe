@@ -73,3 +73,42 @@ class _PreviaAnexoConversaState extends State<_PreviaAnexoConversa> {
     ),
   );
 }
+
+class _TextoPdfConversa extends StatefulWidget {
+  const _TextoPdfConversa({required this.api, required this.rota});
+
+  final ParallelMeApi api;
+  final String rota;
+
+  @override
+  State<_TextoPdfConversa> createState() => _TextoPdfConversaState();
+}
+
+class _TextoPdfConversaState extends State<_TextoPdfConversa> {
+  late Future<Dados> _texto = widget.api.obter(widget.rota);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Texto do PDF')),
+    body: Leitura(
+      futuro: _texto,
+      recarregar: () => setState(() => _texto = widget.api.obter(widget.rota)),
+      montar: (dados) {
+        final texto = dados['texto'] as String;
+        return ColunaCentral(
+          largura: 760,
+          children: [
+            Text("${dados['paginasLidas']} de ${dados['totalPaginas']} páginas consultadas"),
+            const SizedBox(height: 12),
+            if (dados['parcial'] == true)
+              const Aviso('A extração mostra somente parte do documento.'),
+            if (texto.isEmpty)
+              const Aviso('Nenhum texto selecionável foi encontrado nas páginas consultadas.')
+            else
+              PainelCosmos(child: SelectableText(texto)),
+          ],
+        );
+      },
+    ),
+  );
+}
