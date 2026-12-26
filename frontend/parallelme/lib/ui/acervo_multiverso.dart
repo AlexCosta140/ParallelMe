@@ -351,14 +351,19 @@ class _RecentesDoAcervoTela extends StatefulWidget {
 }
 
 class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
+  _CategoriaAcervo _categoria = _CategoriaAcervo.todas;
+  int _consulta = 0;
   late Future<List<_ArquivosNoAcervo>> _dados = _carregar();
 
-  Future<List<_ArquivosNoAcervo>> _carregar() => _consultarAcervo(
-    widget.api,
-    widget.vidas,
-    _semFiltroAcervo,
-    () => mounted,
-  );
+  Future<List<_ArquivosNoAcervo>> _carregar() {
+    final consulta = ++_consulta;
+    return _consultarAcervo(
+      widget.api,
+      widget.vidas,
+      (nome: '', categoria: _categoria),
+      () => mounted && consulta == _consulta,
+    );
+  }
 
   void _atualizar() => setState(() => _dados = _carregar());
 
@@ -391,7 +396,37 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
         ),
       ],
     ),
-    body: Leitura(
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 748),
+            child: DropdownButtonFormField<_CategoriaAcervo>(
+              decoration: const InputDecoration(labelText: 'Formato'),
+              initialValue: _categoria,
+              isExpanded: true,
+              items: [
+                for (final categoria in _CategoriaAcervo.values)
+                  DropdownMenuItem(value: categoria, child: Text(categoria.rotulo)),
+              ],
+              onChanged: (categoria) {
+                if (categoria == null || categoria == _categoria) return;
+                setState(() {
+                  _categoria = categoria;
+                  _dados = _carregar();
+                });
+              },
+            ),
+          ),
+        ),
+        Expanded(child: _resultados()),
+      ],
+    ),
+  );
+
+  Widget _resultados() => Leitura(
+      key: ValueKey(_categoria),
       futuro: _dados,
       recarregar: _atualizar,
       montar: (dados) {
@@ -405,7 +440,9 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
                 'A lista inclui os arquivos das realidades disponíveis nesta consulta.',
               ),
             if (arquivos.isEmpty && !parcial)
-              const Aviso('Ainda não há arquivos visíveis no acervo.'),
+              Aviso(_categoria == _CategoriaAcervo.todas
+                  ? 'Ainda não há arquivos visíveis no acervo.'
+                  : 'Nenhum arquivo recente neste formato.'),
             for (final item in arquivos)
               Card(
                 child: ListTile(
@@ -428,8 +465,7 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
           ],
         );
       },
-    ),
-  );
+    );
 }
 
 bool _podeAnexarNoAcervo(Dados vida) =>

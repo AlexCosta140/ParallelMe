@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'armazenamento.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 import 'missoes.dart';
@@ -382,6 +383,19 @@ class _DetalheState extends State<_Detalhe> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      if (item['entidadeTipo'] == 'ARMAZENAMENTO')
+                        FilledButton.tonalIcon(
+                          onPressed: _ocupado
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ArmazenamentoTela(api: widget.api),
+                                  ),
+                                ),
+                          icon: const Icon(Icons.storage_outlined),
+                          label: const Text('Ver consumo de armazenamento'),
+                        ),
                       if (item['tipo'] == 'LEMBRETE_MISSAO')
                         TextButton.icon(
                           onPressed: _ocupado
