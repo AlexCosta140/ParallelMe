@@ -2,6 +2,9 @@ part of 'multiverso.dart';
 
 typedef _AtividadeRealidade = ({Dados vida, Map<String, int>? dias});
 
+int _totalAtividade(_AtividadeRealidade atividade) =>
+    atividade.dias?.values.fold(0, (total, dia) => total + dia) ?? 0;
+
 class _AtividadeMultiversoTela extends StatefulWidget {
   const _AtividadeMultiversoTela({
     required this.api,
@@ -71,11 +74,19 @@ class _AtividadeMultiversoTelaState extends State<_AtividadeMultiversoTela> {
         futuro: _dados,
         recarregar: _recarregar,
         montar: (atividades) {
+          final ordenadas = atividades.toList()
+            ..sort((a, b) {
+              if ((a.dias == null) != (b.dias == null)) {
+                return a.dias == null ? 1 : -1;
+              }
+              final porTotal = _totalAtividade(b).compareTo(_totalAtividade(a));
+              if (porTotal != 0) return porTotal;
+              return (a.vida['nome'] as String).compareTo(b.vida['nome'] as String);
+            });
           final disponiveis = atividades.where((item) => item.dias != null);
           final total = disponiveis.fold<int>(
             0,
-            (soma, item) =>
-                soma + item.dias!.values.fold<int>(0, (a, b) => a + b),
+            (soma, item) => soma + _totalAtividade(item),
           );
           final parcial = disponiveis.length != atividades.length;
           return ColunaCentral(
@@ -186,7 +197,7 @@ class _AtividadeMultiversoTelaState extends State<_AtividadeMultiversoTela> {
                 ),
                 const SizedBox(height: 12),
               ],
-              for (final atividade in atividades)
+              for (final atividade in ordenadas)
                 Card(
                   child: ListTile(
                     leading: Icon(
@@ -197,7 +208,7 @@ class _AtividadeMultiversoTelaState extends State<_AtividadeMultiversoTela> {
                     subtitle: Text(
                       atividade.dias == null
                           ? 'Consulta indisponível'
-                          : '${atividade.dias!.values.fold<int>(0, (a, b) => a + b)} itens',
+                          : '${_totalAtividade(atividade)} itens',
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: atividade.dias == null

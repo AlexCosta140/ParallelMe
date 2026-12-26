@@ -23,6 +23,7 @@ import 'sugestao_realidade.dart';
 
 part 'acoes_rapidas_multiverso.dart';
 part 'atividade_multiverso.dart';
+part 'central_multiverso.dart';
 part 'pesquisa_multiverso.dart';
 
 class MultiversoTela extends StatefulWidget {
@@ -221,6 +222,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       final podeCriar = capacidade['podeCriarVida'] == true;
       final primeira = vidas.isEmpty && (usadas ?? 0) == 0;
       final usuarioId = perfil['usuarioId'] as String;
+      final ativas = vidas.where((vida) => vida['statusVida'] == 1).toList();
       final unidade = vidas.length == 1 ? 'realidade' : 'realidades';
       return ColunaCentral(
         children: [
@@ -240,7 +242,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
               ),
             ),
           ],
-          if (vidas.any((vida) => vida['statusVida'] == 1)) ...[
+          if (ativas.isNotEmpty) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 10,
@@ -252,7 +254,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                       builder: (_) => _AcoesRapidasTela(
                         api: widget.api,
                         usuarioId: usuarioId,
-                        vidas: vidas,
+                        vidas: ativas,
                       ),
                     ),
                   ),
@@ -265,7 +267,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                       builder: (_) => _BuscarMultiversoTela(
                         api: widget.api,
                         usuario: usuarioId,
-                        vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
+                        vidas: ativas,
                       ),
                     ),
                   ),
@@ -275,47 +277,18 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                 OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) => AcervoMultiversoTela(
+                      builder: (_) => _CentralMultiversoTela(
                         api: widget.api,
-                        vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
+                        usuarioId: usuarioId,
+                        vidas: ativas,
+                        abrirRealidade: (vida) =>
+                            _abrir(vida['vidaId'] as String, usuarioId),
                       ),
                     ),
                   ),
-                  icon: const Icon(Icons.collections_bookmark_outlined),
-                  label: const Text('Acervo de arquivos'),
+                  icon: const Icon(Icons.dashboard_outlined),
+                  label: const Text('Central de Controle'),
                 ),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => BibliotecaMultiversoTela(
-                        api: widget.api,
-                        usuario: usuarioId,
-                        vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.bookmarks_outlined),
-                  label: const Text('Biblioteca privada'),
-                ),
-                for (final (diaria, titulo, icone) in const [
-                  (true, 'Pulso do Dia', Icons.bolt_outlined),
-                  (false, 'Resumo do Multiverso', Icons.insights_outlined),
-                ])
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => _AtividadeMultiversoTela(
-                          api: widget.api,
-                          usuarioId: usuarioId,
-                          vidas: vidas.where((vida) => vida['statusVida'] == 1).toList(),
-                          abrir: (vida) => _abrir(vida['vidaId'] as String, usuarioId),
-                          diaria: diaria,
-                        ),
-                      ),
-                    ),
-                    icon: Icon(icone),
-                    label: Text(titulo),
-                  ),
               ],
             ),
           ],
