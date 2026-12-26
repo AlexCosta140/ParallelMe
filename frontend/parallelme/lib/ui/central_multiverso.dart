@@ -78,6 +78,15 @@ class _CentralMultiversoTela extends StatelessWidget {
                 ),
               ),
             ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.event_note_outlined, color: ciano),
+              title: const Text('Agenda de missões'),
+              subtitle: const Text('Veja prazos, missões vencidas e lembretes pendentes.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _abrir(context, AgendaMultiversoTela(api: api)),
+            ),
+          ),
           const SizedBox(height: 20),
           Text('Conteúdo', style: tema.titleLarge),
           const SizedBox(height: 8),

@@ -1,5 +1,74 @@
 part of 'missoes.dart';
 
+enum _AbaAgenda {
+  prazos('Próximos prazos'),
+  vencidas('Vencidas'),
+  lembretes('Lembretes');
+
+  const _AbaAgenda(this.rotulo);
+  final String rotulo;
+}
+
+class AgendaMultiversoTela extends StatefulWidget {
+  const AgendaMultiversoTela({super.key, required this.api});
+
+  final ParallelMeApi api;
+
+  @override
+  State<AgendaMultiversoTela> createState() => _AgendaMultiversoTelaState();
+}
+
+class _AgendaMultiversoTelaState extends State<AgendaMultiversoTela> {
+  _AbaAgenda _aba = _AbaAgenda.prazos;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Agenda de missões')),
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final aba in _AbaAgenda.values)
+                ChoiceChip(
+                  label: Text(aba.rotulo),
+                  selected: aba == _aba,
+                  onSelected: (valor) {
+                    if (valor) setState(() => _aba = aba);
+                  },
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey(_aba),
+            child: switch (_aba) {
+              _AbaAgenda.prazos => _MissoesPorPrazo(
+                api: widget.api,
+                filtro: _FiltroPrazo.proximas,
+                embutida: true,
+              ),
+              _AbaAgenda.vencidas => _MissoesPorPrazo(
+                api: widget.api,
+                filtro: _FiltroPrazo.vencidas,
+                embutida: true,
+              ),
+              _AbaAgenda.lembretes => _AgendaMissoes(
+                api: widget.api,
+                embutida: true,
+              ),
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _CartaoMissao extends StatelessWidget {
   const _CartaoMissao({required this.item, required this.abrir});
   final Dados item;
@@ -38,9 +107,14 @@ enum _FiltroPrazo {
 }
 
 class _MissoesPorPrazo extends StatefulWidget {
-  const _MissoesPorPrazo({required this.api, required this.filtro});
+  const _MissoesPorPrazo({
+    required this.api,
+    required this.filtro,
+    this.embutida = false,
+  });
   final ParallelMeApi api;
   final _FiltroPrazo filtro;
+  final bool embutida;
 
   @override
   State<_MissoesPorPrazo> createState() => _MissoesPorPrazoState();
@@ -55,18 +129,8 @@ class _MissoesPorPrazoState extends State<_MissoesPorPrazo> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.filtro.titulo),
-      actions: [
-        IconButton(
-          onPressed: () => setState(() => _versao++),
-          tooltip: 'Atualizar missões',
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: ListaPaginada(
+  Widget build(BuildContext context) {
+    final lista = ListaPaginada(
       api: widget.api,
       rota: '$_rotaMissoes?filtroPrazo=${widget.filtro.codigo}',
       versao: _versao,
@@ -76,13 +140,28 @@ class _MissoesPorPrazoState extends State<_MissoesPorPrazo> {
           for (final item in itens) _CartaoMissao(item: item, abrir: _abrir),
         ],
       ),
-    ),
-  );
+    );
+    if (widget.embutida) return lista;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.filtro.titulo),
+        actions: [
+          IconButton(
+            onPressed: () => setState(() => _versao++),
+            tooltip: 'Atualizar lista',
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: lista,
+    );
+  }
 }
 
 class _AgendaMissoes extends StatefulWidget {
-  const _AgendaMissoes({required this.api});
+  const _AgendaMissoes({required this.api, this.embutida = false});
   final ParallelMeApi api;
+  final bool embutida;
 
   @override
   State<_AgendaMissoes> createState() => _AgendaMissoesState();
@@ -105,18 +184,8 @@ class _AgendaMissoesState extends State<_AgendaMissoes> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Agenda de lembretes'),
-      actions: [
-        IconButton(
-          onPressed: () => setState(() => _versao++),
-          tooltip: 'Atualizar agenda',
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: ListaPaginada(
+  Widget build(BuildContext context) {
+    final lista = ListaPaginada(
       api: widget.api,
       rota: '$_rotaMissoes/lembretes/proximos',
       versao: _versao,
@@ -142,8 +211,22 @@ class _AgendaMissoesState extends State<_AgendaMissoes> {
             ),
         ],
       ),
-    ),
-  );
+    );
+    if (widget.embutida) return lista;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Agenda de lembretes'),
+        actions: [
+          IconButton(
+            onPressed: () => setState(() => _versao++),
+            tooltip: 'Atualizar lista',
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: lista,
+    );
+  }
 }
 
 class _DetalheLembreteAgenda extends StatefulWidget {
