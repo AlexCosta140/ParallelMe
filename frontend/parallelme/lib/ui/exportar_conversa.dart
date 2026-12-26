@@ -19,11 +19,13 @@ class ExportarConversaTela extends StatefulWidget {
     required this.rota,
     this.compartilhamento,
     this.trechoInicial,
+    this.tituloConversa,
   });
   final ParallelMeApi api;
   final String rota;
   final String? compartilhamento;
   final (int, int)? trechoInicial;
+  final String? tituloConversa;
 
   @override
   State<ExportarConversaTela> createState() => _ExportarConversaState();
@@ -140,6 +142,10 @@ class _ExportarConversaState extends State<ExportarConversaTela> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.tituloConversa case final String titulo) ...[
+                Text(titulo, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 14),
+              ],
               DropdownButtonFormField<String>(
                 initialValue: _formato,
                 decoration: const InputDecoration(

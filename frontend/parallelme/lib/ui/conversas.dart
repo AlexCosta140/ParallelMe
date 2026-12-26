@@ -4,6 +4,7 @@ import '../api/parallelme_api.dart';
 import 'conversa_sala.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'exportar_conversa.dart';
 import 'funcionalidades_usuario.dart';
 
 part 'pastas_conversas.dart';
@@ -319,6 +320,22 @@ class _ConversasTelaState extends State<ConversasTela> {
     if (mounted) setState(() => _versao++);
   }
 
+  bool _podeExportar(Dados item) =>
+      item['compartilhamentoId'] == null &&
+      item['iniciadaPorUsuarioId'] == widget.usuarioId;
+
+  void _exportar(Dados item) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ExportarConversaTela(
+          api: widget.api,
+          rota: '$_rota/${item['conversaId']}',
+          tituloConversa: tituloConversa(item),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -480,15 +497,26 @@ class _ConversasTelaState extends State<ConversasTela> {
                         horarioFormatado(context, data),
                     ].join(' · '),
                   ),
-                  trailing: IconButton(
-                    tooltip: 'Organizar em pasta',
-                    icon: Icon(
-                      item['favorita'] == true
-                          ? Icons.star_rounded
-                          : Icons.drive_file_move_outlined,
-                      color: item['favorita'] == true ? ambarMissao : mutado,
-                    ),
-                    onPressed: _criando ? null : () => _mover(item),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_podeExportar(item))
+                        IconButton(
+                          tooltip: 'Exportar conversa',
+                          icon: const Icon(Icons.download_outlined),
+                          onPressed: _criando ? null : () => _exportar(item),
+                        ),
+                      IconButton(
+                        tooltip: 'Organizar em pasta',
+                        icon: Icon(
+                          item['favorita'] == true
+                              ? Icons.star_rounded
+                              : Icons.drive_file_move_outlined,
+                          color: item['favorita'] == true ? ambarMissao : mutado,
+                        ),
+                        onPressed: _criando ? null : () => _mover(item),
+                      ),
+                    ],
                   ),
                   onTap: _criando ? null : () => _abrir(item),
                 ),

@@ -478,6 +478,7 @@ class _ConversaSalaState extends State<ConversaSala> {
             onPressed: _abriu && _livre
                 ? () => _abrir(
                     ExportarConversaTela(
+                      tituloConversa: tituloConversa(_item),
                       api: widget.api,
                       rota: widget.rota,
                       compartilhamento: _compartilhamento,
@@ -706,6 +707,7 @@ class _ConversaSalaState extends State<ConversaSala> {
                                   ? () {
                                       final numero = item['numeroSequencial'] as int;
                                       _abrir(ExportarConversaTela(
+                                        tituloConversa: tituloConversa(_item),
                                         api: widget.api,
                                         rota: widget.rota,
                                         compartilhamento: _compartilhamento,
