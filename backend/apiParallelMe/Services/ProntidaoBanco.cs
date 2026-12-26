@@ -32,6 +32,9 @@ public sealed class ProntidaoBanco(IServiceScopeFactory scopes) : IHealthCheck
                 AND OBJECT_ID(N'vidas.MensagensChatVida', N'U') IS NOT NULL
                 AND OBJECT_ID(N'assinaturas.UpgradesWeb', N'U') IS NOT NULL
                 AND OBJECT_ID(N'ia.SugestoesVida', N'U') IS NOT NULL
+                AND OBJECT_ID(N'ia.PersonalidadeEfetiva', N'IF') IS NOT NULL
+                AND COL_LENGTH(N'ia.ConfiguracoesPersonalidade', N'EstiloPersonalizado') IS NOT NULL
+                AND COL_LENGTH(N'ia.ConfiguracoesPersonalidadeEscopo', N'EstiloPersonalizado') IS NOT NULL
                 AND OBJECT_ID(N'suporte.PrazosChamados', N'V') IS NOT NULL
                 AND OBJECT_ID(N'admin.IncidentesPublicos', N'U') IS NOT NULL
                 AND OBJECT_ID(N'admin.AtualizacoesIncidente', N'U') IS NOT NULL

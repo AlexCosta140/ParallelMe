@@ -57,6 +57,26 @@ A configuração de versão enviada nos aceites é `PARALLELME_APP_VERSION`.
 Ambas as plataformas mantêm `com.example.parallelme` como identificador
 de desenvolvimento até que o identificador definitivo seja configurado.
 
+### Homologação local da V1 no Windows
+
+Com os SDKs Flutter e .NET 10, o SQL Server local e a chave JWT de desenvolvimento
+já configurados, execute na raiz do repositório pelo PowerShell:
+
+```powershell
+.\scripts\Iniciar-HomologacaoV1.ps1
+```
+
+Abra `http://127.0.0.1:5110` depois que o comando confirmar a prontidão.
+O launcher serve o build de depuração e a API no mesmo endereço. O app usa
+essa origem automaticamente. A IA local é simulada e os pagamentos usam o
+gateway simulado da API. Use `-InstanciaSql`, `-Banco ParallelMe_Test` e
+`-Porta` para substituir os padrões, se necessário.
+
+O comando verifica o banco sem aplicar migrações. Se o esquema estiver
+incompleto, use o [diagnóstico SQL](../../database/homologacao/Verificar_Esquema_Para_Flutter.sql)
+para localizar os objetos ausentes. Os objetos de personalidade vêm do
+[script 059](../../database/059_Personalidades_Conversas_IA.sql).
+
 ### Flutter Web e API no mesmo endereço
 
 Gere o Web com `flutter build web`, sem definir `PARALLELME_API_BASE_URL`.
@@ -82,7 +102,7 @@ integração simulada de pagamentos que a API registra neste ciclo.
 - O cadastro busca as regras de idade e senha e os termos vigentes. A confirmação e a recuperação dependem da entrega de e-mail configurada no backend.
 - A sessão é mantida em memória durante o uso do app, com renovação pela API. Ao fechar ou recarregar o app, entre novamente.
 - A capacidade de realidades e a visibilidade dos registros são determinadas pela API. As edições de histórias e memórias usam a versão devolvida pelo backend.
-- Notificações são exibidas no app. A entrega de push e os logins Google e Apple precisam de integração de plataforma.
+- Notificações são exibidas no app. A entrega de push precisa de integração de plataforma. O login e o vínculo de conta com Google e Apple ficam para o fim da V2.
 - As telas de decisões e missões usam as rotas existentes de bifurcações, alternativas, revisões, missões, etapas e lembretes. Os lembretes exibem o horário local e são enviados à API em UTC.
 
 ## Conversas com IA em desenvolvimento
