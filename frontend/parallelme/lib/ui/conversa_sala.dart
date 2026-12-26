@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
+import 'ajuda.dart' show abrirRelatoRespostaIa;
 import 'conversa_memorias.dart';
 import 'conversa_preferencias.dart';
 import 'exportar_conversa.dart';
@@ -1196,6 +1197,16 @@ class _Balao extends StatelessWidget {
                 rotaConversa: rota,
                 podeBloquear: podeBloquear,
               ),
+              if (proprietaria && compartilhamento == null)
+                TextButton.icon(
+                  onPressed: () => abrirRelatoRespostaIa(
+                    context,
+                    api,
+                    dados['mensagemId'] as String,
+                  ),
+                  icon: const Icon(Icons.flag_outlined),
+                  label: const Text('Sinalizar resposta'),
+                ),
               if (regenerar != null)
                 TextButton.icon(
                   onPressed: regenerar,

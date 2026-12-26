@@ -76,6 +76,8 @@ Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quânt
 
 **Anexos da conversa** abre uma lista paginada para o autor, com filtros de imagem e PDF. O detalhe dá acesso à mensagem original, à prévia, à leitura de texto e ao download conforme o formato. Antes de enviar um anexo, o autor pode revisar a mensagem e voltar ao rascunho.
 
+A tela **Sinalizar resposta da IA** abre um chamado de suporte com a referência da resposta e o relato escrito pelo usuário. O conteúdo da conversa e os anexos ficam fora do chamado, a menos que o usuário inclua informações no próprio relato.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

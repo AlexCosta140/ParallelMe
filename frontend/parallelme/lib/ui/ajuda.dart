@@ -658,10 +658,32 @@ class _Categorias extends StatelessWidget {
   );
 }
 
+Future<void> abrirRelatoRespostaIa(
+  BuildContext context,
+  ParallelMeApi api,
+  String mensagemId,
+) async {
+  final id = await _abrir<String>(
+    context,
+    _FormularioChamado(
+      api: api,
+      mensagemIaId: mensagemId,
+    ),
+  );
+  if (id != null && context.mounted) {
+    await _abrir<void>(context, _ChamadoTela(api: api, id: id));
+  }
+}
+
 class _FormularioChamado extends StatefulWidget {
-  const _FormularioChamado({required this.api, this.rotaResposta});
+  const _FormularioChamado({
+    required this.api,
+    this.rotaResposta,
+    this.mensagemIaId,
+  });
   final ParallelMeApi api;
   final String? rotaResposta;
+  final String? mensagemIaId;
 
   @override
   State<_FormularioChamado> createState() => _FormularioChamadoState();
@@ -669,7 +691,9 @@ class _FormularioChamado extends StatefulWidget {
 
 class _FormularioChamadoState extends State<_FormularioChamado> {
   final _form = GlobalKey<FormState>();
-  final _assunto = TextEditingController();
+  late final _assunto = TextEditingController(
+    text: widget.mensagemIaId == null ? null : 'Relato sobre uma resposta da IA',
+  );
   final _mensagem = TextEditingController();
   late Future<List<Dados>> _categorias = widget.api.listar(
     '$_suporte/categorias',
@@ -691,6 +715,10 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
         !_form.currentState!.validate() ||
         (rota == null && _categoria == null))
       return;
+    final relato = widget.mensagemIaId;
+    final descricao = relato == null
+        ? _mensagem.text.trim()
+        : "Referência da resposta: $relato\n\n${_mensagem.text.trim()}";
     final confirmou = await revisarAcao(
       context,
       titulo: rota == null
@@ -700,7 +728,7 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
       efeito: 'O texto será enviado ao atendimento do ParallelMe.',
       confirmar: 'Enviar ao suporte',
       icone: Icons.support_agent_rounded,
-      dados: [('Mensagem', _mensagem.text.trim())],
+      dados: [('Mensagem', descricao)],
     );
     if (!confirmou || !mounted || _ocupado) return;
     setState(() {
@@ -715,7 +743,7 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
           if (rota == null) ...{
             'categoriaSuporteId': _categoria,
             'assunto': _assunto.text.trim(),
-            'descricao': _mensagem.text.trim(),
+            'descricao': descricao,
           } else
             'mensagem': _mensagem.text.trim(),
         },
@@ -750,13 +778,23 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
       canPop: !_ocupado,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(novo ? 'Abrir chamado' : 'Responder chamado'),
+          title: Text(
+            widget.mensagemIaId != null
+                ? 'Sinalizar resposta da IA'
+                : novo
+                ? 'Abrir chamado'
+                : 'Responder chamado',
+          ),
         ),
         body: Form(
           key: _form,
           child: ColunaCentral(
             largura: 700,
             children: [
+              if (widget.mensagemIaId != null)
+                const Aviso(
+                  'O suporte recebe a referência da resposta e o que você escrever aqui.',
+                ),
               if (novo) ...[
                 FutureBuilder<List<Dados>>(
                   future: _categorias,
@@ -800,7 +838,7 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
                 validator: obrigatorio,
                 minLines: 4,
                 maxLines: 9,
-                maxLength: novo ? 4000 : 6000,
+                maxLength: widget.mensagemIaId != null ? 3900 : novo ? 4000 : 6000,
                 decoration: InputDecoration(
                   labelText: novo ? 'Descreva o que aconteceu' : 'Mensagem',
                 ),
