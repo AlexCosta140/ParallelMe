@@ -1,12 +1,26 @@
 part of 'funcionalidades_usuario.dart';
 
 enum _Canal {
-  app('No aplicativo'),
-  push('Push'),
-  email('E-mail');
+  app(
+    'No aplicativo',
+    Icons.notifications_outlined,
+    'Alertas na caixa de entrada do ParallelMe.',
+  ),
+  email(
+    'E-mail',
+    Icons.mail_outline_rounded,
+    'Preferências de mensagens no seu endereço cadastrado.',
+  ),
+  push(
+    'Push',
+    Icons.phone_android_outlined,
+    'Preferências e dispositivos para entrega push.',
+  );
 
-  const _Canal(this.titulo);
+  const _Canal(this.titulo, this.icone, this.descricao);
   final String titulo;
+  final IconData icone;
+  final String descricao;
   String get rota => 'api/notificacoes/preferencias/$name';
 }
 
@@ -23,8 +37,9 @@ class CanaisUsuarioTela extends StatelessWidget {
         for (final canal in _Canal.values)
           _entrada(
             canal.titulo,
-            Icons.notifications_outlined,
+            canal.icone,
             () => _abrirTela<void>(context, _resumoCanal(api, canal)),
+            subtitulo: canal.descricao,
           ),
         _entrada(
           'Dispositivos de push',
@@ -40,32 +55,49 @@ Widget _resumoCanal(ParallelMeApi api, _Canal canal) => _ConsultaUsuario(
   api: api,
   rota: '${canal.rota}/resumo',
   titulo: 'Preferências · ${canal.titulo}',
-  montar: (context, valor, _) => [
-    PainelCosmos(
-      child: _campos(context, objeto(valor), const {
-        'tipos': 'Tipos',
-        'efetivas': 'Habilitadas',
-        'obrigatorias': 'Obrigatórias',
-        'personalizadas': 'Personalizadas',
-        'indisponiveis': 'Indisponíveis',
-      }),
-    ),
-    _entrada(
-      'Tipos de notificação',
-      Icons.notifications_outlined,
-      () => _abrirTela<void>(context, _tiposCanal(api, canal)),
-    ),
-    _entrada(
-      'Categorias',
-      Icons.category_outlined,
-      () => _abrirTela<void>(context, _categoriasCanal(api, canal)),
-    ),
-    _entrada(
-      'Histórico de preferências',
-      Icons.history,
-      () => _abrirTela<void>(context, _historicoCanal(api, canal)),
-    ),
-  ],
+  montar: (context, valor, atualizar) {
+    Future<void> abrir(Widget tela) async {
+      await _abrirTela<void>(context, tela);
+      if (context.mounted) await atualizar();
+    }
+
+    return [
+      PainelCosmos(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(canal.descricao),
+            const SizedBox(height: 12),
+            _campos(context, objeto(valor), const {
+              'tipos': 'Tipos de alerta',
+              'efetivas': 'Habilitadas',
+              'obrigatorias': 'Obrigatórias',
+              'personalizadas': 'Personalizadas',
+              'indisponiveis': 'Indisponíveis',
+            }),
+          ],
+        ),
+      ),
+      _entrada(
+        'Tipos de notificação',
+        Icons.notifications_outlined,
+        () => abrir(_tiposCanal(api, canal)),
+        subtitulo: 'Consulte e ajuste um alerta por vez.',
+      ),
+      _entrada(
+        'Categorias',
+        Icons.category_outlined,
+        () => abrir(_categoriasCanal(api, canal)),
+        subtitulo: 'Encontre alertas por assunto e ajuste os tipos editáveis.',
+      ),
+      _entrada(
+        'Histórico de preferências',
+        Icons.history,
+        () => _abrirTela<void>(context, _historicoCanal(api, canal)),
+        subtitulo: 'Confira quando uma configuração mudou.',
+      ),
+    ];
+  },
 );
 
 Widget _tiposCanal(ParallelMeApi api, _Canal canal, {String? categoria}) =>
@@ -76,9 +108,14 @@ Widget _tiposCanal(ParallelMeApi api, _Canal canal, {String? categoria}) =>
         queryParameters: {if (categoria != null) 'categoria': categoria},
       ).toString(),
       titulo: 'Tipos · ${canal.titulo}',
+      cabecalho: const Aviso(
+        'Alertas obrigatórios continuam ativos quando disponíveis no canal.',
+      ),
       montar: (context, item, atualizar) => _entrada(
         item['nome'] as String,
-        Icons.notifications_outlined,
+        item['obrigatorio'] == true
+            ? Icons.lock_outline_rounded
+            : Icons.notifications_outlined,
         () async {
           await _abrirTela<void>(
             context,
@@ -86,11 +123,15 @@ Widget _tiposCanal(ParallelMeApi api, _Canal canal, {String? categoria}) =>
           );
           if (context.mounted) atualizar();
         },
-        subtitulo: item['disponivel'] != true
-            ? 'Indisponível'
-            : item['efetiva'] == true
-            ? 'Habilitada'
-            : 'Desabilitada',
+        subtitulo: [
+          if (item['nomeCategoria'] case final String grupo) grupo,
+          if (item['disponivel'] != true)
+            'Indisponível'
+          else if (item['obrigatorio'] == true)
+            'Obrigatória'
+          else
+            item['efetiva'] == true ? 'Habilitada' : 'Desabilitada',
+        ].join(' · '),
       ),
     );
 
@@ -108,7 +149,11 @@ Widget _categoriasCanal(ParallelMeApi api, _Canal canal) => _ListaUsuario(
       );
       if (context.mounted) atualizar();
     },
-    subtitulo: "${item['efetivas']} de ${item['tipos']} habilitadas",
+    subtitulo: [
+      "${item['efetivas']} de ${item['tipos']} habilitadas",
+      if ((item['obrigatorias'] as int) > 0)
+        "${item['obrigatorias']} de caráter obrigatório",
+    ].join(' · '),
   ),
 );
 
@@ -149,12 +194,20 @@ Widget _detalheCanal(
                 'efetivas': 'Habilitadas',
                 'obrigatorias': 'Obrigatórias',
               }),
+              if (!editavel)
+                Aviso(
+                  item['obrigatorio'] == true
+                      ? 'Esta notificação é obrigatória neste canal.'
+                      : 'Sem opções de alteração para esta preferência.',
+                ),
               if (editavel)
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final habilitada in [true, false, null])
+                    for (final habilitada in [true, false, null].where(
+                      (valor) => categoria || valor != item['preferencia'],
+                    ))
                       _BotaoUsuario(
                         habilitada == null
                             ? 'Restaurar padrão'
@@ -225,15 +278,16 @@ Widget _historicoCanal(ParallelMeApi api, _Canal canal, {String? tipo}) =>
         queryParameters: {if (tipo != null) 'tipo': tipo},
       ).toString(),
       titulo: 'Histórico · ${canal.titulo}',
+      cabecalho: const Aviso(
+        'Padrão indica que o tipo segue a configuração do sistema naquele canal.',
+      ),
       montar: (context, item, _) => Card(
         child: ListTile(
+          leading: const Icon(Icons.history_rounded),
           title: Text(item['tipo'] as String),
           subtitle: Text(
-            [
-              'Anterior: ${_preferencia(item['anterior'])}',
-              'Atual: ${_preferencia(item['atual'])}',
-              horarioFormatado(context, item['alteradoEm'] as String),
-            ].join(' · '),
+            '${_preferencia(item['anterior'])} → ${_preferencia(item['atual'])}\n'
+            '${horarioFormatado(context, item['alteradoEm'] as String)}',
           ),
         ),
       ),
