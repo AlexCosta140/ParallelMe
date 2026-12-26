@@ -13,9 +13,9 @@ public sealed class NotificacoesController(INotificacoesUsuario notificacoes, IA
 {
     [HttpGet]
     public async Task<IActionResult> Listar([Range(1, 10000)] int pagina = 1,
-        bool somenteNaoLidas = false, bool arquivadas = false, CancellationToken ct = default)
+        bool somenteNaoLidas = false, bool arquivadas = false, bool prioritarias = false, CancellationToken ct = default)
         => Identificar(out var usuario)
-            ? Ok(await notificacoes.ListarAsync(usuario, pagina, somenteNaoLidas, arquivadas, ct))
+            ? Ok(await notificacoes.ListarAsync(usuario, pagina, somenteNaoLidas, arquivadas, ct, prioritarias))
             : Unauthorized();
 
     [HttpGet("nao-lidas/total")]

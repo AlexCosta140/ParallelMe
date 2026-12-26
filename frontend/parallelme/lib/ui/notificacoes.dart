@@ -39,6 +39,15 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
     _total = _contar();
   });
 
+  Future<void> _abrirPrioritarias() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _AlertasPrioritariosTela(api: widget.api),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
   Future<void> _marcarTodas() async {
     if (_ocupado) return;
     final ate = DateTime.now().toUtc().toIso8601String();
@@ -124,6 +133,11 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
             Wrap(
               spacing: 8,
               children: [
+                TextButton.icon(
+                  onPressed: _abrirPrioritarias,
+                  icon: const Icon(Icons.priority_high_rounded),
+                  label: const Text('Alertas prioritários'),
+                ),
                 if (_filtro != _Filtro.arquivo)
                   TextButton.icon(
                     onPressed: _ocupado ? null : _marcarTodas,
@@ -163,26 +177,114 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
     montar: (itens) => Column(
       children: [
         for (final item in itens)
-          Card(
-            child: ListTile(
-              leading: Icon(
-                item['lida'] == true
-                    ? Icons.notifications_none_rounded
-                    : Icons.notifications_active_outlined,
-                color: ciano,
-                semanticLabel: item['lida'] == true ? 'Lida' : 'Não lida',
-              ),
-              title: Text(item['titulo'] as String),
-              subtitle: Text(
-                item['mensagem'] as String,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _abrir(item['notificacaoId'] as String),
-            ),
+          _NotificacaoCartao(
+            item: item,
+            abrir: () => _abrir(item['notificacaoId'] as String),
           ),
       ],
+    ),
+  );
+}
+
+class _NotificacaoCartao extends StatelessWidget {
+  const _NotificacaoCartao({required this.item, required this.abrir});
+
+  final Dados item;
+  final VoidCallback abrir;
+
+  @override
+  Widget build(BuildContext context) {
+    final lida = item['lida'] == true;
+    final prioridade = switch (item['prioridade']) {
+      'CRITICA' => 'Crítica',
+      'ALTA' => 'Alta prioridade',
+      _ => null,
+    };
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          lida ? Icons.notifications_none_rounded : Icons.notifications_active_outlined,
+          color: ciano,
+          semanticLabel: lida ? 'Lida' : 'Não lida',
+        ),
+        title: Text(item['titulo'] as String),
+        subtitle: Text(
+          [if (prioridade != null) prioridade, item['mensagem'] as String]
+              .join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: abrir,
+      ),
+    );
+  }
+}
+
+class _AlertasPrioritariosTela extends StatefulWidget {
+  const _AlertasPrioritariosTela({required this.api});
+
+  final ParallelMeApi api;
+
+  @override
+  State<_AlertasPrioritariosTela> createState() =>
+      _AlertasPrioritariosTelaState();
+}
+
+class _AlertasPrioritariosTelaState extends State<_AlertasPrioritariosTela> {
+  bool _somenteNaoLidas = true;
+  int _versao = 0;
+
+  void _atualizar() => setState(() => _versao++);
+
+  Future<void> _abrir(String id) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => _Detalhe(api: widget.api, id: id)),
+    );
+    if (mounted) _atualizar();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Alertas prioritários'),
+      actions: [
+        IconButton(
+          onPressed: _atualizar,
+          tooltip: 'Atualizar alertas',
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
+    body: ListaPaginada(
+      api: widget.api,
+      rota: '$_rota?prioritarias=true&somenteNaoLidas=$_somenteNaoLidas',
+      versao: _versao,
+      vazia: _somenteNaoLidas
+          ? 'Nenhum alerta prioritário por ler.'
+          : 'Nenhum alerta prioritário na caixa de entrada.',
+      cabecalho: [
+        const PainelCosmos(
+          child: Text('Alertas de prioridade alta ou crítica na sua caixa de entrada.'),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilterChip(
+            label: const Text('Somente não lidos'),
+            selected: _somenteNaoLidas,
+            onSelected: (valor) => setState(() => _somenteNaoLidas = valor),
+          ),
+        ),
+      ],
+      montar: (itens) => Column(
+        children: [
+          for (final item in itens)
+            _NotificacaoCartao(
+              item: item,
+              abrir: () => _abrir(item['notificacaoId'] as String),
+            ),
+        ],
+      ),
     ),
   );
 }
