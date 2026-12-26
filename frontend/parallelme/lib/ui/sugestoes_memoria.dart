@@ -112,10 +112,14 @@ class _RevisarSugestaoMemoriaState extends State<_RevisarSugestaoMemoria> {
         'classificacao': classificacao,
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(
+      await mostrarFinalizacaoFluxo(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Memória privada criada.')));
-      Navigator.of(context).pop(true);
+        titulo: 'Memória privada criada',
+        resumo: 'A memória foi salva na realidade com visibilidade privada.',
+        voltar: 'Voltar às sugestões',
+        detalhes: [('Memória', widget.item['tituloSugerido'] as String)],
+      );
+      if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
       if (mounted) setState(() => _erro = _erroSugestaoMemoria(erro));
     } finally {

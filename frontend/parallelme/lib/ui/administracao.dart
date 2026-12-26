@@ -7,6 +7,7 @@ import '../api/uuid.dart';
 import 'anexos_chamado.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'finalizacao_fluxo.dart';
 
 part 'operacao_administrativa.dart';
 part 'analises_operacionais.dart';

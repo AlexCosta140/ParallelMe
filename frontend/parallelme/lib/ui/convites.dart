@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'decisoes_ui.dart';
 import 'participacao_ui.dart';
 
@@ -489,10 +490,17 @@ class _ResponderConviteTelaState extends State<ResponderConviteTela> {
         'token': token,
         'aceitar': aceitar,
       });
-      if (mounted) {
-        _token.clear();
-        Navigator.pop(context, aceitar);
+      if (!mounted) return;
+      _token.clear();
+      if (aceitar) {
+        await mostrarFinalizacaoFluxo(
+          context,
+          titulo: 'Convite aceito',
+          resumo: 'Volte ao Multiverso para consultar a realidade compartilhada.',
+          voltar: 'Voltar ao Multiverso',
+        );
       }
+      if (mounted) Navigator.pop(context, aceitar);
     } catch (erro) {
       if (mounted)
         setState(() {

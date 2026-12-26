@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'anexos_chamado.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'decisoes_ui.dart';
 import 'funcionalidades_usuario.dart';
 import 'status_servico.dart';
@@ -719,10 +720,17 @@ class _FormularioChamadoState extends State<_FormularioChamado> {
             'mensagem': _mensagem.text.trim(),
         },
       );
-      if (mounted)
-        Navigator.of(
+      final id = rota == null ? objeto(dados)['chamadoId'] as String : '';
+      if (mounted && rota == null) {
+        await mostrarFinalizacaoFluxo(
           context,
-        ).pop(rota == null ? objeto(dados)['chamadoId'] as String : '');
+          titulo: 'Chamado registrado',
+          resumo: 'Abra o chamado para acompanhar as respostas do atendimento.',
+          voltar: 'Ver chamado',
+          detalhes: [('Assunto', _assunto.text.trim()), ('Referência', id)],
+        );
+      }
+      if (mounted) Navigator.of(context).pop(id);
     } catch (erro) {
       if (mounted)
         setState(() {

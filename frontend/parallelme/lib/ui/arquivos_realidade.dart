@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'decisoes_ui.dart';
 import 'leitor_nativo.dart';
 import 'reprodutor_web_indisponivel.dart'
@@ -476,6 +477,14 @@ class _EnviarAnexoState extends State<_EnviarAnexo> {
       '${widget.rota}/$_id',
       bytes,
       arquivo.name,
+    );
+    if (!mounted) return;
+    await mostrarFinalizacaoFluxo(
+      context,
+      titulo: 'Envio do anexo registrado',
+      resumo: 'Consulte os arquivos da história para acompanhar a disponibilidade do anexo.',
+      voltar: 'Ver arquivos da história',
+      detalhes: [('Arquivo', arquivo.name), ('Tamanho', formatarBytes(bytes.length))],
     );
     if (mounted) Navigator.of(context).pop(true);
   });

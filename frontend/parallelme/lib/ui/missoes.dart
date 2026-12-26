@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'decisoes_ui.dart';
 import 'missao_etapas.dart';
 import 'missao_lembretes.dart';
@@ -740,6 +741,14 @@ class _RevisarConclusaoMissaoState extends State<_RevisarConclusaoMissao> {
         'statusMissao': 3,
         'versaoRegistro': missao['versaoRegistro'],
       });
+      if (!mounted) return;
+      await mostrarFinalizacaoFluxo(
+        context,
+        titulo: 'Missão concluída',
+        resumo: 'A missão agora aparece entre as concluídas.',
+        voltar: 'Voltar à missão',
+        detalhes: [('Missão', missao['titulo'] as String)],
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (erro) {
       if (mounted) {

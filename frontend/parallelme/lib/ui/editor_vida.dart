@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'categorias_realidades.dart';
 import 'cosmos.dart';
+import 'finalizacao_fluxo.dart';
 import 'decisoes_ui.dart';
 
 const _coresVida = {
@@ -118,7 +119,17 @@ class _EditorVidaTelaState extends State<EditorVidaTela> {
           },
         ),
       );
-      if (mounted) Navigator.of(context).pop(dados['vidaId'] as String);
+      final id = dados['vidaId'] as String;
+      if (mounted && vida == null) {
+        await mostrarFinalizacaoFluxo(
+          context,
+          titulo: 'Realidade criada',
+          resumo: 'Sua realidade está disponível no Multiverso.',
+          voltar: 'Continuar',
+          detalhes: [('Realidade', nome)],
+        );
+      }
+      if (mounted) Navigator.of(context).pop(id);
     } catch (erro) {
       if (mounted)
         setState(() {
