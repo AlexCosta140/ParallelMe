@@ -66,6 +66,8 @@ Em **Primeiros passos → Abrir apresentação guiada**, o usuário pode avança
 
 Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quântico foi uma lacuna de tela confirmada e recebeu implementação nesta rodada. As outras jornadas principais têm telas existentes no inventário acima. O fluxo de promover uma alternativa a uma ramificação com trajetória, memórias e linha do tempo próprias (§5.2) ainda precisa de verificação e integração de ponta a ponta. A homologação deve confirmar também o roteiro de apresentação inicial, anexos nas interações de IA, as regras por papel e as notificações essenciais. O inventário de telas não equivale a aceite funcional.
 
+**Criar realidade a partir da alternativa** abre uma revisão em Bifurcações e reutiliza o editor de realidades. O editor recebe o título e a consequência como sugestões editáveis. A API aplica os limites de criação da conta. O fluxo cria uma realidade privada com registros próprios. A associação persistente com a realidade de origem continua pendente.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

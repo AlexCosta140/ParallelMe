@@ -4,6 +4,10 @@ import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 import 'missoes.dart';
+import 'editor_vida.dart';
+import 'realidade.dart';
+
+part 'realidade_da_alternativa.dart';
 
 class BifurcacoesTela extends StatefulWidget {
   const BifurcacoesTela({
@@ -529,6 +533,21 @@ class _AlternativaTelaState extends State<_AlternativaTela> {
                 icon: const Icon(Icons.history_rounded),
                 label: const Text('Histórico'),
               ),
+              if (widget.edita)
+                OutlinedButton.icon(
+                  onPressed: _ocupada
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => _RealidadeDaAlternativaTela(
+                              api: widget.api,
+                              alternativa: dados,
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.call_split_rounded),
+                  label: const Text('Criar realidade a partir da alternativa'),
+                ),
               if (widget.edita) ...[
                 TextButton(
                   onPressed: _ocupada ? null : () => _editar(dados),
