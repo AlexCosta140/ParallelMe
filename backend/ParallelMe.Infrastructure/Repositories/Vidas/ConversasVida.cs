@@ -69,6 +69,29 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
         return await ordenadas.Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<AnexoConversaItem>?> ListarAnexosAsync(Guid usuario, Guid vida, Guid conversa,
+        string? formato, int pagina, CancellationToken ct)
+    {
+        var propria = Conversas(usuario, vida).Where(c => c.ConversaId == conversa &&
+            c.CompartilhamentoId == null && c.IniciadaPorUsuarioId == usuario);
+        if (!await propria.AnyAsync(ct)) return null;
+
+        return await db.Database.SqlQuery<AnexoConversaItem>($"""
+            SELECT m.MensagemId, a.NomeOriginal AS Nome, a.ContentType AS TipoMime,
+                a.TamanhoBytes, m.NumeroSequencial, m.DataCriacao
+            FROM ia.AnexosMensagem x
+            JOIN ia.Mensagens m ON m.MensagemId = x.MensagemId
+            JOIN armazenamento.Arquivos a ON a.ArquivoId = x.ArquivoId
+            WHERE m.ConversaId = {conversa} AND m.Papel = 2
+                AND m.UsuarioAutorId = {usuario} AND m.StatusMensagem = 1
+                AND a.StatusArquivo = 'ATIVO'
+            """).Where(a => propria.Any() &&
+                (formato == null || (formato == "pdf" && a.TipoMime == "application/pdf") ||
+                 (formato == "imagem" && (a.TipoMime == "image/png" || a.TipoMime == "image/jpeg"))))
+            .OrderByDescending(a => a.NumeroSequencial)
+            .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
+    }
+
     public async Task<AnexoConversaDownload?> BaixarAnexoAsync(Guid usuario, Guid vida, Guid conversa,
         Guid mensagem, CancellationToken ct)
     {
