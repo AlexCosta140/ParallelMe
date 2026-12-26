@@ -241,10 +241,16 @@ class AtalhosChamadoUsuario extends StatelessWidget {
     spacing: 8,
     runSpacing: 8,
     children: [
+      if (status == 'RESOLVIDO' || status == 'ENCERRADO')
+        FilledButton.tonalIcon(
+          onPressed: () =>
+              _abrirTela<void>(context, _avaliacaoChamado(api, rota, assunto)),
+          icon: const Icon(Icons.star_outline_rounded),
+          label: const Text('Avaliação do atendimento'),
+        ),
       for (final (titulo, tela) in [
         ('Histórico', _historicoChamado(api, rota)),
         ('Prazos', _prazoChamado(api, rota)),
-        ('Avaliar atendimento', _avaliacaoChamado(api, rota, assunto)),
         (
           'Anexos',
           AnexosChamadoTela(api: api, rotaChamado: rota, status: status),
@@ -305,6 +311,7 @@ Widget _avaliacaoChamado(ParallelMeApi api, String rota, String assunto) =>
       montar: (context, valor, atualizar) {
         final dados = objeto(valor);
         return [
+          Text(assunto, style: Theme.of(context).textTheme.titleLarge),
           if (dados['avaliacao'] case final Dados avaliacao)
             PainelCosmos(
               child: _campos(context, avaliacao, const {

@@ -36,9 +36,9 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 | Histórico de aceites | Agrupar em **Privacidade** junto aos documentos e consentimentos. |
 | Histórico e anexos de chamados | Agrupar no detalhe do chamado, pois são parte do suporte previsto. |
 | Prazos de SLA visíveis ao usuário no detalhe | Revisar no **Extra** junto às regras operacionais do Doc. 05. |
-| Avaliação do atendimento | **v2+** (§9). Quando habilitada, oferecer ao encerrar o chamado. |
+| Avaliação do atendimento | Antecipada do §9 para a V1. O detalhe oferece avaliação para chamados resolvidos ou encerrados, conforme elegibilidade da API. |
 
-Outros recursos já documentados para v2 incluem exportação de conversas, comunicação social e comentários, pesquisa semântica, galeria central de arquivos, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
+A V1 também antecipa a exportação de conversas para arquivo, com acesso pela sala e pela lista de conversas próprias. Outros recursos já documentados para v2 incluem comunicação social e comentários, pesquisa semântica, galeria central de arquivos, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
 
 ## Critérios de fechamento
 
