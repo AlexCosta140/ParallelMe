@@ -21,7 +21,7 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 ## Diferenças em relação ao protótipo e à narrativa
 
 - A Home atual usa navegação lateral ou inferior, ilustração orbital e cartões com rolagem. O palco do protótipo v3.16 ainda pede avatar articulado, portais pulsantes, telemetria e painéis recolhidos. A primeira homologação usa a Home Flutter existente para exercitar os fluxos. A simplificação dentro da realidade dá prioridade ao conteúdo conforme o padrão híbrido do Doc. 06 §2.2, com atalhos e um grupo expansível.
-- A criação manual já tem formulário. A jornada completa de criação assistida, com biografia e personalidade geradas, precisa de validação separada conforme o Doc. 01, Ato III. Os primeiros passos disponíveis na conta também devem ser comparados com a entrevista inicial guiada e pulável do Ato I.
+- A criação manual já tem formulário. A jornada completa de criação assistida, com biografia e personalidade geradas, precisa de validação separada conforme o Doc. 01, Ato III. O Multiverso destaca a entrada para a primeira realidade quando há vaga. A entrevista do Ato I é opcional. Depois de responder, a tela **Seu ponto de partida** deixa escolher o que levar à descrição do editor manual ou ao cenário da simulação. O aceite integrado deve percorrer as duas opções e conferir a abertura da realidade criada.
 - O compartilhamento por cópia congelada faz parte do cenário do Doc. 01, Ato V. A decisão do Extra trata das subdivisões de consulta e histórico do público em torno desse fluxo.
 - A integração e o aceite da v1 exigem demonstração de autorização, persistência e recuperação na API. A experiência local de simulação serve para revisar navegação, textos e hierarquia visual.
 

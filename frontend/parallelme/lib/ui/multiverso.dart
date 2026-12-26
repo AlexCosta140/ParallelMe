@@ -225,6 +225,21 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       return ColunaCentral(
         children: [
           _Observatorio(nome: perfil['nome'] as String),
+          if (primeira && podeCriar) ...[
+            const SizedBox(height: 14),
+            PainelCosmos(
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.explore_outlined, color: ciano),
+                title: const Text('Criar primeira realidade'),
+                subtitle: const Text(
+                  'Escolha um caminho que você gostaria de explorar.',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _criar(usuarioId, primeira: true),
+              ),
+            ),
+          ],
           if (vidas.any((vida) => vida['statusVida'] == 1)) ...[
             const SizedBox(height: 14),
             Wrap(
@@ -370,15 +385,12 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                       icon: const Icon(Icons.auto_awesome_outlined),
                       label: const Text('Imaginar realidade'),
                     ),
-                  FilledButton.icon(
-                    onPressed: podeCriar
-                        ? () => _criar(usuarioId, primeira: primeira)
-                        : null,
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(
-                      primeira ? 'Criar primeira realidade' : 'Nova realidade',
+                  if (!primeira)
+                    FilledButton.icon(
+                      onPressed: podeCriar ? () => _criar(usuarioId) : null,
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Nova realidade'),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -413,7 +425,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
             ),
             const SizedBox(height: 12),
           ],
-          if (vidas.isEmpty)
+          if (vidas.isEmpty && !(primeira && podeCriar))
             PainelCosmos(
               child: Text(
                 podeCriar
