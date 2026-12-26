@@ -50,6 +50,8 @@ A Home mostra até seis portais e oferece o atalho para a última realidade ativ
 
 **Próximos marcos** reúne até 20 marcos a partir de hoje, por ordem de data, nas realidades ativas em que a API permite a consulta. A tela abre o detalhe do calendário e sinaliza quando a lista está incompleta.
 
+A **Agenda de missões** da Central de Controle antecipa a consulta unificada dos próximos prazos, das missões vencidas e dos lembretes pendentes. Cada lista abre o detalhe já usado em Missões Reais e se atualiza quando o usuário retorna.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
