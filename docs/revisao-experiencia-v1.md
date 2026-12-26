@@ -44,6 +44,8 @@ A V1 também antecipa a exportação de conversas para arquivo, com acesso pela 
 
 A Central de Controle do Multiverso reúne o Pulso do Dia, o resumo semanal, o acervo de arquivos e a biblioteca privada das realidades ativas. O pulso e o resumo ordenam as realidades pela atividade do período e sinalizam consultas indisponíveis. A Home mantém a busca e o acesso a Criar e registrar. Os atalhos de escrita e conversa exigem ao menos uma realidade ativa com acesso de edição. A criação de missões continua disponível nesse menu.
 
+A Home mostra até seis portais e oferece o atalho para a última realidade ativa aberta na sessão, quando ela ainda consta na lista autorizada. **Explorar realidades** abre a lista da API com filtros por nome e vínculo, e pode incluir as inativas. O aceite deve cobrir uma conta com mais de seis realidades, um convite aceito e a remoção de acesso a uma realidade compartilhada.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

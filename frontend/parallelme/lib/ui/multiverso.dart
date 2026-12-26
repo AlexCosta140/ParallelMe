@@ -24,6 +24,7 @@ import 'sugestao_realidade.dart';
 part 'acoes_rapidas_multiverso.dart';
 part 'atividade_multiverso.dart';
 part 'central_multiverso.dart';
+part 'explorar_realidades.dart';
 part 'pesquisa_multiverso.dart';
 
 class MultiversoTela extends StatefulWidget {
@@ -37,6 +38,7 @@ class MultiversoTela extends StatefulWidget {
 class _MultiversoTelaState extends State<MultiversoTela> {
   int _aba = 0;
   bool _incluirInativas = false;
+  String? _ultimaRealidadeId;
   late Future<Dados> _conta = widget.api.obterConta();
   late Future<Dados> _vidas = _carregarVidas();
 
@@ -67,7 +69,12 @@ class _MultiversoTelaState extends State<MultiversoTela> {
         ),
       ),
     );
-    if (mounted) _recarregarVidas();
+    if (mounted) {
+      setState(() {
+        _ultimaRealidadeId = vidaId;
+        _vidas = _carregarVidas();
+      });
+    }
   }
 
   Future<void> _responderConvite(String email) async {
@@ -223,10 +230,25 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       final primeira = vidas.isEmpty && (usadas ?? 0) == 0;
       final usuarioId = perfil['usuarioId'] as String;
       final ativas = vidas.where((vida) => vida['statusVida'] == 1).toList();
+      final ultima = ativas
+          .where((vida) => vida['vidaId'] == _ultimaRealidadeId)
+          .firstOrNull;
       final unidade = vidas.length == 1 ? 'realidade' : 'realidades';
       return ColunaCentral(
         children: [
           _Observatorio(nome: perfil['nome'] as String),
+          if (ultima != null) ...[
+            const SizedBox(height: 14),
+            Card(
+              child: ListTile(
+                leading: Icon(iconeVida(ultima['icone']), color: ciano),
+                title: Text(ultima['nome'] as String),
+                subtitle: const Text('Retomar última realidade aberta'),
+                trailing: const Icon(Icons.arrow_forward_rounded),
+                onTap: () => _abrir(ultima['vidaId'] as String, usuarioId),
+              ),
+            ),
+          ],
           if (primeira && podeCriar) ...[
             const SizedBox(height: 14),
             PainelCosmos(
@@ -382,6 +404,22 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   _vidas = _carregarVidas();
                 }),
               ),
+              if (vidas.isNotEmpty || (usadas ?? 0) > 0)
+                TextButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => _ExplorarRealidadesTela(
+                          api: widget.api,
+                          abrir: (vida) => _abrir(vida['vidaId'] as String, usuarioId),
+                        ),
+                      ),
+                    );
+                    if (mounted) _recarregarVidas();
+                  },
+                  icon: const Icon(Icons.grid_view_rounded),
+                  label: const Text('Explorar realidades'),
+                ),
               TextButton.icon(
                 onPressed: _lixeira,
                 icon: const Icon(Icons.delete_outline_rounded),
@@ -418,7 +456,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                 spacing: 14,
                 runSpacing: 14,
                 children: [
-                  for (final vida in vidas)
+                  for (final vida in vidas.take(6))
                     SizedBox(
                       width: largura,
                       child: _Portal(
