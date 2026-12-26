@@ -4,7 +4,17 @@ import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
 
+part 'guia_onboarding.dart';
+
 const _rota = 'api/usuarios/me/onboarding';
+
+Future<void> _gravarAcaoOnboarding(ParallelMeApi api, Dados etapa, String acao) async {
+  await api.gravar('POST', '$_rota/${etapa['etapaOnboardingId']}/acao', {
+    'acao': acao,
+    if (acao == 'REABRIR')
+      'quantidadeReaberturasEsperada': etapa['quantidadeReaberturas'],
+  });
+}
 
 double _progresso(Dados dados) =>
     (dados['percentualProgresso'] as num? ?? 0).clamp(0, 100) / 100;
@@ -61,6 +71,15 @@ class _PrimeirosPassosTelaState extends State<PrimeirosPassosTela> {
     if (mudou == true && mounted) _atualizar();
   }
 
+  Future<void> _abrirGuia(List<Dados> etapas) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _GuiaOnboardingTela(api: widget.api, etapas: etapas),
+      ),
+    );
+    if (mounted) _atualizar();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Primeiros passos')),
@@ -84,6 +103,12 @@ class _PrimeirosPassosTelaState extends State<PrimeirosPassosTela> {
           const SizedBox(height: 14),
           if (lista(dados['etapas']).isEmpty)
             const Aviso('Nenhuma etapa disponível.'),
+          if (lista(dados['etapas']).isNotEmpty)
+            FilledButton.icon(
+              onPressed: () => _abrirGuia(lista(dados['etapas'])),
+              icon: const Icon(Icons.explore_outlined),
+              label: const Text('Abrir apresentação guiada'),
+            ),
           for (final etapa in lista(dados['etapas'])) _cartaoEtapa(etapa),
         ],
       ),
@@ -145,15 +170,7 @@ class _DetalhesPrimeirosPassosTelaState
       _erro = null;
     });
     try {
-      await widget.api.gravar(
-        'POST',
-        '$_rota/${etapa['etapaOnboardingId']}/acao',
-        {
-          'acao': acao,
-          if (acao == 'REABRIR')
-            'quantidadeReaberturasEsperada': etapa['quantidadeReaberturas'],
-        },
-      );
+      await _gravarAcaoOnboarding(widget.api, etapa, acao);
       if (mounted) Navigator.of(context).pop(true);
     } catch (erro) {
       if (mounted) {
