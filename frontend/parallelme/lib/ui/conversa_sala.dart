@@ -341,15 +341,19 @@ class _ConversaSalaState extends State<ConversaSala> {
         _erro = erroVisivel(erro);
         if (!incerto) {
           _pedido = null;
-          if (pedido.texto case final String texto) {
-            _texto.text = texto;
-            _anexo = pedido.anexo;
-          }
+          _restaurarRascunho(pedido);
         }
       });
       await _historico();
     } finally {
       if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  void _restaurarRascunho(_Pedido pedido) {
+    if (pedido.texto case final String texto) {
+      _texto.text = texto;
+      _anexo = pedido.anexo;
     }
   }
 
@@ -382,7 +386,7 @@ class _ConversaSalaState extends State<ConversaSala> {
         _pedido = null;
         _erro = null;
         _aviso = 'Geração interrompida.';
-        if (pendente.texto case final String texto) _texto.text = texto;
+        _restaurarRascunho(pendente);
       });
       await _historico();
     } catch (erro) {
