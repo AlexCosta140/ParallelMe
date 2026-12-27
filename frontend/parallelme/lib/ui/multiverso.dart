@@ -260,6 +260,21 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       return ColunaCentral(
         children: [
           _Observatorio(nome: perfil['nome'] as String),
+          if (conta['temPoliticasPendentes'] == true) ...[
+            const SizedBox(height: 14),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.verified_user_outlined),
+                title: const Text('Termos e privacidade'),
+                subtitle: const Text('Há documentos pendentes de aceite.'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  await abrirPoliticasPendentes(context, widget.api);
+                  if (mounted) _recarregarConta();
+                },
+              ),
+            ),
+          ],
           if (ultima != null) ...[
             const SizedBox(height: 14),
             Card(
@@ -343,7 +358,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
             ),
           ],
           if (onboarding is Dados &&
-              onboarding['concluido'] != true &&
+              (onboarding['percentualProgresso'] as num? ?? 0) < 100 &&
               lista(onboarding['etapas']).isNotEmpty) ...[
             const SizedBox(height: 14),
             CartaoPrimeirosPassos(

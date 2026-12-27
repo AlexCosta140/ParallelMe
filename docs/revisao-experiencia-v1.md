@@ -80,6 +80,15 @@ Em **Anexos da conversa**, **Buscar anexos** pesquisa parte do nome no servidor 
 
 A tela **Sinalizar resposta da IA** abre um chamado de suporte com a referência da resposta e o relato escrito pelo usuário. O conteúdo da conversa e os anexos ficam fora do chamado, a menos que o usuário inclua informações no próprio relato.
 
+## Ajustes nas jornadas da primeira sessão
+
+- Quando há documentos pendentes, o Multiverso abre diretamente a revisão de termos. Ao voltar, o app recarrega a situação do aceite da conta.
+- O cartão **Primeiros passos** continua na Home enquanto houver etapas por concluir ou pular. O indicador usa o progresso informado pela API, inclusive quando só restam etapas opcionais.
+- Depois que a API registra a primeira conversa, **Primeiros registros** passa a oferecer **Ver minhas conversas**. Voltar antes da criação mantém o convite inicial.
+- Se uma regeneração falhar, o texto e o arquivo de uma nova mensagem em rascunho continuam disponíveis na conversa.
+
+Na homologação da primeira sessão, confirme o desaparecimento do aviso após o último aceite, a revisão de uma etapa opcional e a reabertura da conversa recém-criada pelo histórico. Confira também a preservação do rascunho quando a regeneração retorna uma falha definitiva.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.

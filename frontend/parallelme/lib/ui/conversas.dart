@@ -26,12 +26,14 @@ class PrepararConversaTela extends StatefulWidget {
     required this.vidaId,
     required this.vidaNome,
     required this.usuarioId,
+    this.aoCriar,
   });
 
   final ParallelMeApi api;
   final String vidaId;
   final String vidaNome;
   final String usuarioId;
+  final VoidCallback? aoCriar;
 
   @override
   State<PrepararConversaTela> createState() => _PrepararConversaTelaState();
@@ -84,6 +86,7 @@ class _PrepararConversaTelaState extends State<PrepararConversaTela> {
       final rota = 'api/vidas/${widget.vidaId}/conversas';
       final conversa = await _criarConversa(widget.api, rota, widget.usuarioId);
       if (!mounted) return;
+      widget.aoCriar?.call();
       Navigator.of(context).pushReplacement<void, void>(
         MaterialPageRoute(
           builder: (_) => ConversaSala(
