@@ -89,6 +89,10 @@ A tela **Sinalizar resposta da IA** abre um chamado de suporte com a referência
 
 Na homologação da primeira sessão, confirme o desaparecimento do aviso após o último aceite, a revisão de uma etapa opcional e a reabertura da conversa recém-criada pelo histórico. Confira também a preservação do rascunho quando a regeneração retorna uma falha definitiva.
 
+## Assistente de ajuda antecipado para a V1
+
+Em **Central de Ajuda → Assistente de ajuda**, o usuário escreve uma pergunta, escolhe até três artigos publicados e consulta um trecho relacionado com acesso ao artigo de origem. A busca local compara palavras sem considerar acentos. Se não houver correspondência, o resultado oferece acesso ao formulário de chamado. A pergunta permanece na consulta e não é incluída automaticamente no chamado. A API local usa a base de artigos existente e não precisa de uma chave de provedor de IA.
+
 ## Critérios de fechamento
 
 1. **Prévia navegável.** Entrar com dados fictícios, criar uma realidade, criar uma história, criar uma memória e abrir a primeira conversa. O resultado de cada ação precisa aparecer na interface.
