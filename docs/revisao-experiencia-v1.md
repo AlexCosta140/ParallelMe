@@ -76,6 +76,8 @@ Na revisão das sete áreas essenciais do Doc. 02, a entrada do Simulador Quânt
 
 **Anexos da conversa** abre uma lista paginada para o autor, com filtros de imagem e PDF. O detalhe dá acesso à mensagem original, à prévia, à leitura de texto e ao download conforme o formato. Antes de enviar um anexo, o autor pode revisar a mensagem e voltar ao rascunho.
 
+Em **Anexos da conversa**, **Buscar anexos** pesquisa parte do nome no servidor e pode ser usado junto com o filtro de imagens e PDFs. Em **Texto do PDF**, **Buscar no texto extraído** encontra linhas que contêm o termo informado. O roteiro de homologação deve incluir um anexo fora da primeira página, combinação de filtros, resultado vazio e o acesso com uma segunda conta.
+
 A tela **Sinalizar resposta da IA** abre um chamado de suporte com a referência da resposta e o relato escrito pelo usuário. O conteúdo da conversa e os anexos ficam fora do chamado, a menos que o usuário inclua informações no próprio relato.
 
 ## Critérios de fechamento
