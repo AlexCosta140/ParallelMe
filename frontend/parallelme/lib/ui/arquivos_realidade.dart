@@ -16,6 +16,7 @@ import 'reprodutor_web_indisponivel.dart'
     if (dart.library.js_interop) 'reprodutor_web.dart';
 
 part 'acervo_multiverso.dart';
+part 'periodo_arquivos.dart';
 part 'galeria_historia.dart';
 part 'reproducao_anexo.dart';
 
@@ -43,6 +44,15 @@ class ArquivosRealidadeTela extends StatefulWidget {
 
 class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   int _versao = 0;
+  DateTimeRange? _periodo;
+
+  Future<void> _filtrarPeriodo() async {
+    final periodo = await Navigator.of(context).push<DateTimeRange>(
+      MaterialPageRoute(builder: (_) => _PeriodoArquivosTela(periodo: _periodo)),
+    );
+    if (!mounted || periodo == null) return;
+    setState(() => _periodo = periodo);
+  }
 
   Future<void> _abrir(Widget tela) async {
     await Navigator.of(context)
@@ -63,6 +73,11 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
           historia == null ? 'Arquivos da realidade' : 'Arquivos da história',
         ),
         actions: [
+          IconButton(
+            tooltip: 'Filtrar por data de envio',
+            icon: const Icon(Icons.date_range_outlined),
+            onPressed: _filtrarPeriodo,
+          ),
           if (rotaHistoria != null)
             IconButton(
               tooltip: 'Galeria da história',
@@ -102,6 +117,14 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
         rota: Uri(
           path: '${widget.rotaVida}/arquivos',
           queryParameters: {
+            if (_periodo case final DateTimeRange periodo) ...{
+              'desde': periodo.start.toUtc().toIso8601String(),
+              'antesDe': DateTime(
+                periodo.end.year,
+                periodo.end.month,
+                periodo.end.day + 1,
+              ).toUtc().toIso8601String(),
+            },
             if (historia != null) 'historiaId': historia,
             if (widget.nome case final String nome) 'nome': nome,
             if (widget.categoria case final String categoria) 'categoria': categoria,
@@ -110,6 +133,17 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
         versao: _versao,
         tamanhoPagina: 20,
         vazia: 'Nenhum arquivo disponível.',
+        cabecalho: [
+          if (_periodo case final DateTimeRange periodo)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                label: Text(_rotuloPeriodoArquivos(context, periodo)),
+                deleteButtonTooltipMessage: 'Limpar filtro de data',
+                onDeleted: () => setState(() => _periodo = null),
+              ),
+            ),
+        ],
         montar: (arquivos) => Column(
           children: [
             for (final arquivo in arquivos)

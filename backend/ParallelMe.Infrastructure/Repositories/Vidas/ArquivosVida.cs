@@ -7,7 +7,7 @@ namespace ParallelMe.Infrastructure.Repositories.Vidas;
 public sealed partial class HistoriaRepository
 {
     public async Task<List<ArquivoVida>?> ListarArquivosAsync(Guid usuario, Guid vida, Guid? historia, int pagina, CancellationToken ct,
-        string? nome = null, string? categoria = null)
+        string? nome = null, string? categoria = null, DateTime? desde = null, DateTime? antesDe = null)
     {
         if (!await Seguranca.VidasAcessiveis(usuario, vida).AnyAsync(ct) ||
             (historia.HasValue && !await Visiveis(usuario, vida).AnyAsync(h => h.HistoriaId == historia, ct)))
@@ -28,6 +28,11 @@ public sealed partial class HistoriaRepository
             "pdf" => consulta.Where(a => a.TipoMime == "application/pdf"),
             _ => consulta
         };
+
+        if (desde is { } inicio)
+            consulta = consulta.Where(a => a.DataUpload >= inicio);
+        if (antesDe is { } fim)
+            consulta = consulta.Where(a => a.DataUpload < fim);
 
         return await consulta
             .OrderByDescending(a => a.DataUpload).ThenBy(a => a.ArquivoId).ThenBy(a => a.HistoriaId)
