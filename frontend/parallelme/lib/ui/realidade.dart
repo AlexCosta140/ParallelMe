@@ -43,6 +43,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
   late Future<Dados> _inicio = _carregar();
   late bool _apresentarPrimeirosRegistros = widget.apresentarPrimeirosRegistros;
   final _registrosCriados = <TipoRegistro>{};
+  bool _conversaCriada = false;
 
   Future<Dados> _carregar() => widget.api.obter('$_rota/inicio');
 
@@ -102,6 +103,9 @@ class _RealidadeTelaState extends State<RealidadeTela> {
           vidaId: widget.vidaId,
           vidaNome: vida['nome'] as String,
           usuarioId: widget.usuarioId,
+          aoCriar: _apresentarPrimeirosRegistros
+              ? () => setState(() => _conversaCriada = true)
+              : null,
         ),
       ),
     );
@@ -157,7 +161,10 @@ class _RealidadeTelaState extends State<RealidadeTela> {
             nome: vida['nome'] as String,
             criados: _registrosCriados,
             criar: (tipo) => _criarRegistro(tipo, dados),
-            conversar: () => _prepararConversa(vida),
+            conversaCriada: _conversaCriada,
+            conversar: _conversaCriada
+                ? () => _abrirConversas(vida, edita)
+                : () => _prepararConversa(vida),
             abrirRecentes: () => _abrirRecentes(dados, vida['nome'] as String, edita),
             abrirRealidade: () =>
                 setState(() => _apresentarPrimeirosRegistros = false),
@@ -541,6 +548,7 @@ class _PrimeirosRegistros extends StatelessWidget {
   const _PrimeirosRegistros({
     required this.nome,
     required this.criados,
+    required this.conversaCriada,
     required this.criar,
     required this.conversar,
     required this.abrirRealidade,
@@ -549,6 +557,7 @@ class _PrimeirosRegistros extends StatelessWidget {
 
   final String nome;
   final Set<TipoRegistro> criados;
+  final bool conversaCriada;
   final ValueChanged<TipoRegistro> criar;
   final VoidCallback conversar;
   final VoidCallback abrirRealidade;
@@ -609,8 +618,16 @@ class _PrimeirosRegistros extends StatelessWidget {
       Card(
         child: ListTile(
           leading: const Icon(Icons.forum_outlined, color: violeta),
-          title: const Text('Conversar com meu Eu Paralelo'),
-          subtitle: const Text('Prepare a primeira pergunta para esta realidade.'),
+          title: Text(
+            conversaCriada
+                ? 'Ver minhas conversas'
+                : 'Conversar com meu Eu Paralelo',
+          ),
+          subtitle: Text(
+            conversaCriada
+                ? 'Primeira conversa criada nesta realidade.'
+                : 'Prepare a primeira pergunta para esta realidade.',
+          ),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: conversar,
         ),

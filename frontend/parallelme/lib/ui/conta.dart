@@ -14,6 +14,11 @@ import 'preferencias_conta.dart';
 import 'primeiros_passos.dart';
 import 'seguranca_conta.dart';
 
+Future<void> abrirPoliticasPendentes(BuildContext context, ParallelMeApi api) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => _PoliticasTela(api: api)),
+    );
+
 class ContaPainel extends StatefulWidget {
   const ContaPainel({
     super.key,
@@ -50,9 +55,7 @@ class _ContaPainelState extends State<ContaPainel> {
   }
 
   Future<void> _politicas() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => _PoliticasTela(api: widget.api)),
-    );
+    await abrirPoliticasPendentes(context, widget.api);
     if (mounted) widget.recarregar();
   }
 

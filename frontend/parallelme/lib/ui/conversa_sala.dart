@@ -341,8 +341,10 @@ class _ConversaSalaState extends State<ConversaSala> {
         _erro = erroVisivel(erro);
         if (!incerto) {
           _pedido = null;
-          if (pedido.texto case final String texto) _texto.text = texto;
-          _anexo = pedido.anexo;
+          if (pedido.texto case final String texto) {
+            _texto.text = texto;
+            _anexo = pedido.anexo;
+          }
         }
       });
       await _historico();
