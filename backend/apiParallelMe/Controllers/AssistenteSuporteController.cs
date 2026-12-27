@@ -1,5 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -78,6 +81,52 @@ public sealed class AssistenteSuporteController(ISuporteUsuario suporte, IProved
         {
             return StatusCode(503, new { codigo = "ASSISTENTE_SUPORTE_INDISPONIVEL" });
         }
+    }
+
+    [HttpPost("respostas-locais")]
+    public async Task<IActionResult> ResponderLocalmente(PerguntaSuporte dados, CancellationToken ct)
+    {
+        var termos = Palavras(dados.Pergunta);
+        if (termos.Count == 0)
+            return SemResposta();
+
+        Fonte? melhor = null;
+        var pontosMelhor = 0;
+        foreach (var slug in dados.Artigos.Distinct(StringComparer.Ordinal))
+        {
+            var artigo = await suporte.ObterArtigoAsync(slug, ct);
+            if (artigo is null)
+                return NotFound(new { codigo = "ARTIGO_NAO_PUBLICADO" });
+
+            var conteudo = artigo.Conteudo[..Math.Min(artigo.Conteudo.Length, 12000)];
+            foreach (var linha in conteudo.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trecho = linha.Length <= 700 ? linha : linha[..700];
+                if (trecho.Length < 15)
+                    continue;
+
+                var pontos = Palavras(trecho).Count(termos.Contains);
+                if (pontos > pontosMelhor)
+                {
+                    melhor = new(artigo.Slug, artigo.Titulo, trecho);
+                    pontosMelhor = pontos;
+                }
+            }
+        }
+
+        return melhor is null
+            ? SemResposta()
+            : Ok(new { encontrada = true, trecho = melhor.Conteudo, melhor.Slug, melhor.Titulo });
+    }
+
+    private static HashSet<string> Palavras(string texto)
+    {
+        var normalizado = string.Concat(texto.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+        return Regex.Matches(normalizado.ToLowerInvariant(), @"\p{L}{3,}")
+            .Select(m => m.Value)
+            .Where(p => p is not ("como" or "qual" or "quais" or "para" or "posso" or "uma" or "sobre" or "com" or "que" or "meu" or "minha"))
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     private OkObjectResult SemResposta() => Ok(new { encontrada = false });

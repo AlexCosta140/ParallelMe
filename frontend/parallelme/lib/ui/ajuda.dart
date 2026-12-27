@@ -8,6 +8,8 @@ import 'decisoes_ui.dart';
 import 'funcionalidades_usuario.dart';
 import 'status_servico.dart';
 
+part 'assistente_ajuda.dart';
+
 const _suporte = 'api/suporte';
 
 Future<T?> _abrir<T>(BuildContext context, Widget tela) =>
@@ -128,6 +130,14 @@ class _AjudaTelaState extends State<AjudaTela> {
                   spacing: 10,
                   runSpacing: 8,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _abrir<void>(
+                        context,
+                        _PerguntaAjudaTela(api: widget.api),
+                      ),
+                      icon: const Icon(Icons.question_answer_outlined),
+                      label: const Text('Assistente de ajuda'),
+                    ),
                     FilledButton(
                       onPressed: _pesquisar,
                       child: const Text('Pesquisar'),

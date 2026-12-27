@@ -15,12 +15,17 @@ public sealed class ArquivosVidaController(IArquivosVida arquivos) : ControllerB
     public async Task<IActionResult> Listar(Guid vidaId, Guid? historiaId, [Range(1, 10000)] int pagina = 1,
         CancellationToken ct = default,
         [StringLength(120)] string? nome = null,
-        [RegularExpression("^(imagem|audio|video|pdf)$")] string? categoria = null)
+        [RegularExpression("^(imagem|audio|video|pdf)$")] string? categoria = null,
+        DateTimeOffset? desde = null, DateTimeOffset? antesDe = null)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
 
-        var itens = await arquivos.ListarArquivosAsync(usuario, vidaId, historiaId, pagina, ct, nome, categoria);
+        if (desde.HasValue && antesDe.HasValue && desde.Value >= antesDe.Value)
+            return BadRequest(new { codigo = "PERIODO_ARQUIVOS_INVALIDO" });
+
+        var itens = await arquivos.ListarArquivosAsync(usuario, vidaId, historiaId, pagina, ct, nome, categoria,
+            desde?.UtcDateTime, antesDe?.UtcDateTime);
         return itens is null ? NotFound() : Ok(itens);
     }
 
