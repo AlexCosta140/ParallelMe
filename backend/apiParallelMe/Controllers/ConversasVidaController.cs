@@ -111,10 +111,12 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
     [HttpGet("conversas/{conversaId:guid}/anexos")]
     public async Task<IActionResult> ListarAnexos(Guid vidaId, Guid conversaId,
         [RegularExpression("imagem|pdf")] string? formato,
+        [StringLength(120)] string? nome,
         [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
     {
         if (!Identificar(out var usuario)) return Unauthorized();
-        var anexos = await conversas.ListarAnexosAsync(usuario, vidaId, conversaId, formato, pagina, ct);
+        var termo = string.IsNullOrWhiteSpace(nome) ? null : nome.Trim();
+        var anexos = await conversas.ListarAnexosAsync(usuario, vidaId, conversaId, formato, termo, pagina, ct);
         return anexos is null ? NotFound() : Ok(anexos);
     }
 

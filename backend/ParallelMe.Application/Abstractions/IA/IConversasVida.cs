@@ -16,7 +16,7 @@ public interface IConversasVida
         Guid? compartilhamento, bool favoritar, CancellationToken ct);
     Task<ResumoConversa?> ResumirAsync(Guid usuario, Guid vida, Guid conversa, Guid? compartilhamento, CancellationToken ct);
     Task<IReadOnlyList<AnexoConversaItem>?> ListarAnexosAsync(Guid usuario, Guid vida, Guid conversa,
-        string? formato, int pagina, CancellationToken ct);
+        string? formato, string? nome, int pagina, CancellationToken ct);
     Task<AnexoConversaDownload?> BaixarAnexoAsync(Guid usuario, Guid vida, Guid conversa, Guid mensagem, CancellationToken ct);
     Task<IReadOnlyList<MensagemConversa>?> MensagensAsync(Guid usuario, Guid vida, Guid conversa,
         Guid? compartilhamento, int pagina, CancellationToken ct, bool maisRecentes = false, long? antesDe = null);

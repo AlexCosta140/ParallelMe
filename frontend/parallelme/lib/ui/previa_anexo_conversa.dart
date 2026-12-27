@@ -105,10 +105,72 @@ class _TextoPdfConversaState extends State<_TextoPdfConversa> {
             if (texto.isEmpty)
               const Aviso('Nenhum texto selecionável foi encontrado nas páginas consultadas.')
             else
-              PainelCosmos(child: SelectableText(texto)),
+              ...[
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _BuscarTextoPdf(texto: texto),
+                    ),
+                  ),
+                  icon: const Icon(Icons.search_rounded),
+                  label: const Text('Buscar no texto extraído'),
+                ),
+                const SizedBox(height: 12),
+                PainelCosmos(child: SelectableText(texto)),
+              ],
           ],
         );
       },
     ),
   );
+}
+
+
+class _BuscarTextoPdf extends StatefulWidget {
+  const _BuscarTextoPdf({required this.texto});
+
+  final String texto;
+
+  @override
+  State<_BuscarTextoPdf> createState() => _BuscarTextoPdfState();
+}
+
+class _BuscarTextoPdfState extends State<_BuscarTextoPdf> {
+  String _termo = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final trechos = _termo.isEmpty
+        ? const <String>[]
+        : widget.texto.split(RegExp(r'\r?\n'))
+            .where((linha) => linha.toLowerCase().contains(_termo))
+            .toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Buscar no texto do PDF')),
+      body: ColunaCentral(
+        largura: 760,
+        children: [
+          TextField(
+            maxLength: 120,
+            textInputAction: TextInputAction.search,
+            onChanged: (texto) => setState(() => _termo = texto.trim().toLowerCase()),
+            decoration: const InputDecoration(
+              labelText: 'Palavra ou frase',
+              helperText: 'A busca abrange o trecho extraído.',
+              prefixIcon: Icon(Icons.search_rounded),
+            ),
+          ),
+          if (_termo.isNotEmpty)
+            Text(trechos.isEmpty
+                ? 'Nenhuma linha correspondente.'
+                : '${trechos.length} linha(s) correspondente(s)'),
+          for (final trecho in trechos)
+            Card(child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SelectableText(trecho),
+            )),
+        ],
+      ),
+    );
+  }
 }

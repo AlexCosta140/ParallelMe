@@ -31,12 +31,26 @@ class _BibliotecaAnexosConversa extends StatefulWidget {
 class _BibliotecaAnexosConversaState extends State<_BibliotecaAnexosConversa> {
   _FormatoBiblioteca _formato = _FormatoBiblioteca.todos;
   int _versao = 0;
+  String? _nome;
+
+  Future<void> _buscar() async {
+    final termo = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => _BuscarAnexoConversa(nome: _nome)),
+    );
+    if (!mounted || termo == null) return;
+    setState(() => _nome = termo.isEmpty ? null : termo);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Anexos da conversa'),
       actions: [
+        IconButton(
+          onPressed: _buscar,
+          icon: const Icon(Icons.search_rounded),
+          tooltip: 'Buscar anexo por nome',
+        ),
         IconButton(
           onPressed: () => setState(() => _versao++),
           icon: const Icon(Icons.refresh_rounded),
@@ -50,11 +64,21 @@ class _BibliotecaAnexosConversaState extends State<_BibliotecaAnexosConversa> {
         path: '${widget.rota}/anexos',
         queryParameters: {
           if (_formato.codigo case final String codigo) 'formato': codigo,
+          if (_nome case final String nome) 'nome': nome,
         },
       ).toString(),
       versao: _versao,
       vazia: 'Nenhum anexo encontrado neste filtro.',
       cabecalho: [
+        if (_nome case final String nome)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: InputChip(
+              label: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+              deleteButtonTooltipMessage: 'Limpar busca',
+              onDeleted: () => setState(() => _nome = null),
+            ),
+          ),
         Text(widget.titulo, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
         Wrap(
@@ -244,4 +268,47 @@ Future<void> _salvarAnexoConversa(
       );
     }
   }
+}
+
+
+class _BuscarAnexoConversa extends StatefulWidget {
+  const _BuscarAnexoConversa({required this.nome});
+
+  final String? nome;
+
+  @override
+  State<_BuscarAnexoConversa> createState() => _BuscarAnexoConversaState();
+}
+
+class _BuscarAnexoConversaState extends State<_BuscarAnexoConversa> {
+  late final _nome = TextEditingController(text: widget.nome);
+
+  @override
+  void dispose() {
+    _nome.dispose();
+    super.dispose();
+  }
+
+  void _buscar() => Navigator.of(context).pop(_nome.text.trim());
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Buscar anexos')),
+    body: ColunaCentral(
+      largura: 600,
+      children: [
+        TextField(
+          controller: _nome,
+          maxLength: 120,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _buscar(),
+          decoration: const InputDecoration(
+            labelText: 'Nome do arquivo',
+            prefixIcon: Icon(Icons.search_rounded),
+          ),
+        ),
+        FilledButton(onPressed: _buscar, child: const Text('Buscar')),
+      ],
+    ),
+  );
 }
