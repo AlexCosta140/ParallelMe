@@ -70,7 +70,7 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
     }
 
     public async Task<IReadOnlyList<AnexoConversaItem>?> ListarAnexosAsync(Guid usuario, Guid vida, Guid conversa,
-        string? formato, int pagina, CancellationToken ct)
+        string? formato, string? nome, int pagina, CancellationToken ct)
     {
         var propria = Conversas(usuario, vida).Where(c => c.ConversaId == conversa &&
             c.CompartilhamentoId == null && c.IniciadaPorUsuarioId == usuario);
@@ -88,6 +88,7 @@ public sealed partial class ConversasVida(ParallelMeDbContext db) : IConversasVi
             """).Where(a => propria.Any() &&
                 (formato == null || (formato == "pdf" && a.TipoMime == "application/pdf") ||
                  (formato == "imagem" && (a.TipoMime == "image/png" || a.TipoMime == "image/jpeg"))))
+            .Where(a => nome == null || a.Nome.Contains(nome))
             .OrderByDescending(a => a.NumeroSequencial)
             .Skip((pagina - 1) * TamanhoPagina).Take(TamanhoPagina).ToListAsync(ct);
     }
