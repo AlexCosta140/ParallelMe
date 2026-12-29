@@ -327,9 +327,12 @@ class _AlertasEmail extends StatefulWidget {
 
 class _AlertasEmailState extends State<_AlertasEmail> {
   static const _caminho = '$_rota/preferencias/alertas-cota/email';
-  late Future<Dados> _dados = widget.api.obter(_caminho);
+  late Future<List<Dados>> _dados = _consultar();
   bool _ocupado = false;
   String? _erro;
+
+  Future<List<Dados>> _consultar() async =>
+      lista(await widget.api.consultar(_caminho));
 
   Future<void> _alterar(bool inscrever) async {
     if (_ocupado) return;
@@ -341,7 +344,8 @@ class _AlertasEmailState extends State<_AlertasEmail> {
       final retorno = inscrever
           ? await widget.api.gravar('PUT', _caminho, {})
           : await widget.api.excluir(_caminho);
-      if (mounted) setState(() => _dados = Future.value(objeto(retorno)));
+      final preferencias = lista(retorno);
+      if (mounted) setState(() => _dados = Future.value(preferencias));
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
     } finally {
@@ -354,10 +358,14 @@ class _AlertasEmailState extends State<_AlertasEmail> {
     appBar: AppBar(title: const Text('Alertas por e-mail')),
     body: Leitura(
       futuro: _dados,
-      recarregar: () => setState(() => _dados = widget.api.obter(_caminho)),
+      recarregar: () => setState(() => _dados = _consultar()),
       montar: (dados) {
-        final inscrito = dados['inscrito'] == true;
-        final habilitado = dados['habilitadoNoSistema'] == true;
+        final inscrito = dados.any(
+          (preferencia) => preferencia['inscrito'] == true,
+        );
+        final habilitado = dados.any(
+          (preferencia) => preferencia['habilitadoNoSistema'] == true,
+        );
         return ColunaCentral(
           largura: 760,
           children: [
