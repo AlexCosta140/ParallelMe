@@ -13,6 +13,7 @@ import 'missoes.dart';
 import 'notificacoes.dart';
 import 'realidade.dart';
 import 'sugestao_realidade.dart';
+import 'travessia.dart';
 
 class MultiversoTela extends StatefulWidget {
   const MultiversoTela({super.key, required this.api});
@@ -27,6 +28,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
   bool _incluirInativas = false;
   bool _atlas = false;
   Object? _realidadeAtlas;
+  final _travessia = SessaoTravessia();
   late Future<Dados> _conta = widget.api.obterConta();
   late Future<Dados> _vidas = _carregarVidas();
 
@@ -121,7 +123,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
 
   @override
   Widget build(BuildContext context) {
-    final conteudo = Leitura(
+    final painel = Leitura(
       futuro: _conta,
       recarregar: _recarregarConta,
       montar: (conta) => switch (_aba) {
@@ -135,6 +137,37 @@ class _MultiversoTelaState extends State<MultiversoTela> {
         ),
       },
     );
+    final conteudo = _aba == 0
+        ? Column(
+            children: [
+              Align(
+                alignment: Alignment.center,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1040),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    child: Card(
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.explore_outlined,
+                          color: ciano,
+                        ),
+                        title: const Text('Travessia'),
+                        trailing: const Icon(Icons.arrow_outward_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => TravessiaTela(sessao: _travessia),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: painel),
+            ],
+          )
+        : painel;
     final ampla = MediaQuery.sizeOf(context).width >= 920;
     return Scaffold(
       appBar: AppBar(

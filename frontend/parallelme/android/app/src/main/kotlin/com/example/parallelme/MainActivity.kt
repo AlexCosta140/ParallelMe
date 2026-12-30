@@ -7,8 +7,12 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private val vozTravessia by lazy { VozTravessia(this) }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "parallelme/travessia")
+            .setMethodCallHandler(vozTravessia::tratar)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "parallelme/reproducao")
             .setMethodCallHandler { call, result ->
                 if (call.method != "abrir") {
@@ -64,6 +68,18 @@ class MainActivity : FlutterActivity() {
                     }
                 }.start()
             }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == VozTravessia.PEDIR_MICROFONE) {
+            vozTravessia.permissao(grantResults)
+        }
+    }
+
+    override fun onDestroy() {
+        vozTravessia.fechar()
+        super.onDestroy()
     }
 
     private companion object {
