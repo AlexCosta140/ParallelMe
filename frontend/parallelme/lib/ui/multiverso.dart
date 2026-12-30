@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
+import 'atlas.dart';
 import 'capa_realidade.dart';
 import 'configuracoes_vida.dart';
 import 'conta.dart';
@@ -12,6 +13,7 @@ import 'missoes.dart';
 import 'notificacoes.dart';
 import 'realidade.dart';
 import 'sugestao_realidade.dart';
+import 'travessia.dart';
 
 class MultiversoTela extends StatefulWidget {
   const MultiversoTela({super.key, required this.api});
@@ -24,6 +26,9 @@ class MultiversoTela extends StatefulWidget {
 class _MultiversoTelaState extends State<MultiversoTela> {
   int _aba = 0;
   bool _incluirInativas = false;
+  bool _atlas = false;
+  Object? _realidadeAtlas;
+  final _travessia = SessaoTravessia();
   late Future<Dados> _conta = widget.api.obterConta();
   late Future<Dados> _vidas = _carregarVidas();
 
@@ -40,12 +45,14 @@ class _MultiversoTelaState extends State<MultiversoTela> {
   }
 
   Future<void> _abrir(String vidaId, String usuarioId) async {
+    if (_atlas) _realidadeAtlas = vidaId;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RealidadeTela(
           api: widget.api,
           vidaId: vidaId,
           usuarioId: usuarioId,
+          atlas: _atlas,
         ),
       ),
     );
@@ -91,9 +98,32 @@ class _MultiversoTelaState extends State<MultiversoTela> {
     if (mounted) _recarregarVidas();
   }
 
+  Future<void> _categorias() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CategoriasRealidadesTela(api: widget.api),
+      ),
+    );
+    if (mounted) _recarregarVidas();
+  }
+
+  Future<void> _guia(String usuarioId) async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => GuiaPrimeiraRealidade(api: widget.api)),
+    );
+    if (!mounted || id == null) return;
+    _recarregarVidas();
+    await _abrir(id, usuarioId);
+  }
+
+  void _mostrarInativas(bool incluir) => setState(() {
+    _incluirInativas = incluir;
+    _vidas = _carregarVidas();
+  });
+
   @override
   Widget build(BuildContext context) {
-    final conteudo = Leitura(
+    final painel = Leitura(
       futuro: _conta,
       recarregar: _recarregarConta,
       montar: (conta) => switch (_aba) {
@@ -107,11 +137,47 @@ class _MultiversoTelaState extends State<MultiversoTela> {
         ),
       },
     );
+    final conteudo = _aba == 0
+        ? Column(
+            children: [
+              Align(
+                alignment: Alignment.center,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1040),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    child: Card(
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.explore_outlined,
+                          color: ciano,
+                        ),
+                        title: const Text('Travessia'),
+                        trailing: const Icon(Icons.arrow_outward_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => TravessiaTela(sessao: _travessia),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: painel),
+            ],
+          )
+        : painel;
     final ampla = MediaQuery.sizeOf(context).width >= 920;
     return Scaffold(
       appBar: AppBar(
         title: const MarcaParallelMe(),
         actions: [
+          if (_aba == 0)
+            TextButton(
+              onPressed: () => setState(() => _atlas = !_atlas),
+              child: Text(_atlas ? 'Clássico' : 'Atlas'),
+            ),
           IconButton(
             onPressed: () {
               _recarregarConta();
@@ -196,6 +262,81 @@ class _MultiversoTelaState extends State<MultiversoTela> {
       final podeCriar = capacidade['podeCriarVida'] == true;
       final usuarioId = perfil['usuarioId'] as String;
       final unidade = vidas.length == 1 ? 'realidade' : 'realidades';
+      final vagas = total != null && usadas != null
+          ? '$usadas de $total vagas próprias ocupadas'
+          : '${vidas.length} $unidade';
+      final limite = capacidade['disponivel'] == true
+          ? 'Sua conta está sem vagas disponíveis para criar uma realidade.'
+          : 'A API ainda não conseguiu informar o limite desta conta. Atualize para consultar de novo.';
+      if (_atlas) {
+        return ColunaCentral(
+          children: [
+            AtlasMultiverso(
+              vidas: vidas,
+              selecionada: _realidadeAtlas,
+              selecionar: (id) => setState(() => _realidadeAtlas = id),
+              abrir: (vida) => _abrir(vida['vidaId'] as String, usuarioId),
+            ),
+            const SizedBox(height: 20),
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton.icon(
+                    onPressed: podeCriar ? () => _criar(usuarioId) : null,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Nova realidade'),
+                  ),
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: 'Mais opções do Multiverso',
+                    position: PopupMenuPosition.under,
+                    onSelected: (acao) => acao(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: () => _criar(usuarioId, assistida: true),
+                        enabled: podeCriar,
+                        child: const Text('Imaginar realidade'),
+                      ),
+                      if (vidas.isEmpty && podeCriar)
+                        PopupMenuItem(
+                          value: () => _guia(usuarioId),
+                          child: const Text('Começar com um guia'),
+                        ),
+                      PopupMenuItem(
+                        value: () =>
+                            _responderConvite(perfil['email'] as String),
+                        child: const Text('Responder convite'),
+                      ),
+                      PopupMenuItem(
+                        value: _categorias,
+                        child: const Text('Categorias'),
+                      ),
+                      PopupMenuItem(
+                        value: () => _mostrarInativas(!_incluirInativas),
+                        child: Text(
+                          _incluirInativas
+                              ? 'Ocultar inativas'
+                              : 'Mostrar inativas',
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _lixeira,
+                        child: const Text('Lixeira de realidades'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(vagas, textAlign: TextAlign.center),
+            if (!podeCriar) ...[const SizedBox(height: 12), Aviso(limite)],
+          ],
+        );
+      }
       return ColunaCentral(
         children: [
           _Observatorio(nome: perfil['nome'] as String),
@@ -215,9 +356,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    total != null && usadas != null
-                        ? '$usadas de $total vagas próprias ocupadas'
-                        : '${vidas.length} $unidade',
+                    vagas,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -235,36 +374,20 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                     label: const Text('Responder convite'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () async {
-                      await Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              CategoriasRealidadesTela(api: widget.api),
-                        ),
-                      );
-                      if (mounted) _recarregarVidas();
-                    },
+                    onPressed: _categorias,
                     icon: const Icon(Icons.category_outlined),
                     label: const Text('Categorias'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: podeCriar ? () => _criar(usuarioId, assistida: true) : null,
+                    onPressed: podeCriar
+                        ? () => _criar(usuarioId, assistida: true)
+                        : null,
                     icon: const Icon(Icons.auto_awesome_outlined),
                     label: const Text('Imaginar realidade'),
                   ),
                   if (vidas.isEmpty && podeCriar)
                     TextButton.icon(
-                      onPressed: () async {
-                        final id = await Navigator.of(context).push<String>(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                GuiaPrimeiraRealidade(api: widget.api),
-                          ),
-                        );
-                        if (!mounted || id == null) return;
-                        _recarregarVidas();
-                        await _abrir(id, usuarioId);
-                      },
+                      onPressed: () => _guia(usuarioId),
                       icon: const Icon(Icons.explore_outlined),
                       label: const Text('Começar com um guia'),
                     ),
@@ -286,10 +409,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
               FilterChip(
                 label: const Text('Mostrar inativas'),
                 selected: _incluirInativas,
-                onSelected: (incluir) => setState(() {
-                  _incluirInativas = incluir;
-                  _vidas = _carregarVidas();
-                }),
+                onSelected: _mostrarInativas,
               ),
               TextButton.icon(
                 onPressed: _lixeira,
@@ -299,14 +419,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
             ],
           ),
           const SizedBox(height: 16),
-          if (!podeCriar) ...[
-            Aviso(
-              capacidade['disponivel'] == true
-                  ? 'Sua conta está sem vagas disponíveis para criar uma realidade.'
-                  : 'A API ainda não conseguiu informar o limite desta conta. Atualize para consultar de novo.',
-            ),
-            const SizedBox(height: 12),
-          ],
+          if (!podeCriar) ...[Aviso(limite), const SizedBox(height: 12)],
           if (vidas.isEmpty)
             PainelCosmos(
               child: Text(

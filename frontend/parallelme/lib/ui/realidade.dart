@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
 import 'arquivos_realidade.dart';
+import 'atlas.dart';
 import 'avatares_privados.dart';
 import 'bifurcacoes.dart';
 import 'capa_realidade.dart';
@@ -21,11 +22,13 @@ class RealidadeTela extends StatefulWidget {
     required this.api,
     required this.vidaId,
     required this.usuarioId,
+    this.atlas = false,
   });
 
   final ParallelMeApi api;
   final String vidaId;
   final String usuarioId;
+  final bool atlas;
 
   @override
   State<RealidadeTela> createState() => _RealidadeTelaState();
@@ -70,6 +73,37 @@ class _RealidadeTelaState extends State<RealidadeTela> {
     }
   }
 
+  void _registros(
+    TipoRegistro tipo,
+    Dados dados, {
+    required bool edita,
+    required bool gerenciaCategorias,
+  }) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => RegistrosTela(
+        api: widget.api,
+        tipo: tipo,
+        rota: '$_rota/${tipo.rota}',
+        usuarioId: widget.usuarioId,
+        edita: edita,
+        gerenciaCategorias: gerenciaCategorias,
+        categorias: lista(dados[tipo.categoriasIniciais] ?? []),
+      ),
+    ),
+  );
+
+  void _conversas(Dados vida, bool edita) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => ConversasTela(
+        api: widget.api,
+        vidaId: widget.vidaId,
+        vidaNome: vida['nome'] as String,
+        usuarioId: widget.usuarioId,
+        edita: edita,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Realidade')),
@@ -82,6 +116,26 @@ class _RealidadeTelaState extends State<RealidadeTela> {
         final proprietaria = vida['souProprietario'] == true;
         final edita = ativa && (vida['meuPapel'] == 1 || vida['meuPapel'] == 2);
         final descricao = vida['descricao'] as String?;
+        final portas = [
+          for (final tipo in TipoRegistro.values)
+            (
+              icone: tipo.icone,
+              cor: tipo == TipoRegistro.historia ? ciano : violeta,
+              titulo: tipo == TipoRegistro.historia ? 'Histórias' : 'Memórias',
+              abrir: () => _registros(
+                tipo,
+                dados,
+                edita: edita,
+                gerenciaCategorias: proprietaria && ativa,
+              ),
+            ),
+          (
+            icone: Icons.forum_outlined,
+            cor: widget.atlas ? const Color(0xFFF4BB92) : violeta,
+            titulo: 'Conversas com IA',
+            abrir: () => _conversas(vida, edita),
+          ),
+        ];
         return ColunaCentral(
           children: [
             if (vida['imagemCapaUrl'] != null)
@@ -91,41 +145,102 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                 rotaVida: _rota,
                 altura: 240,
               ),
-            PainelCosmos(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    iconeVida(vida['icone']),
-                    color: corVida(vida['cor']),
-                    size: 36,
+            if (widget.atlas)
+              MolduraAtlas(
+                cor: corVida(vida['cor']),
+                semente: widget.vidaId,
+                centro: .37,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 38, 22, 42),
+                  child: Column(
+                    children: [
+                      Icon(
+                        iconeVida(vida['icone']),
+                        color: Colors.white,
+                        size: 54,
+                      ),
+                      const SizedBox(height: 27),
+                      Text(
+                        vida['nome'] as String,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(color: Colors.white),
+                      ),
+                      if (descricao != null && descricao.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          descricao,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFFDBE7F8)),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    vida['nome'] as String,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  if (descricao != null && descricao.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(descricao),
-                  ],
-                  const SizedBox(height: 10),
-                  Text(
-                    proprietaria
-                        ? 'Minha realidade'
-                        : 'Realidade compartilhada',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+            else
+              PainelCosmos(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      iconeVida(vida['icone']),
+                      color: corVida(vida['cor']),
+                      size: 36,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    Text(
+                      vida['nome'] as String,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    if (descricao != null && descricao.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(descricao),
+                    ],
+                    const SizedBox(height: 10),
+                    Text(
+                      proprietaria
+                          ? 'Minha realidade'
+                          : 'Realidade compartilhada',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 20),
             if (!ativa)
               const Aviso('Esta realidade está inativa.')
-            else ...[
-              for (final tipo in TipoRegistro.values)
+            else if (widget.atlas)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: LayoutBuilder(
+                  builder: (context, area) {
+                    final colunas = area.maxWidth >= 570 ? 3 : 1;
+                    final largura =
+                        (area.maxWidth - (colunas - 1) * 12) / colunas;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final porta in portas)
+                          SizedBox(
+                            width: largura,
+                            child: PortaAtlas(
+                              icone: porta.icone,
+                              cor: porta.cor,
+                              titulo: porta.titulo,
+                              abrir: porta.abrir,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              )
+            else
+              for (final porta in portas)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Card(
@@ -134,60 +249,13 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                         horizontal: 24,
                         vertical: 12,
                       ),
-                      leading: Icon(
-                        tipo.icone,
-                        color: tipo == TipoRegistro.historia ? ciano : violeta,
-                      ),
-                      title: Text(
-                        tipo == TipoRegistro.historia
-                            ? 'Histórias'
-                            : 'Memórias',
-                      ),
+                      leading: Icon(porta.icone, color: porta.cor),
+                      title: Text(porta.titulo),
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => RegistrosTela(
-                            api: widget.api,
-                            tipo: tipo,
-                            rota: '$_rota/${tipo.rota}',
-                            usuarioId: widget.usuarioId,
-                            edita: edita,
-                            gerenciaCategorias: proprietaria && ativa,
-                            categorias: lista(
-                              dados[tipo.categoriasIniciais] ?? [],
-                            ),
-                          ),
-                        ),
-                      ),
+                      onTap: porta.abrir,
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    leading: const Icon(Icons.forum_outlined, color: violeta),
-                    title: const Text('Conversas com IA'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => ConversasTela(
-                          api: widget.api,
-                          vidaId: widget.vidaId,
-                          vidaNome: vida['nome'] as String,
-                          usuarioId: widget.usuarioId,
-                          edita: edita,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
             Card(
               child: ExpansionTile(
                 leading: const Icon(Icons.tune_rounded),
@@ -203,7 +271,10 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                           horizontal: 24,
                           vertical: 12,
                         ),
-                        leading: const Icon(Icons.groups_outlined, color: ciano),
+                        leading: const Icon(
+                          Icons.groups_outlined,
+                          color: ciano,
+                        ),
                         title: const Text('Participantes'),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => _participantes(vida),
@@ -253,7 +324,10 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                             horizontal: 24,
                             vertical: 12,
                           ),
-                          leading: const Icon(Icons.settings_outlined, color: ciano),
+                          leading: const Icon(
+                            Icons.settings_outlined,
+                            color: ciano,
+                          ),
                           title: const Text('Configurações'),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: _configuracoes,
@@ -288,7 +362,10 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                             horizontal: 24,
                             vertical: 12,
                           ),
-                          leading: const Icon(Icons.search_rounded, color: ciano),
+                          leading: const Icon(
+                            Icons.search_rounded,
+                            color: ciano,
+                          ),
                           title: const Text('Pesquisar nesta realidade'),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => Navigator.of(context).push<void>(
@@ -333,7 +410,10 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                     ),
                     Card(
                       child: ListTile(
-                        leading: const Icon(Icons.timeline_rounded, color: ciano),
+                        leading: const Icon(
+                          Icons.timeline_rounded,
+                          color: ciano,
+                        ),
                         title: const Text('Linha do tempo'),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.of(context).push<void>(
@@ -393,7 +473,10 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                           horizontal: 24,
                           vertical: 12,
                         ),
-                        leading: const Icon(Icons.alt_route_rounded, color: ciano),
+                        leading: const Icon(
+                          Icons.alt_route_rounded,
+                          color: ciano,
+                        ),
                         title: const Text('Bifurcações'),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.of(context).push<void>(
