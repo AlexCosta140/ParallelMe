@@ -36,6 +36,12 @@ public class CadastroUsuarioService : ICadastroUsuarioService
         CadastrarUsuarioRequest request,
         CancellationToken cancellationToken = default)
     {
+        await CriarContaAsync(request, cancellationToken);
+        return new CadastrarUsuarioResponse(CadastrarUsuarioResponse.MensagemPadrao);
+    }
+
+    public async Task<Guid> CriarContaAsync(CadastrarUsuarioRequest request, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(request);
 
         ValidarDados(request);
@@ -118,7 +124,7 @@ public class CadastroUsuarioService : ICadastroUsuarioService
                 usuarioId: usuario.UsuarioId,
                 politicaPrivacidadeId: politica.PoliticaPrivacidadeId,
                 aceito: true,
-                origem: request.Origem.Trim(),
+                origem: "CADASTRO",
                 versaoAplicativo: request.VersaoAplicativo?.Trim(),
                 textoApresentadoHash: hashConteudo,
                 enderecoIPHash: null);
@@ -131,8 +137,7 @@ public class CadastroUsuarioService : ICadastroUsuarioService
         await _usuarioRepository.SalvarAlteracoesAsync(
             cancellationToken);
 
-        return new CadastrarUsuarioResponse(
-            CadastrarUsuarioResponse.MensagemPadrao);
+        return usuario.UsuarioId;
     }
 
     private static void ValidarDados(

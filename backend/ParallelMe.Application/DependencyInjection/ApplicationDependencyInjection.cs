@@ -17,9 +17,8 @@ public static class ApplicationDependencyInjection
     public static IServiceCollection AddApplication(
         this IServiceCollection services)
     {
-        services.AddScoped<
-            ICadastroUsuarioService,
-            CadastroUsuarioService>();
+        services.AddScoped<CadastroUsuarioService>();
+        services.AddScoped<ICadastroUsuarioService>(sp => sp.GetRequiredService<CadastroUsuarioService>());
 
         services.AddScoped<
             IPoliticasPrivacidadeService,
@@ -29,6 +28,7 @@ public static class ApplicationDependencyInjection
 
         services.AddScoped<ConfiguracoesSeguranca>();
         services.AddScoped<IHistoricoSenhaService, HistoricoSenhaService>();
+        services.AddScoped<AlteracaoSenhaService>();
         services.AddScoped<IPoliticaSenhaService, PoliticaSenhaService>();
 
         services.AddScoped<IParametroSistemaService, ParametroSistemaService>();

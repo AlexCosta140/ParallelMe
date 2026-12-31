@@ -9,6 +9,11 @@ public interface IAutenticacaoRepository
         TokenAtualizacao tokenAtualizacao, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("Confirmação transacional não implementada.");
 
+    async Task<ResultadoConfirmacaoLogin> ConfirmarLoginComFatorAsync(CredencialAutenticacao original, Sessao sessao,
+        TokenAtualizacao token, string? segundoFator, CancellationToken ct)
+        => await ConfirmarLoginAsync(original, sessao, token, ct)
+            ? ResultadoConfirmacaoLogin.Sucesso : ResultadoConfirmacaoLogin.Invalido;
+
     Task CriarSessaoAsync(
         Sessao sessao,
         TokenAtualizacao tokenAtualizacao,
@@ -61,3 +66,5 @@ public sealed record RotacaoTokenResultado(
     bool ExigirTrocaSenha = false
 );
 
+
+public enum ResultadoConfirmacaoLogin { Sucesso, Invalido, FatorObrigatorio, FatorInvalido }

@@ -14,7 +14,7 @@ namespace ParallelMe.Tests.Integration.Vidas;
 [Collection("Perfil SQL exclusivo")]
 public sealed class VidaSqlIntegrationTests
 {
-    private static ParallelMeDbContext Abrir(params IInterceptor[] interceptores) => new(new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(@"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;",o=>o.CommandTimeout(30)).AddInterceptors(interceptores).Options);
+    private static ParallelMeDbContext Abrir(params IInterceptor[] interceptores) => new(new DbContextOptionsBuilder<ParallelMeDbContext>().UseSqlServer(Environment.GetEnvironmentVariable("PARALLELME_TEST_SQL") ?? @"Server=Vaio\SQLEXPRESS;Database=ParallelMe_Test;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;",o=>o.CommandTimeout(30)).AddInterceptors(interceptores).Options);
     private static async Task Executar(Func<ParallelMeDbContext,Guid,Guid,Task> teste)
     {
         await using var db=Abrir(); await db.Database.OpenConnectionAsync(); Assert.Equal("ParallelMe_Test",db.Database.GetDbConnection().Database); Assert.Equal("ParallelMe_Test",await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync());

@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using ParallelMe.Application.Abstractions.Usuarios;
 using ParallelMe.Application.Exceptions;
 using ParallelMe.Domain.Entities.Usuarios;
+using ParallelMe.Domain.Entities.Privacidade;
+using ParallelMe.Infrastructure.Repositories.Privacidade;
 using ParallelMe.Infrastructure.Data;
 
 namespace ParallelMe.Infrastructure.Repositories.Usuarios;
@@ -14,9 +16,12 @@ public class UsuarioRepository : IUsuarioRepository
 {
     private readonly ParallelMeDbContext _context;
 
-    public UsuarioRepository(ParallelMeDbContext context)
+    private readonly ConfirmacaoEmail? _confirmacaoEmail;
+
+    public UsuarioRepository(ParallelMeDbContext context, ConfirmacaoEmail? confirmacaoEmail = null)
     {
         _context = context;
+        _confirmacaoEmail = confirmacaoEmail;
     }
 
 
@@ -85,7 +90,47 @@ public class UsuarioRepository : IUsuarioRepository
     {
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            var novos = _context.ChangeTracker.Entries<Usuario>()
+                .Where(e => e.State == EntityState.Added && e.Entity.StatusConta == StatusContaEnum.PendenteConfirmacao)
+                .Select(e => e.Entity).ToArray();
+            var aceites = _context.ChangeTracker.Entries<AceitePolitica>()
+                .Where(e => e.State == EntityState.Added).Select(e => e.Entity)
+                .ToLookup(a => a.UsuarioId);
+            var validarPoliticas = novos.Any(n => aceites.Contains(n.UsuarioId));
+            var enfileirarEmail = novos.Length > 0 && _confirmacaoEmail?.Configurada == true;
+            if (!validarPoliticas && !enfileirarEmail)
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return;
+            }
+
+            if (_context.Database.CurrentTransaction is not null)
+            {
+                await SalvarCadastroAsync();
+                return;
+            }
+
+            await using var tx = await _context.Database.BeginTransactionAsync(
+                validarPoliticas ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted, cancellationToken);
+            await SalvarCadastroAsync();
+            await tx.CommitAsync(cancellationToken);
+
+            async Task SalvarCadastroAsync()
+            {
+                if (validarPoliticas)
+                {
+                    var vigentes = await PoliticaPrivacidadeRepository.Vigentes(_context, DateTime.UtcNow)
+                        .Where(p => p.Obrigatoria).Select(p => p.PoliticaPrivacidadeId).ToListAsync(cancellationToken);
+                    var idsVigentes = vigentes.ToHashSet();
+                    if (novos.Any(n => aceites.Contains(n.UsuarioId) &&
+                        !idsVigentes.SetEquals(aceites[n.UsuarioId].Where(a => a.Aceito).Select(a => a.PoliticaPrivacidadeId))))
+                        throw new DadosInvalidosException("Os documentos obrigatórios mudaram. Consulte as versões vigentes e confirme os aceites.");
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+                if (enfileirarEmail)
+                    foreach (var usuario in novos)
+                        await _confirmacaoEmail!.EnfileirarCadastroAsync(usuario, cancellationToken);
+            }
         }
         catch (DbUpdateException ex) when (EhEmailDuplicado(ex))
         {
