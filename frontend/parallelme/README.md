@@ -130,6 +130,24 @@ O cliente consulta o modo ao abrir a conversa e informa o modo esperado no
 envio e na regeneração. Se o servidor trocar de modo, ele pede que o usuário
 revise a conversa antes de reenviar. O envio real fica desativado por padrão.
 
+### Modo de IA pelo painel administrativo
+
+Aplique `database/127_Modo_Conversas_IA_Painel.sql` uma vez em cada banco de
+destino. O script cadastra a permissão `IA.GERIR_MODO_CONVERSA` e a concede ao
+perfil ativo `ADMIN_GERAL`, quando esse perfil existe na instalação.
+
+Em Produção, abra **Minha conta → Painel administrativo → Modo da IA das
+conversas**. A tela mostra o modo efetivo, a origem da configuração e se a
+chave da OpenAI está configurada. Use **Alterar modo da IA** para escolher
+**Desativada**, **Demonstração** ou **IA real** e registrar o motivo.
+
+Após a primeira alteração pelo painel, a API lê a escolha do banco nos
+próximos envios. Até lá, usa a configuração do servidor. A troca pelo painel
+também vale para a criação assistida e para a geração de texto do assistente
+de suporte, quando ele estiver habilitado. Para liberar **IA real**, mantenha
+`OpenAI__ApiKey` configurada no servidor. A seleção de **IA real** permite
+chamadas faturáveis à OpenAI. Em `Development`, vale a configuração local.
+
 ### Flutter Web e API no mesmo endereço
 
 Gere o Web com `flutter build web`, sem definir `PARALLELME_API_BASE_URL`.

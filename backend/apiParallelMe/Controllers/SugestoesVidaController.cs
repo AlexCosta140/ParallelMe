@@ -22,9 +22,11 @@ public sealed class SugestoesVidaController(GeracaoConversas geracao) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "SUGESTAO_VIDA_OPERACAO_OBRIGATORIA" });
-        if (dados.SomenteSimulacao &&
-            !HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>().Habilitada)
+        var modo = await HttpContext.RequestServices.GetRequiredService<ModoConversa>().ObterAsync(ct);
+        if (dados.SomenteSimulacao && !modo.Simulacao)
             return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (modo.ControladoPeloPainel && modo.Codigo == ModoConversa.Indisponivel)
+            return StatusCode(503, new { codigo = "IA_INDISPONIVEL" });
         var (estado, sugestao) = await geracao.SugerirVidaAsync(usuario, dados.OperacaoId, dados.Cenario.Trim(), ct);
         return estado switch
         {
