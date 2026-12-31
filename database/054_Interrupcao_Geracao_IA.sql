@@ -1,0 +1,2 @@
+-- A finalização dos créditos de IA é executada pela API.
+-- Este arquivo é mantido para as instalações que executam os scripts por ordem numérica.

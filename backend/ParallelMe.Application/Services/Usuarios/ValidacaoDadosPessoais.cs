@@ -20,11 +20,17 @@ public sealed class ValidacaoDadosPessoais(IParametroSistemaService parametros)
             throw new DadosInvalidosException("A data de nascimento é inválida.");
         // A manutenção da data já registrada não reaplica a idade mínima.
         if (nascimentoAnterior == nascimento) return;
+        var minima = await ObterIdadeMinimaAsync(cancellationToken);
+        if (nascimento > hoje.AddYears(-minima))
+            throw new DadosInvalidosException($"A idade mínima exigida é de {minima} anos.");
+    }
+
+    public async Task<int> ObterIdadeMinimaAsync(CancellationToken cancellationToken = default)
+    {
         var dados = await parametros.ObterObrigatoriosAsync([ChaveIdadeMinima], cancellationToken);
         var minima = dados.ObterInteiro(ChaveIdadeMinima);
         if (minima is < 18 or > 120)
             throw new ParametroSistemaIndisponivelException("Idade mínima configurada inválida.");
-        if (nascimento > hoje.AddYears(-minima))
-            throw new DadosInvalidosException($"A idade mínima exigida é de {minima} anos.");
+        return minima;
     }
 }

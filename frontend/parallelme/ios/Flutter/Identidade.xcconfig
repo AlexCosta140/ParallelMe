@@ -1,0 +1,3 @@
+PARALLELME_BUNDLE_ID = com.example.parallelme
+#include? "Local.xcconfig"
+DEVELOPMENT_TEAM = $(PARALLELME_DEVELOPMENT_TEAM)

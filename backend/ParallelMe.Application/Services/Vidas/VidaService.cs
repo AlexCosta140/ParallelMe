@@ -23,7 +23,9 @@ public sealed class VidaService(IVidaRepository repo): IVidaService {
   return repo.EditarAsync(usuarioId,id,dados with {Nome=n.Nome,Descricao=n.Descricao,CategoriaVidaId=n.CategoriaVidaId,Icone=n.Icone,Cor=n.Cor,VersaoRegistro=dados.VersaoRegistro.ToArray()},ct);
  }
  private static VidaRequest Normalizar(VidaRequest dados) {
-  if(dados is null || dados.CategoriaVidaId==Guid.Empty) throw new DadosInvalidosException("Dados inválidos.");
+  if(dados is null || dados.CategoriaVidaId==Guid.Empty ||
+     dados.AlternativaOrigemId==Guid.Empty || dados.OperacaoOrigemId==Guid.Empty ||
+     dados.AlternativaOrigemId.HasValue != dados.OperacaoOrigemId.HasValue) throw new DadosInvalidosException("Dados inválidos.");
   var nome=Limpar(dados.Nome,120); var cor=Limpar(dados.Cor,20);
   if(nome is null || (cor!=null && !Regex.IsMatch(cor,@"\A#[0-9a-fA-F]{6}\z"))) throw new DadosInvalidosException("Nome ou cor inválidos.");
   return dados with {Nome=nome,Descricao=Limpar(dados.Descricao,1000),Icone=Limpar(dados.Icone,100),Cor=cor?.ToUpperInvariant()};
