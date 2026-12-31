@@ -98,6 +98,7 @@ class _ConversaSalaState extends State<ConversaSala> {
   bool _buscando = false;
   bool _abriu = false;
   bool _simulacaoHabilitada = false;
+  bool _demonstracaoPublica = false;
   bool _maisAntigas = false;
   int _leitura = 0;
   String? _erroHistorico;
@@ -165,6 +166,8 @@ class _ConversaSalaState extends State<ConversaSala> {
         _mensagens.addAll(itens);
         _maisAntigas = itens.length == 30;
         _simulacaoHabilitada = dados['simulacaoHabilitada'] == true;
+        _demonstracaoPublica = _simulacaoHabilitada &&
+            dados['demonstracaoPublica'] == true;
         _abriu = true;
         if (!antigas &&
             ponto != null &&
@@ -177,6 +180,7 @@ class _ConversaSalaState extends State<ConversaSala> {
       if (!mounted || leitura != _leitura) return;
       setState(() {
         _simulacaoHabilitada = false;
+        _demonstracaoPublica = false;
         if (erro is ApiFalha && (erro.status == 403 || erro.status == 404)) {
           _abriu = false;
           _mensagens.clear();
@@ -197,6 +201,7 @@ class _ConversaSalaState extends State<ConversaSala> {
           api: widget.api,
           rota: widget.rota,
           habilitada: _simulacaoHabilitada,
+          demonstracaoPublica: _demonstracaoPublica,
         ),
       ),
     );
@@ -867,7 +872,9 @@ class _ConversaSalaState extends State<ConversaSala> {
             TextButton.icon(
               onPressed: _livre && !_buscando ? _modoSimulacao : null,
               icon: const Icon(Icons.science_outlined, size: 16),
-              label: const Text('Simulação local'),
+              label: Text(
+                _demonstracaoPublica ? 'Modo demonstrativo' : 'Simulação local',
+              ),
             ),
             const SizedBox(height: 8),
             if (_pedido case final _Pedido pedido) ...[
@@ -957,11 +964,13 @@ class _ModoSimulacaoTela extends StatefulWidget {
     required this.api,
     required this.rota,
     required this.habilitada,
+    required this.demonstracaoPublica,
   });
 
   final ParallelMeApi api;
   final String rota;
   final bool habilitada;
+  final bool demonstracaoPublica;
 
   @override
   State<_ModoSimulacaoTela> createState() => _ModoSimulacaoTelaState();
@@ -969,6 +978,7 @@ class _ModoSimulacaoTela extends StatefulWidget {
 
 class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
   late bool _habilitada = widget.habilitada;
+  late bool _demonstracaoPublica = widget.demonstracaoPublica;
   bool _consultando = false;
   String? _erro;
 
@@ -990,6 +1000,8 @@ class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
       if (!mounted) return;
       setState(() {
         _habilitada = resultado['simulacaoHabilitada'] == true;
+        _demonstracaoPublica =
+            _habilitada && resultado['demonstracaoPublica'] == true;
       });
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
@@ -1011,14 +1023,20 @@ class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
               const Icon(Icons.science_outlined, color: violeta, size: 34),
               const SizedBox(height: 12),
               Text(
-                _habilitada ? 'Simulação ativa' : 'Simulação indisponível',
+                _demonstracaoPublica
+                    ? 'Demonstração ativa'
+                    : _habilitada
+                        ? 'Simulação ativa'
+                        : 'Simulação indisponível',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
               Text(
-                _habilitada
-                    ? 'O servidor gera respostas de teste para esta conversa.'
-                    : 'O servidor precisa habilitar a simulação para liberar o envio.',
+                _demonstracaoPublica
+                    ? 'Você recebe respostas de exemplo do ParallelMe. O uso segue os créditos do seu plano.'
+                    : _habilitada
+                        ? 'O servidor gera respostas de teste para esta conversa.'
+                        : 'O envio será liberado quando a simulação estiver disponível.',
               ),
               if (_erro case final String erro) ...[
                 const SizedBox(height: 12),

@@ -103,7 +103,7 @@ class _SugestaoRealidadeTelaState extends State<SugestaoRealidadeTela> {
             ),
             const SizedBox(height: 12),
             const Aviso(
-              'A proposta é fictícia e só é gerada com a simulação local da API. Ela pode usar créditos de desenvolvimento.',
+              'A proposta é fictícia. Ela é gerada em simulação e usa os créditos disponíveis no seu plano.',
             ),
             const SizedBox(height: 16),
             TextFormField(

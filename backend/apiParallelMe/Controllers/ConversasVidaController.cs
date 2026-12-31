@@ -103,9 +103,16 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         if (itens is null)
             return NotFound();
 
-        return informarSimulacao
-            ? Ok(new { Mensagens = itens, SimulacaoHabilitada = SimulacaoHabilitada() })
-            : Ok(itens);
+        if (!informarSimulacao)
+            return Ok(itens);
+
+        var simulacao = HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>();
+        return Ok(new
+        {
+            Mensagens = itens,
+            SimulacaoHabilitada = simulacao.Habilitada,
+            simulacao.DemonstracaoPublica
+        });
     }
 
     [HttpGet("conversas/{conversaId:guid}/anexos")]

@@ -48,13 +48,15 @@ builder.Services.AddHealthChecks()
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
-var simularIa = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada");
+var simularIa = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada") ||
+    (builder.Environment.IsProduction() &&
+        builder.Configuration.GetValue<bool>(ConfiguracaoSimulacaoIa.ChaveDemonstracaoPublica));
 builder.Services.RemoveAll<IProvedorConversas>();
 builder.Services.AddScoped<IProvedorConversas>(services =>
 {
     var simulacao = services.GetRequiredService<ConfiguracaoSimulacaoIa>();
     return simulacao.Habilitada
-        ? new ProvedorConversasSimulado(simulacao.Atraso, simulacao.Falhar)
+        ? new ProvedorConversasSimulado(simulacao.Atraso, simulacao.Falhar, simulacao.DemonstracaoPublica)
         : ActivatorUtilities.CreateInstance<OpenAiConversas>(services);
 });
 builder.Services.AddSingleton(services => ConfiguracaoSimulacaoIa.Ler(
