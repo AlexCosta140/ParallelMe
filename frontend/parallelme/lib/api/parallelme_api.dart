@@ -736,6 +736,8 @@ class ParallelMeApi extends ChangeNotifier {
         'O status atual da missão não permite esta alteração. Atualize para consultar a situação.',
       'LEMBRETE_DATA_ESTADO_OU_VERSAO_INCOMPATIVEL' =>
         'Confira se a missão está ativa, se o horário é futuro e se o lembrete ainda está pendente. Atualize a lista antes de tentar novamente.',
+      'CONVERSA_MODO_ALTERADO' =>
+        'O modo da conversa mudou. Confira o modo atual antes de tentar novamente.',
       'IA_SIMULACAO_LOCAL_DESATIVADA' =>
         'As conversas simuladas estão indisponíveis neste momento.',
       'IA_CONFIGURACAO_INVALIDA' =>

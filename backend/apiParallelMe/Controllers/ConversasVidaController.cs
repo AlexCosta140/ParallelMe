@@ -106,12 +106,13 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         if (!informarSimulacao)
             return Ok(itens);
 
-        var simulacao = HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>();
+        var simulacao = Simulacao;
         return Ok(new
         {
             Mensagens = itens,
             SimulacaoHabilitada = simulacao.Habilitada,
-            simulacao.DemonstracaoPublica
+            simulacao.DemonstracaoPublica,
+            ModoGeracao = ObterModoGeracao(simulacao)
         });
     }
 
@@ -172,8 +173,8 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
-        if (dados.SomenteSimulacao && !SimulacaoHabilitada())
-            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (ValidarModoGeracao(dados.SomenteSimulacao, dados.ModoGeracao) is { } rejeicao)
+            return rejeicao;
 
         if (dados.AnexoSimulacao is { } anexo)
         {
@@ -192,6 +193,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             {
                 OperacaoId = dados.OperacaoId,
                 SomenteSimulacao = true,
+                ModoGeracao = dados.ModoGeracao,
                 AnexoSimulacao = anexo,
                 MimeAnexo = formato switch
                 {
@@ -212,8 +214,8 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
-        if (dados.SomenteSimulacao && !SimulacaoHabilitada())
-            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (ValidarModoGeracao(dados.SomenteSimulacao, dados.ModoGeracao) is { } rejeicao)
+            return rejeicao;
 
         return ResultadoGeracao(await geracao.RegenerarAsync(usuario, vidaId, conversaId, mensagemId, dados.OperacaoId, ct));
     }
@@ -260,8 +262,26 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         return null;
     }
 
-    private bool SimulacaoHabilitada() =>
-        HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>().Habilitada;
+    private ConfiguracaoSimulacaoIa Simulacao =>
+        HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>();
+
+    private bool SimulacaoHabilitada() => Simulacao.Habilitada;
+
+    private string ObterModoGeracao(ConfiguracaoSimulacaoIa simulacao) =>
+        ModoConversa.Obter(simulacao, HttpContext.RequestServices.GetRequiredService<IConfiguration>());
+
+    private IActionResult? ValidarModoGeracao(bool somenteSimulacao, string? solicitado)
+    {
+        var simulacao = Simulacao;
+        var atual = ObterModoGeracao(simulacao);
+        if (solicitado is not null && solicitado != atual)
+            return Conflict(new { codigo = "CONVERSA_MODO_ALTERADO" });
+        if (somenteSimulacao && !simulacao.Habilitada)
+            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (atual == ModoConversa.Indisponivel)
+            return StatusCode(503, new { codigo = "IA_INDISPONIVEL" });
+        return null;
+    }
 
     private IActionResult ResultadoGeracao((ResultadoGeracaoConversa Estado, RespostaGeradaConversa? Resposta) geracao)
     {

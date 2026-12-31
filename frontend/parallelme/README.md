@@ -113,6 +113,23 @@ homologar no Windows, use `IA__SimulacaoLocal__Habilitada` em
 `Development`, como no roteiro anterior. O novo modo usa o esquema SQL
 existente.
 
+### Conversa real de texto
+
+A API libera o modo **IA real · OpenAI** no Flutter quando
+`IA__ConversaReal__Habilitada=true` e `OpenAI__ApiKey` está configurada como
+segredo no servidor. A demonstração tem precedência enquanto estiver ativa.
+Ao decidir usar a OpenAI em produção, defina
+`IA__DemonstracaoProducao__Habilitada=false` e reinicie a API com a configuração
+de conversa real.
+
+O modo real usa os modelos e créditos do plano existentes no banco. O chat
+real recebe texto. A opção de anexar imagem ou PDF aparece nos modos de
+simulação e demonstração.
+
+O cliente consulta o modo ao abrir a conversa e informa o modo esperado no
+envio e na regeneração. Se o servidor trocar de modo, ele pede que o usuário
+revise a conversa antes de reenviar. O envio real fica desativado por padrão.
+
 ### Flutter Web e API no mesmo endereço
 
 Gere o Web com `flutter build web`, sem definir `PARALLELME_API_BASE_URL`.
