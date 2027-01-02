@@ -1,5 +1,16 @@
 part of 'arquivos_realidade.dart';
 
+Map<String, String> _parametrosPeriodoArquivos(DateTimeRange? periodo) => {
+  if (periodo != null) ...{
+    'desde': periodo.start.toUtc().toIso8601String(),
+    'antesDe': DateTime(
+      periodo.end.year,
+      periodo.end.month,
+      periodo.end.day + 1,
+    ).toUtc().toIso8601String(),
+  },
+};
+
 String _rotuloPeriodoArquivos(BuildContext context, DateTimeRange periodo) {
   final calendario = MaterialLocalizations.of(context);
   return '${calendario.formatCompactDate(periodo.start)} a '

@@ -19,8 +19,12 @@ internal sealed class SegurancaVida(ParallelMeDbContext db) {
              p.Papel == PapelParticipanteVidaEnum.Editor ||
              p.Papel == PapelParticipanteVidaEnum.Leitor));
 
-    internal IQueryable<Vida> VidasAcessiveis(Guid usuario, Guid vida) =>
-        db.Vidas.AsNoTracking().Where(v => v.VidaId == vida && v.StatusVida == StatusVidaEnum.Ativa &&
-            Elegiveis(usuario).Any() && Participantes(usuario, vida).Any());
+    internal IQueryable<Vida> VidasAcessiveis(Guid usuario, Guid vida)
+    {
+        var elegiveis = Elegiveis(usuario);
+        var participantes = Participantes(usuario, vida);
+        return db.Vidas.AsNoTracking().Where(v => v.VidaId == vida && v.StatusVida == StatusVidaEnum.Ativa &&
+            elegiveis.Any() && participantes.Any());
+    }
 
 }

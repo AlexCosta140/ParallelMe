@@ -29,31 +29,45 @@ class NotificacoesPainel extends StatefulWidget {
 
 class _NotificacoesPainelState extends State<NotificacoesPainel> {
   _Filtro _filtro = _Filtro.caixa;
+  Dados? _categoria;
+  bool _prioritarias = false;
+  bool _agrupar = true;
   int _versao = 0;
   bool _ocupado = false;
   late Future<Dados> _total = _contar();
+  late Future<List<Dados>> _categorias = _listarCategorias();
+
+  Map<String, String> get _filtros => {
+    'somenteNaoLidas': '${_filtro == _Filtro.novas}',
+    'arquivadas': '${_filtro == _Filtro.arquivo}',
+    'prioritarias': '$_prioritarias',
+  };
 
   Future<Dados> _contar() => widget.api.obter('$_rota/nao-lidas/total');
+
+  Future<List<Dados>> _listarCategorias() => widget.api.listar(
+    Uri(path: '$_rota/categorias', queryParameters: _filtros).toString(),
+  );
+
+  void _alterarFiltro(_Filtro filtro, bool prioritarias) {
+    if (_filtro == filtro && _prioritarias == prioritarias) return;
+    setState(() {
+      _filtro = filtro;
+      _prioritarias = prioritarias;
+      _categoria = null;
+      _categorias = _listarCategorias();
+    });
+  }
 
   void _atualizar() => setState(() {
     _versao++;
     _total = _contar();
+    _categorias = _listarCategorias();
   });
-
-  Future<void> _abrirPrioritarias() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => _AlertasPrioritariosTela(api: widget.api),
-      ),
-    );
-    if (mounted) _atualizar();
-  }
 
   Future<void> _abrirPreferencias() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CanaisUsuarioTela(api: widget.api),
-      ),
+      MaterialPageRoute(builder: (_) => CanaisUsuarioTela(api: widget.api)),
     );
     if (mounted) _atualizar();
   }
@@ -61,10 +75,17 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
   Future<void> _marcarTodas() async {
     if (_ocupado) return;
     final ate = DateTime.now().toUtc().toIso8601String();
+    final categoria = _categoria;
+    final prioritarias = _prioritarias;
     final confirmou = await revisarAcao(
       context,
       titulo: 'Revisar leitura em lote',
-      item: 'Notificações recebidas até este momento',
+      item: [
+        prioritarias
+            ? 'Alertas prioritários'
+            : 'Notificações da caixa de entrada',
+        if (categoria != null) categoria['nome'] as String,
+      ].join(' · '),
       efeito: 'Essas notificações sairão da lista de não lidas e continuarão disponíveis na caixa de entrada.',
       confirmar: 'Marcar como lidas',
       icone: Icons.done_all_rounded,
@@ -75,15 +96,21 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
     try {
       await widget.api.gravar(
         'PUT',
-        '$_rota/lidas?ate=${Uri.encodeQueryComponent(ate)}',
+        Uri(
+          path: '$_rota/lidas',
+          queryParameters: {
+            'ate': ate,
+            if (categoria != null) 'categoria': categoria['codigo'] as String,
+            if (prioritarias) 'prioritarias': 'true',
+          },
+        ).toString(),
         {},
       );
       if (mounted) _atualizar();
     } catch (erro) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(erroVisivel(erro))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(erroVisivel(erro))));
       }
     } finally {
       if (mounted) setState(() => _ocupado = false);
@@ -99,14 +126,70 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
     if (mounted) _atualizar();
   }
 
+  Widget _seletorCategoria() => FutureBuilder<List<Dados>>(
+    future: _categorias,
+    builder: (context, estado) {
+      if (estado.connectionState != ConnectionState.done) {
+        return const SizedBox.shrink();
+      }
+      if (estado.hasError) {
+        return const Text('Categorias indisponíveis nesta consulta.');
+      }
+      final categorias = <String, Dados>{
+        if (_categoria case final Dados selecionada)
+          selecionada['codigo'] as String: selecionada,
+        for (final item in estado.data ?? const <Dados>[])
+          item['codigo'] as String: item,
+      };
+      if (categorias.isEmpty) return const SizedBox.shrink();
+      final selecionada = _categoria?['codigo'] as String?;
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SizedBox(
+          width: 360,
+          child: DropdownButtonFormField<String>(
+            key: ValueKey(selecionada),
+            initialValue: selecionada ?? '',
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Categoria'),
+            items: [
+              const DropdownMenuItem(
+                value: '',
+                child: Text('Todas as categorias'),
+              ),
+              for (final item in categorias.values)
+                DropdownMenuItem(
+                  value: item['codigo'] as String,
+                  child: Text(
+                    item['nome'] as String,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (codigo) =>
+                setState(() => _categoria = categorias[codigo]),
+          ),
+        ),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) => ListaPaginada(
     api: widget.api,
-    rota:
-        '$_rota?somenteNaoLidas=${_filtro == _Filtro.novas}'
-        '&arquivadas=${_filtro == _Filtro.arquivo}',
+    rota: Uri(
+      path: _rota,
+      queryParameters: {
+        ..._filtros,
+        'agruparPorCategoria': '$_agrupar',
+        if (_categoria case final Dados categoria)
+          'categoria': categoria['codigo'] as String,
+      },
+    ).toString(),
     versao: _versao,
-    vazia: _filtro.vazia,
+    vazia: _prioritarias || _categoria != null
+        ? 'Nenhuma notificação corresponde aos filtros.'
+        : _filtro.vazia,
     cabecalho: [
       PainelCosmos(
         child: Column(
@@ -135,19 +218,32 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
                   ChoiceChip(
                     label: Text(filtro.titulo),
                     selected: _filtro == filtro,
-                    onSelected: (_) => setState(() => _filtro = filtro),
+                    onSelected: (_) => _alterarFiltro(filtro, _prioritarias),
                   ),
               ],
             ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
-                TextButton.icon(
-                  onPressed: _abrirPrioritarias,
-                  icon: const Icon(Icons.priority_high_rounded),
-                  label: const Text('Alertas prioritários'),
+                FilterChip(
+                  label: const Text('Só prioritárias'),
+                  selected: _prioritarias,
+                  onSelected: (valor) => _alterarFiltro(_filtro, valor),
                 ),
+                FilterChip(
+                  label: const Text('Agrupar por categoria'),
+                  selected: _agrupar,
+                  onSelected: (valor) => setState(() => _agrupar = valor),
+                ),
+              ],
+            ),
+            _seletorCategoria(),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
                 if (_filtro != _Filtro.arquivo)
                   TextButton.icon(
                     onPressed: _ocupado ? null : _marcarTodas,
@@ -182,11 +278,28 @@ class _NotificacoesPainelState extends State<NotificacoesPainel> {
     ],
     montar: (itens) => Column(
       children: [
-        for (final item in itens)
+        for (var i = 0; i < itens.length; i++) ...[
+          if (_agrupar &&
+              (i == 0 || itens[i]['categoria'] != itens[i - 1]['categoria']))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    itens[i]['nomeCategoria'] as String? ??
+                        'Outras notificações',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ),
+            ),
           _NotificacaoCartao(
-            item: item,
-            abrir: () => _abrir(item['notificacaoId'] as String),
+            item: itens[i],
+            abrir: () => _abrir(itens[i]['notificacaoId'] as String),
           ),
+        ],
       ],
     ),
   );
@@ -209,14 +322,22 @@ class _NotificacaoCartao extends StatelessWidget {
     return Card(
       child: ListTile(
         leading: Icon(
-          lida ? Icons.notifications_none_rounded : Icons.notifications_active_outlined,
-          color: ciano,
+          lida
+              ? Icons.notifications_none_rounded
+              : Icons.notifications_active_outlined,
+          color: switch (item['prioridade']) {
+            'CRITICA' => Theme.of(context).colorScheme.error,
+            'ALTA' => ambarMissao,
+            _ => ciano,
+          },
           semanticLabel: lida ? 'Lida' : 'Não lida',
         ),
         title: Text(item['titulo'] as String),
         subtitle: Text(
-          [if (prioridade != null) prioridade, item['mensagem'] as String]
-              .join(' · '),
+          [
+            if (prioridade != null) prioridade,
+            item['mensagem'] as String,
+          ].join(' · '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -225,74 +346,6 @@ class _NotificacaoCartao extends StatelessWidget {
       ),
     );
   }
-}
-
-class _AlertasPrioritariosTela extends StatefulWidget {
-  const _AlertasPrioritariosTela({required this.api});
-
-  final ParallelMeApi api;
-
-  @override
-  State<_AlertasPrioritariosTela> createState() =>
-      _AlertasPrioritariosTelaState();
-}
-
-class _AlertasPrioritariosTelaState extends State<_AlertasPrioritariosTela> {
-  bool _somenteNaoLidas = true;
-  int _versao = 0;
-
-  void _atualizar() => setState(() => _versao++);
-
-  Future<void> _abrir(String id) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => _Detalhe(api: widget.api, id: id)),
-    );
-    if (mounted) _atualizar();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Alertas prioritários'),
-      actions: [
-        IconButton(
-          onPressed: _atualizar,
-          tooltip: 'Atualizar alertas',
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: ListaPaginada(
-      api: widget.api,
-      rota: '$_rota?prioritarias=true&somenteNaoLidas=$_somenteNaoLidas',
-      versao: _versao,
-      vazia: _somenteNaoLidas
-          ? 'Nenhum alerta prioritário por ler.'
-          : 'Nenhum alerta prioritário na caixa de entrada.',
-      cabecalho: [
-        const PainelCosmos(
-          child: Text('Alertas de prioridade alta ou crítica na sua caixa de entrada.'),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilterChip(
-            label: const Text('Somente não lidos'),
-            selected: _somenteNaoLidas,
-            onSelected: (valor) => setState(() => _somenteNaoLidas = valor),
-          ),
-        ),
-      ],
-      montar: (itens) => Column(
-        children: [
-          for (final item in itens)
-            _NotificacaoCartao(
-              item: item,
-              abrir: () => _abrir(item['notificacaoId'] as String),
-            ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _Detalhe extends StatefulWidget {
@@ -515,10 +568,10 @@ class _AlertasEmailState extends State<_AlertasEmail> {
       recarregar: () => setState(() => _dados = _consultar()),
       montar: (dados) {
         final inscrito = dados.any(
-              (preferencia) => preferencia['inscrito'] == true,
+          (preferencia) => preferencia['inscrito'] == true,
         );
         final habilitado = dados.any(
-              (preferencia) => preferencia['habilitadoNoSistema'] == true,
+          (preferencia) => preferencia['habilitadoNoSistema'] == true,
         );
         return ColunaCentral(
           largura: 760,
@@ -615,5 +668,3 @@ class _AlertasEmailState extends State<_AlertasEmail> {
 //     ),
 //   );
 // }
-
-

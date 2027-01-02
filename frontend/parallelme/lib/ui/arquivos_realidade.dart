@@ -18,6 +18,7 @@ import 'reprodutor_web_indisponivel.dart'
 part 'acervo_multiverso.dart';
 part 'periodo_arquivos.dart';
 part 'galeria_historia.dart';
+part 'galeria_arquivos.dart';
 part 'reproducao_anexo.dart';
 
 class ArquivosRealidadeTela extends StatefulWidget {
@@ -29,6 +30,7 @@ class ArquivosRealidadeTela extends StatefulWidget {
     this.gerenciaAnexos = false,
     this.nome,
     this.categoria,
+    this.periodo,
   });
 
   final ParallelMeApi api;
@@ -37,6 +39,7 @@ class ArquivosRealidadeTela extends StatefulWidget {
   final bool gerenciaAnexos;
   final String? nome;
   final String? categoria;
+  final DateTimeRange? periodo;
 
   @override
   State<ArquivosRealidadeTela> createState() => _ArquivosRealidadeTelaState();
@@ -44,11 +47,42 @@ class ArquivosRealidadeTela extends StatefulWidget {
 
 class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   int _versao = 0;
-  DateTimeRange? _periodo;
+  bool _grade = true;
+  late String _nome = widget.nome?.trim() ?? '';
+  late _CategoriaAcervo _formato = _CategoriaAcervo.values.firstWhere(
+    (formato) => formato.name == widget.categoria,
+    orElse: () => _CategoriaAcervo.todas,
+  );
+  late DateTimeRange? _periodo = widget.periodo;
+  String _categoriaHistoria = '';
+  late Future<List<Dados>> _categorias = _carregarCategorias();
+
+  Future<List<Dados>> _carregarCategorias() =>
+      widget.api.listar('${widget.rotaVida}/arquivos/categorias');
+
+  bool get _filtrado =>
+      _nome.isNotEmpty ||
+      _formato != _CategoriaAcervo.todas ||
+      _periodo != null ||
+      _categoriaHistoria.isNotEmpty;
+
+  void _limpar() => setState(() {
+    _nome = '';
+    _formato = _CategoriaAcervo.todas;
+    _periodo = null;
+    _categoriaHistoria = '';
+  });
+
+  void _atualizar() => setState(() {
+    _versao++;
+    if (widget.historiaId == null) _categorias = _carregarCategorias();
+  });
 
   Future<void> _filtrarPeriodo() async {
     final periodo = await Navigator.of(context).push<DateTimeRange>(
-      MaterialPageRoute(builder: (_) => _PeriodoArquivosTela(periodo: _periodo)),
+      MaterialPageRoute(
+        builder: (_) => _PeriodoArquivosTela(periodo: _periodo),
+      ),
     );
     if (!mounted || periodo == null) return;
     setState(() => _periodo = periodo);
@@ -57,7 +91,7 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
   Future<void> _abrir(Widget tela) async {
     await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => tela));
-    if (mounted) setState(() => _versao++);
+    if (mounted) _atualizar();
   }
 
   @override
@@ -74,9 +108,11 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Filtrar por data de envio',
-            icon: const Icon(Icons.date_range_outlined),
-            onPressed: _filtrarPeriodo,
+            tooltip: _grade ? 'Ver como lista' : 'Ver como galeria',
+            icon: Icon(
+              _grade ? Icons.view_list_outlined : Icons.grid_view_rounded,
+            ),
+            onPressed: () => setState(() => _grade = !_grade),
           ),
           if (rotaHistoria != null)
             IconButton(
@@ -107,7 +143,7 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
             ),
           IconButton(
             tooltip: 'Atualizar arquivos',
-            onPressed: () => setState(() => _versao++),
+            onPressed: _atualizar,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -117,64 +153,50 @@ class _ArquivosRealidadeTelaState extends State<ArquivosRealidadeTela> {
         rota: Uri(
           path: '${widget.rotaVida}/arquivos',
           queryParameters: {
-            if (_periodo case final DateTimeRange periodo) ...{
-              'desde': periodo.start.toUtc().toIso8601String(),
-              'antesDe': DateTime(
-                periodo.end.year,
-                periodo.end.month,
-                periodo.end.day + 1,
-              ).toUtc().toIso8601String(),
-            },
+            ..._parametrosPeriodoArquivos(_periodo),
             if (historia != null) 'historiaId': historia,
-            if (widget.nome case final String nome) 'nome': nome,
-            if (widget.categoria case final String categoria) 'categoria': categoria,
+            if (_nome.isNotEmpty) 'nome': _nome,
+            if (_formato != _CategoriaAcervo.todas) 'categoria': _formato.name,
+            if (_categoriaHistoria == _semCategoriaHistoria)
+              'semCategoria': 'true'
+            else if (_categoriaHistoria.isNotEmpty)
+              'categoriaHistoriaId': _categoriaHistoria,
           },
         ).toString(),
         versao: _versao,
         tamanhoPagina: 20,
-        vazia: 'Nenhum arquivo disponível.',
+        vazia: _filtrado
+            ? 'Nenhum arquivo corresponde aos filtros.'
+            : 'Nenhum arquivo disponível.',
         cabecalho: [
-          if (_periodo case final DateTimeRange periodo)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: InputChip(
-                label: Text(_rotuloPeriodoArquivos(context, periodo)),
-                deleteButtonTooltipMessage: 'Limpar filtro de data',
-                onDeleted: () => setState(() => _periodo = null),
-              ),
-            ),
+          _FiltrosGaleria(
+            formato: _formato,
+            categorias: historia == null ? _categorias : null,
+            categoriaHistoria: _categoriaHistoria,
+            periodo: _periodo,
+            nome: _nome,
+            filtrarPeriodo: _filtrarPeriodo,
+            limpar: _filtrado ? _limpar : null,
+            trocarFormato: (formato) => setState(() => _formato = formato),
+            trocarCategoria: (categoria) =>
+                setState(() => _categoriaHistoria = categoria),
+            removerPeriodo: () => setState(() => _periodo = null),
+            removerNome: () => setState(() => _nome = ''),
+          ),
+          const SizedBox(height: 12),
         ],
-        montar: (arquivos) => Column(
-          children: [
-            for (final arquivo in arquivos)
-              Card(
-                child: ListTile(
-                  leading: Icon(
-                    arquivo['capa'] == true
-                        ? Icons.image_outlined
-                        : Icons.attach_file_rounded,
-                    color: ciano,
-                  ),
-                  title: Text(arquivo['nomeOriginal'] as String),
-                  subtitle: Text(
-                    [
-                      if (historia == null) arquivo['historia'] as String,
-                      if (arquivo['capa'] == true) 'Capa',
-                      formatarBytes(arquivo['tamanhoBytes'] as num),
-                    ].join(' · '),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _abrir(
-                    _ArquivoDetalhe(
-                      api: widget.api,
-                      rotaVida: widget.rotaVida,
-                      arquivo: arquivo,
-                      rotaAnexos: anexos,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        montar: (arquivos) => _GaleriaArquivos(
+          arquivos: arquivos,
+          grade: _grade,
+          mostrarHistoria: historia == null,
+          abrir: (arquivo) => _abrir(
+            _ArquivoDetalhe(
+              api: widget.api,
+              rotaVida: widget.rotaVida,
+              arquivo: arquivo,
+              rotaAnexos: anexos,
+            ),
+          ),
         ),
       ),
     );
@@ -342,6 +364,9 @@ class _ArquivoDetalheState extends State<_ArquivoDetalhe> {
                   "Tamanho · ${formatarBytes(arquivo['tamanhoBytes'] as num)}",
                 ),
                 Text("Formato · ${arquivo['tipoMime']}"),
+                if (arquivo['nomeCategoriaHistoria']
+                    case final String categoria)
+                  Text('Categoria da história · $categoria'),
                 Text(
                   "Enviado em ${horarioFormatado(context, arquivo['dataUpload'] as String)}",
                 ),
@@ -518,7 +543,10 @@ class _EnviarAnexoState extends State<_EnviarAnexo> {
       titulo: 'Envio do anexo registrado',
       resumo: 'Consulte os arquivos da história para acompanhar a disponibilidade do anexo.',
       voltar: 'Ver arquivos da história',
-      detalhes: [('Arquivo', arquivo.name), ('Tamanho', formatarBytes(bytes.length))],
+      detalhes: [
+        ('Arquivo', arquivo.name),
+        ('Tamanho', formatarBytes(bytes.length)),
+      ],
     );
     if (mounted) Navigator.of(context).pop(true);
   });
@@ -605,11 +633,8 @@ class _LixeiraAnexosState extends State<_LixeiraAnexos> {
   Future<void> _abrir(Dados item) async {
     final restaurou = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => _RecuperarAnexoTela(
-          api: widget.api,
-          rota: widget.rota,
-          item: item,
-        ),
+        builder: (_) =>
+            _RecuperarAnexoTela(api: widget.api, rota: widget.rota, item: item),
       ),
     );
     if (restaurou == true && mounted) setState(() => _versao++);
@@ -684,15 +709,15 @@ class _RecuperarAnexoTelaState extends State<_RecuperarAnexoTela> {
         {},
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Anexo restaurado.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Anexo restaurado.')));
       Navigator.of(context).pop(true);
     } catch (erro) {
-      if (mounted) setState(() {
-        _ocupado = false;
-        _erro = erroVisivel(erro);
-      });
+      if (mounted)
+        setState(() {
+          _ocupado = false;
+          _erro = erroVisivel(erro);
+        });
     }
   }
 
@@ -716,8 +741,12 @@ class _RecuperarAnexoTelaState extends State<_RecuperarAnexoTela> {
                   ),
                   const SizedBox(height: 8),
                   Text(formatarBytes(item['tamanhoBytes'] as num)),
-                  Text('Excluído em ${horarioFormatado(context, item['dataExclusao'] as String)}'),
-                  Text('Recuperável até ${horarioFormatado(context, item['dataLimiteRestauracao'] as String)}'),
+                  Text(
+                    'Excluído em ${horarioFormatado(context, item['dataExclusao'] as String)}',
+                  ),
+                  Text(
+                    'Recuperável até ${horarioFormatado(context, item['dataLimiteRestauracao'] as String)}',
+                  ),
                 ],
               ),
             ),
@@ -726,7 +755,11 @@ class _RecuperarAnexoTelaState extends State<_RecuperarAnexoTela> {
               Aviso(erro, erro: true),
             ],
             const SizedBox(height: 12),
-            AcaoPrincipal('Restaurar anexo', ocupado: _ocupado, acao: _restaurar),
+            AcaoPrincipal(
+              'Restaurar anexo',
+              ocupado: _ocupado,
+              acao: _restaurar,
+            ),
           ],
         ),
       ),
