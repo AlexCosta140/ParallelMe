@@ -736,8 +736,18 @@ class ParallelMeApi extends ChangeNotifier {
         'O status atual da missão não permite esta alteração. Atualize para consultar a situação.',
       'LEMBRETE_DATA_ESTADO_OU_VERSAO_INCOMPATIVEL' =>
         'Confira se a missão está ativa, se o horário é futuro e se o lembrete ainda está pendente. Atualize a lista antes de tentar novamente.',
+      'IA_CHAVE_OPENAI_AUSENTE' =>
+        'Configure a chave da OpenAI no servidor antes de ativar a IA real.',
+      'IA_MODO_PAINEL_INDISPONIVEL' =>
+        'O controle precisa estar instalado e ativo no banco de Produção.',
+      'IA_MODO_APENAS_PRODUCAO' =>
+        'A alteração pelo painel está disponível no ambiente de Produção.',
+      'IA_MODO_INVALIDO' =>
+        'Selecione um modo e revise o motivo da alteração.',
+      'CONVERSA_MODO_ALTERADO' =>
+        'O modo da conversa mudou. Confira o modo atual antes de tentar novamente.',
       'IA_SIMULACAO_LOCAL_DESATIVADA' =>
-        'A simulação precisa ser habilitada no ambiente de desenvolvimento da API.',
+        'As conversas simuladas estão indisponíveis neste momento.',
       'IA_CONFIGURACAO_INVALIDA' =>
         'Confira se o provedor e os modelos estão ativos e se os limites são válidos.',
       'IA_CONFIGURACAO_DESATUALIZADA' =>

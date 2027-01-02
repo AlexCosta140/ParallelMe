@@ -80,6 +80,74 @@ incompleto, use o [diagnóstico SQL](../../database/homologacao/Verificar_Esquem
 para localizar os objetos ausentes. Os objetos de personalidade vêm do
 [script 059](../../database/059_Personalidades_Conversas_IA.sql).
 
+### Modo demonstrativo de IA em produção
+
+O modo demonstrativo é opcional. Ative-o na configuração da API de produção
+com a variável de ambiente `IA__DemonstracaoProducao__Habilitada=true` ou
+acrescente esta seção ao `appsettings.Production.json`:
+
+```json
+{
+  "IA": {
+    "DemonstracaoProducao": {
+      "Habilitada": true
+    }
+  }
+}
+```
+
+Se o arquivo já tem uma seção `IA`, inclua `DemonstracaoProducao` nessa seção.
+Reinicie a API e publique o Flutter desta revisão para exibir **Modo
+demonstrativo** na conversa. Entre com uma conta que tenha uma realidade
+ativa e créditos disponíveis. Envie uma mensagem e reabra a conversa para
+ver a identificação **Demonstração do Eu Paralelo** no histórico.
+
+A API gera as respostas de exemplo e as sugestões de realidade localmente,
+com zero tokens de provedor. O fluxo usa as permissões, os limites, a cota
+de anexos e os créditos de uso do plano que já existem no ParallelMe. Os
+anexos seguem o processamento local já usado pela simulação. A versão
+demonstrativa usa exemplos de conversa, ainda que a mensagem tenha um anexo.
+
+Para desligar, defina a variável como `false` e reinicie a API. Para
+homologar no Windows, use `IA__SimulacaoLocal__Habilitada` em
+`Development`, como no roteiro anterior. O novo modo usa o esquema SQL
+existente.
+
+### Conversa real de texto
+
+A API libera o modo **IA real · OpenAI** no Flutter quando
+`IA__ConversaReal__Habilitada=true` e `OpenAI__ApiKey` está configurada como
+segredo no servidor. A demonstração tem precedência enquanto estiver ativa.
+Ao decidir usar a OpenAI em produção, defina
+`IA__DemonstracaoProducao__Habilitada=false` e reinicie a API com a configuração
+de conversa real.
+
+O modo real usa os modelos e créditos do plano existentes no banco. O chat
+real recebe texto. A opção de anexar imagem ou PDF aparece nos modos de
+simulação e demonstração.
+
+O cliente consulta o modo ao abrir a conversa e informa o modo esperado no
+envio e na regeneração. Se o servidor trocar de modo, ele pede que o usuário
+revise a conversa antes de reenviar. O envio real fica desativado por padrão.
+
+### Modo de IA pelo painel administrativo
+
+Aplique `database/127_Modo_Conversas_IA_Painel.sql` uma vez em cada banco de
+destino. O script cadastra a permissão `IA.GERIR_MODO_CONVERSA` e a concede ao
+perfil ativo `ADMIN_GERAL`, quando esse perfil existe na instalação.
+
+Em Produção, abra **Minha conta → Painel administrativo → Modo da IA das
+conversas**. A tela mostra o modo efetivo, a origem da configuração e se a
+chave da OpenAI está configurada. Use **Alterar modo da IA** para escolher
+**Desativada**, **Demonstração** ou **IA real** e registrar o motivo.
+
+Após a primeira alteração pelo painel, a API lê a escolha do banco nos
+próximos envios. Até lá, usa a configuração do servidor. A troca pelo painel
+também vale para a criação assistida e para a geração de texto do assistente
+de suporte, quando ele estiver habilitado. Para liberar **IA real**, mantenha
+`OpenAI__ApiKey` configurada no servidor. A seleção de **IA real** permite
+chamadas faturáveis à OpenAI. Em `Development`, vale a configuração local.
+
 ### Flutter Web e API no mesmo endereço
 
 Gere o Web com `flutter build web`, sem definir `PARALLELME_API_BASE_URL`.

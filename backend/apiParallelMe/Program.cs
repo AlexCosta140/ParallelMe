@@ -48,19 +48,16 @@ builder.Services.AddHealthChecks()
 builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
-var simularIa = builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada");
 builder.Services.RemoveAll<IProvedorConversas>();
-builder.Services.AddScoped<IProvedorConversas>(services =>
-{
-    var simulacao = services.GetRequiredService<ConfiguracaoSimulacaoIa>();
-    return simulacao.Habilitada
-        ? new ProvedorConversasSimulado(simulacao.Atraso, simulacao.Falhar)
-        : ActivatorUtilities.CreateInstance<OpenAiConversas>(services);
-});
+builder.Services.AddScoped<ModoConversa>();
+builder.Services.AddScoped<OpenAiConversas>();
+builder.Services.AddScoped<IProvedorConversas, ProvedorConversasConfiguravel>();
 builder.Services.AddSingleton(services => ConfiguracaoSimulacaoIa.Ler(
     services.GetRequiredService<IConfiguration>(), services.GetRequiredService<IHostEnvironment>()));
 
-if (simularIa || !string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
+if (builder.Environment.IsProduction() ||
+    builder.Configuration.GetValue<bool>("IA:SimulacaoLocal:Habilitada") ||
+    !string.IsNullOrWhiteSpace(builder.Configuration["OpenAI:ApiKey"]) ||
     builder.Configuration.GetValue<bool>("OpenAI:ProcessarReservasVencidas"))
     builder.Services.AddHostedService<GeracoesVencidasWorker>();
 if (builder.Configuration.GetValue("Armazenamento:ProcessarExpurgoAnexos", true))

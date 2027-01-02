@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/parallelme_api.dart';
 import 'cosmos.dart';
 import 'decisoes_ui.dart';
+import 'episodios_realidade.dart';
 import 'preferencias_visuais.dart';
 import 'registros_vida.dart';
 
@@ -18,6 +19,7 @@ class LinhaTempoTela extends StatefulWidget {
     required this.usuarioId,
     required this.editaRegistros,
     required this.inicio,
+    required this.vidaNome,
   });
 
   final ParallelMeApi api;
@@ -25,6 +27,7 @@ class LinhaTempoTela extends StatefulWidget {
   final String usuarioId;
   final bool editaRegistros;
   final Dados inicio;
+  final String vidaNome;
 
   @override
   State<LinhaTempoTela> createState() => _LinhaTempoTelaState();
@@ -214,6 +217,25 @@ class _LinhaTempoTelaState extends State<LinhaTempoTela> {
             rota: '$_rota/marcos',
             versao: _versao,
             vazia: 'Você ainda não registrou marcos pessoais nesta realidade.',
+            cabecalho: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => EpisodiosRealidadeTela(
+                        api: widget.api,
+                        rotaMarcos: '$_rota/marcos',
+                        vidaNome: widget.vidaNome,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.movie_creation_outlined),
+                  label: const Text('Criar episódio'),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             montar: (itens) => Column(
               children: [
                 for (final item in itens)

@@ -466,6 +466,7 @@ class _RealidadeTelaState extends State<RealidadeTela> {
                             builder: (_) => LinhaTempoTela(
                               api: widget.api,
                               rotaVida: _rota,
+                              vidaNome: vida['nome'] as String,
                               usuarioId: widget.usuarioId,
                               editaRegistros: edita,
                               inicio: dados,
