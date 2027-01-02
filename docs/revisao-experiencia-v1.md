@@ -38,7 +38,15 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 | Prazos de SLA visíveis ao usuário no detalhe | Revisar no **Extra** junto às regras operacionais do Doc. 05. |
 | Avaliação do atendimento | Antecipada do §9 para a V1. O detalhe oferece avaliação para chamados resolvidos ou encerrados, conforme elegibilidade da API. |
 
-A V1 também antecipa a exportação de conversas para arquivo, com acesso pela sala e pela lista de conversas próprias. Outros recursos já documentados para v2 incluem comunicação social e comentários, pesquisa semântica, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
+A V1 também antecipa a exportação de conversas para arquivo, com acesso pela sala e pela lista de conversas próprias. Outros recursos já documentados para v2 incluem pesquisa semântica, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
+
+## Colaboração privada na V1
+
+- Na realidade, abra **Chat entre participantes**. O chat direto reutiliza a conversa ativa mais recente da dupla naquela realidade. O grupo tem sua própria lista de membros. Quem entra no grupo só recebe mensagens posteriores à entrada.
+- A sala atualiza as mensagens enquanto estiver visível, e o indicador de mensagens não lidas acompanha a leitura entre dispositivos. Na lista de chats, o indicador é atualizado ao voltar da conversa ou ao tocar em **Atualizar chats**.
+- Histórias e memórias compartilhadas oferecem comentários com respostas, edição, exclusão pelo próprio autor e moderação pelo proprietário da realidade. Participantes com papel de leitor podem consultar a discussão.
+- Na homologação, use duas contas para abrir o mesmo chat direto, conferir a contagem de novas mensagens e validar convites e remoções de um grupo. Repita a publicação de um comentário em uma história e em uma memória. Passe cada registro para privado e confira o bloqueio da discussão.
+- Antes de publicar a API, aplique os scripts pendentes na ordem 091 (pré-requisito do chat), 097 (comentários), 101 (chat) e 129 (leitura e reutilização do chat direto). Esse conjunto aceita o banco de produção `db_a0c00f_parallelme` e pode ser reaplicado.
 
 ## Central de Controle na V1
 
