@@ -45,6 +45,18 @@ class Sessao {
   final String acesso;
   final String renovacao;
   final bool exigeTrocaSenha;
+
+  late final String? usuarioId = _lerUsuarioId();
+
+  String? _lerUsuarioId() {
+    try {
+      final corpo = acesso.split('.')[1];
+      final claims = objeto(jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(corpo)))));
+      return claims['sub'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class ParallelMeApi extends ChangeNotifier {
@@ -60,6 +72,7 @@ class ParallelMeApi extends ChangeNotifier {
   int _versaoPreferencias = 0;
 
   bool get autenticado => _sessao != null;
+  String? get usuarioId => _sessao?.usuarioId;
   bool get configurada => _base != null;
   bool get sessaoExpirada => _sessaoExpirada;
   String? get avisoAcesso => _avisoAcesso;

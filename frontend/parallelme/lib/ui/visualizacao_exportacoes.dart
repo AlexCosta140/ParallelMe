@@ -40,6 +40,10 @@ const _categoriasExportacao = {
     Icons.forum_outlined,
     ['conversas', 'chats', 'comentarios', 'avatares'],
   ),
+  'Agenda pessoal': (
+    Icons.calendar_month_outlined,
+    ['agenda-pessoal', 'avisos-vistos-agenda'],
+  ),
   'Decisões e missões': (
     Icons.flag_outlined,
     [

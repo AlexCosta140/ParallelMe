@@ -47,6 +47,7 @@ public static class InfrastructureDependencyInjection
             options.UseSqlServer(connectionString));
         
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        services.AddScoped<AgendaPessoal>();
         services.AddScoped<IFotoPerfil, FotosPerfil>();
         services.AddScoped<ConfirmacaoEmail>();
         services.AddScoped<IAlteracaoEmail, AlteracaoEmail>();

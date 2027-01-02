@@ -253,6 +253,9 @@ public sealed class DesidentificacaoConta(ParallelMeDbContext db, IEncerramentoC
                 DataUltimoAcesso = NULL, FalhasLoginConsecutivas = 0, BloqueadoAte = NULL, DataAlteracao = SYSUTCDATETIME()
             FROM usuarios.Usuarios u WHERE u.UsuarioId = {usuario};
 
+            IF OBJECT_ID(N'usuarios.ItensAgendaPessoal', N'U') IS NOT NULL
+                DELETE usuarios.ItensAgendaPessoal WHERE UsuarioId = {usuario};
+
             DELETE usuarios.FotosPerfil WHERE UsuarioId = {usuario};
             DELETE notificacoes.DispositivosPush WHERE UsuarioId = {usuario};
             DELETE usuarios.IdentidadesExternas WHERE UsuarioId = {usuario};

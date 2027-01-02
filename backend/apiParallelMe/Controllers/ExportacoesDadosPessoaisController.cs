@@ -177,6 +177,14 @@ public sealed class ExportacoesDadosPessoaisController(IExportacoesDadosPessoais
     public Task<IActionResult> Marcos(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
         => Baixar(id, SecaoDadosPessoais.Marcos, pagina, ct);
 
+    [HttpGet("{id:guid}/agenda-pessoal")]
+    public Task<IActionResult> AgendaPessoal(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.AgendaPessoal, pagina, ct);
+
+    [HttpGet("{id:guid}/avisos-vistos-agenda")]
+    public Task<IActionResult> AvisosVistosAgenda(Guid id, [Range(1, 10000)] int pagina = 1, CancellationToken ct = default)
+        => Baixar(id, SecaoDadosPessoais.AvisosVistosAgenda, pagina, ct);
+
     private async Task<IActionResult> Baixar(Guid id, SecaoDadosPessoais secao, int pagina, CancellationToken ct)
     {
         if (!Identificar(out var usuario, out var sessao))
