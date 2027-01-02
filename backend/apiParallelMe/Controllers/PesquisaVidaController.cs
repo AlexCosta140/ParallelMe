@@ -1,7 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ParallelMe.Application.Abstractions.IA;
+using ParallelMe.Application.Services.Vidas;
+using ParallelMe.Infrastructure.Repositories.Vidas;
 
 namespace apiParallelMe.Controllers;
 
@@ -9,8 +12,27 @@ namespace apiParallelMe.Controllers;
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/vidas/{vidaId:guid}/pesquisa")]
-public sealed class PesquisaVidaController(IConversasVida pesquisa) : ControllerBase
+public sealed class PesquisaVidaController(IConversasVida pesquisa, PesquisaHistoricoVida historico,
+    TimeProvider relogio) : ControllerBase
 {
+    [HttpPost("linguagem-natural")]
+    [EnableRateLimiting("PesquisaHistoricoVida")]
+    public async Task<IActionResult> Perguntar(Guid vidaId, PerguntaHistorico entrada, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var usuario) || usuario == Guid.Empty)
+            return Unauthorized();
+
+        var agora = relogio.GetUtcNow();
+        var hojeUtc = DateOnly.FromDateTime(agora.UtcDateTime);
+        var hoje = entrada.HojeLocal is { } local && Math.Abs(local.DayNumber - hojeUtc.DayNumber) <= 1
+            ? local : DateOnly.FromDateTime(agora.UtcDateTime.AddHours(-3));
+        if (InterpretadorPesquisaVida.Interpretar(entrada.Pergunta, hoje) is not { } consulta)
+            return BadRequest(new { mensagem = "Inclua um assunto ou um período válido. Exemplo: O que registrei sobre viagens em 2024?" });
+
+        var resultado = await historico.BuscarAsync(usuario, vidaId, consulta, entrada.Pagina, ct);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
+
     [HttpGet("resumo")]
     public async Task<IActionResult> Resumo(Guid vidaId, [FromQuery] Filtros filtros, CancellationToken ct)
     {
@@ -62,6 +84,11 @@ public sealed class PesquisaVidaController(IConversasVida pesquisa) : Controller
             filtros.De, filtros.Ate, filtros.Pagina, ct, tipo, filtros.Visibilidade);
         return resultado is null ? NotFound() : Ok(resultado);
     }
+
+    public sealed record PerguntaHistorico(
+        [Required, StringLength(280, MinimumLength = 2)] string Pergunta,
+        DateOnly? HojeLocal,
+        [Range(1, 10000)] int Pagina = 1);
 
     public sealed class Filtros
     {
