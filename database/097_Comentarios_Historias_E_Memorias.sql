@@ -2,7 +2,7 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET QUOTED_IDENTIFIER ON;
 
-IF DB_NAME() NOT IN (N'ParallelMe_Dev', N'ParallelMe_Test', N'ParallelMe')
+IF DB_NAME() NOT IN (N'ParallelMe_Dev', N'ParallelMe_Test', N'ParallelMe', N'db_a0c00f_parallelme')
     THROW 51000, N'Selecione um banco do ParallelMe.', 1;
 IF @@TRANCOUNT <> 0
     THROW 51001, N'Execute fora de uma transação existente.', 1;

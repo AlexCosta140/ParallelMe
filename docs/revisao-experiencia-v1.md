@@ -46,7 +46,7 @@ A V1 também antecipa a exportação de conversas para arquivo, com acesso pela 
 - A sala atualiza as mensagens enquanto estiver visível, e o indicador de mensagens não lidas acompanha a leitura entre dispositivos. Na lista de chats, o indicador é atualizado ao voltar da conversa ou ao tocar em **Atualizar chats**.
 - Histórias e memórias compartilhadas oferecem comentários com respostas, edição, exclusão pelo próprio autor e moderação pelo proprietário da realidade. Participantes com papel de leitor podem consultar a discussão.
 - Na homologação, use duas contas para abrir o mesmo chat direto, conferir a contagem de novas mensagens e validar convites e remoções de um grupo. Repita a publicação de um comentário em uma história e em uma memória. Passe cada registro para privado e confira o bloqueio da discussão.
-- Aplique o script `database/129_Colaboracao_Privada.sql` antes de publicar a API. A atualização pressupõe os scripts 097 e 101 já aplicados no ambiente. O script 129 pode ser reaplicado.
+- Antes de publicar a API, aplique os scripts pendentes na ordem 091 (pré-requisito do chat), 097 (comentários), 101 (chat) e 129 (leitura e reutilização do chat direto). Esse conjunto aceita o banco de produção `db_a0c00f_parallelme` e pode ser reaplicado.
 
 ## Central de Controle na V1
 
