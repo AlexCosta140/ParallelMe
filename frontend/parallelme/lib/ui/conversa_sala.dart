@@ -343,21 +343,27 @@ class _ConversaSalaState extends State<ConversaSala> {
     if (!vozConversaDisponivel || !_podeEnviar || !_livre || _selecionandoAnexo) {
       return;
     }
+    final modoDaSessao = _modoGeracao;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => VozConversaTela(
-          modo: _modoGeracao.rotulo,
-          responder: _responderVoz,
+          modo: modoDaSessao.rotulo,
+          responder: (texto) => _responderVoz(texto, modoDaSessao),
         ),
       ),
     );
   }
 
-  Future<String> _responderVoz(String texto) async {
+  Future<String> _responderVoz(String texto, _ModoGeracao modoDaSessao) async {
     if (!mounted || !_podeEnviar || !_livre) {
       throw const ApiFalha('Volte ao chat para conferir o modo e o envio pendente.');
     }
-    final pedido = _Pedido(modo: _modoGeracao, texto: texto, voz: true);
+    if (_modoGeracao != modoDaSessao) {
+      throw const ApiFalha(
+        'O modo da conversa mudou. Volte ao chat e abra a conversa por voz novamente.',
+      );
+    }
+    final pedido = _Pedido(modo: modoDaSessao, texto: texto, voz: true);
     await _executar(pedido);
     final resposta = pedido.resposta;
     if (resposta != null && resposta.trim().isNotEmpty) return resposta;

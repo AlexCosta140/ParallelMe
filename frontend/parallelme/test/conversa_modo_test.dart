@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parallelme/api/parallelme_api.dart';
 import 'package:parallelme/ui/conversa_sala.dart';
@@ -120,6 +121,58 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.envios.length, 2);
+    expect(api.envios.last['modoGeracao'], 'REAL');
+    expect(api.envios.last['somenteSimulacao'], isFalse);
+  });
+
+  testWidgets('voz pede revisão antes de enviar no novo modo', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const voz = MethodChannel('flutter_tts');
+    final mensageiro =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    mensageiro.setMockMethodCallHandler(voz, (_) async => 1);
+    addTearDown(() => mensageiro.setMockMethodCallHandler(voz, null));
+
+    Future<void> abrirVoz() async {
+      await tester.tap(find.text('Conversar por voz'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> enviarVoz(String texto) async {
+      await tester.enterText(find.byType(TextField), texto);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enviar texto'));
+      await tester.pumpAndSettle();
+    }
+
+    final api = _ApiChat('DEMONSTRACAO');
+    await _abrir(tester, api);
+    await abrirVoz();
+    expect(find.text('Modo demonstrativo'), findsOneWidget);
+    api.modo = 'REAL';
+
+    await enviarVoz('Primeiro texto por voz');
+    expect(api.envios.single['modoGeracao'], 'DEMONSTRACAO');
+
+    await enviarVoz('Tentar novamente nesta tela');
+    expect(api.envios, hasLength(1));
+    expect(
+      find.text(
+        'O modo da conversa mudou. Volte ao chat e abra a conversa por voz novamente.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('IA real · OpenAI'), findsOneWidget);
+    await abrirVoz();
+    expect(find.text('IA real · OpenAI'), findsOneWidget);
+    await enviarVoz('Enviar depois de revisar o modo');
+    expect(api.envios, hasLength(2));
     expect(api.envios.last['modoGeracao'], 'REAL');
     expect(api.envios.last['somenteSimulacao'], isFalse);
   });
