@@ -10,8 +10,8 @@ namespace ParallelMe.Infrastructure.Repositories.Vidas;
 public enum ResultadoChat { Sucesso, NaoEncontrado, Proibido, ParticipantesInvalidos, Conflito }
 
 public sealed record ChatVida(Guid ChatId, string Tipo, string? Titulo, DateTimeOffset AtividadeEm,
-    Guid? AdministradorId, int TotalMembros, string? InterlocutorNome);
-public sealed record DetalheChatVida(ChatVida Chat, List<Guid> Membros);
+    Guid? AdministradorId, int TotalMembros, string? InterlocutorNome, int NaoLidas);
+public sealed record DetalheChatVida(ChatVida Chat, List<Guid> Membros, long AposMensagemId);
 public sealed record MensagemChatVida(long MensagemId, Guid AutorId, string Texto, DateTimeOffset EnviadaEm);
 
 public sealed class ChatsVida(ParallelMeDbContext db)
@@ -21,6 +21,7 @@ public sealed class ChatsVida(ParallelMeDbContext db)
     private SegurancaVida Seguranca => new(db);
     private sealed record Membro(Guid UsuarioId, DateTime EntradaNaVida);
     private sealed record Criacao(Guid ChatId, byte[] HashPedido);
+    private sealed record MembroAtual(Guid UsuarioId, long AposMensagemId);
 
     public async Task<List<ChatVida>?> ListarAsync(Guid usuario, Guid vida, int pagina, CancellationToken ct)
     {
@@ -36,28 +37,53 @@ public sealed class ChatsVida(ParallelMeDbContext db)
         var registro = await Acessiveis(usuario, vida).SingleOrDefaultAsync(c => c.ChatId == chat, ct);
         if (registro is null)
             return null;
-        var membros = await db.Database.SqlQuery<Guid>($"""
-            SELECT UsuarioId AS [Value] FROM vidas.MembrosChatVidaAtuais WHERE ChatId = {chat}
-            """).OrderBy(id => id).ToListAsync(ct);
+        var membros = await db.Database.SqlQuery<MembroAtual>($"""
+            SELECT UsuarioId, AposMensagemId FROM vidas.MembrosChatVidaAtuais WHERE ChatId = {chat}
+            """).OrderBy(m => m.UsuarioId).ToListAsync(ct);
         await tx.CommitAsync(ct);
-        return new(registro, membros);
+        return new(registro, membros.Select(m => m.UsuarioId).ToList(), membros.Single(m => m.UsuarioId == usuario).AposMensagemId);
     }
 
-    public async Task<List<MensagemChatVida>?> MensagensAsync(Guid usuario, Guid vida, Guid chat, long? antesDe, CancellationToken ct)
+    public async Task<List<MensagemChatVida>?> MensagensAsync(Guid usuario, Guid vida, Guid chat, long? antesDe, long? depoisDe, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var acessivel = Acessiveis(usuario, vida).Where(c => c.ChatId == chat);
         if (!await acessivel.AnyAsync(ct))
             return null;
-        var mensagens = await db.Database.SqlQuery<MensagemChatVida>($"""
+        var consulta = db.Database.SqlQuery<MensagemChatVida>($"""
             SELECT m.MensagemId, m.AutorId, m.Texto, TODATETIMEOFFSET(m.EnviadaEm, '+00:00') AS EnviadaEm
             FROM vidas.MensagensChatVida m
             JOIN vidas.MembrosChatVidaAtuais v ON v.ChatId = m.ChatId AND v.UsuarioId = {usuario}
             WHERE m.ChatId = {chat} AND m.MensagemId > v.AposMensagemId
-            """).Where(m => (!antesDe.HasValue || m.MensagemId < antesDe) && acessivel.Any())
-            .OrderByDescending(m => m.MensagemId).Take(TamanhoPagina).ToListAsync(ct);
+            """);
+        var ordenadas = depoisDe is long depois
+            ? consulta.Where(m => m.MensagemId > depois).OrderBy(m => m.MensagemId)
+            : consulta.Where(m => !antesDe.HasValue || m.MensagemId < antesDe).OrderByDescending(m => m.MensagemId);
+        var mensagens = await ordenadas.Take(TamanhoPagina).ToListAsync(ct);
         await tx.CommitAsync(ct);
         return mensagens;
+    }
+
+    public async Task<ResultadoChat> MarcarLeituraAsync(Guid usuario, Guid vida, Guid chat, long mensagem, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (!await BloquearAsync(usuario, vida, ct) || !await Acessiveis(usuario, vida).AnyAsync(c => c.ChatId == chat, ct))
+            return ResultadoChat.NaoEncontrado;
+
+        var atualizadas = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE membro
+            SET UltimaMensagemLidaId = CASE WHEN membro.UltimaMensagemLidaId < {mensagem}
+                THEN {mensagem} ELSE membro.UltimaMensagemLidaId END
+            FROM vidas.MembrosChatVida membro
+            JOIN vidas.MembrosChatVidaAtuais atual ON atual.MembroId = membro.MembroId
+            JOIN vidas.MensagensChatVida m ON m.ChatId = atual.ChatId AND m.MensagemId = {mensagem}
+            WHERE atual.ChatId = {chat} AND atual.UsuarioId = {usuario} AND m.MensagemId > atual.AposMensagemId;
+            """, ct);
+        if (atualizadas == 0)
+            return ResultadoChat.NaoEncontrado;
+
+        await tx.CommitAsync(ct);
+        return ResultadoChat.Sucesso;
     }
 
     public async Task<(ResultadoChat Resultado, Guid Id)> CriarAsync(Guid usuario, Guid vida, Guid chave, string tipo,
@@ -76,6 +102,9 @@ public sealed class ChatsVida(ParallelMeDbContext db)
         var anterior = await db.Database.SqlQuery<Criacao>($"""
             SELECT ChatId, HashPedido FROM vidas.ChatsVida
             WHERE VidaId = {vida} AND CriadoPor = {usuario} AND Chave = {chave}
+            UNION ALL
+            SELECT ChatId, HashPedido FROM vidas.ReutilizacoesChatDireto
+            WHERE VidaId = {vida} AND UsuarioId = {usuario} AND Chave = {chave}
             """).SingleOrDefaultAsync(ct);
         if (anterior is not null)
         {
@@ -92,6 +121,28 @@ public sealed class ChatsVida(ParallelMeDbContext db)
             if (membro is null)
                 return (ResultadoChat.ParticipantesInvalidos, Guid.Empty);
             membros.Add(membro);
+        }
+
+        if (tipo == "DIRETO")
+        {
+            var existente = await db.Database.SqlQuery<Guid>($"""
+                SELECT TOP (1) c.ChatId AS [Value]
+                FROM vidas.ChatsVida c
+                JOIN vidas.MembrosChatVidaAtuais autor ON autor.ChatId = c.ChatId AND autor.UsuarioId = {usuario}
+                JOIN vidas.MembrosChatVidaAtuais outro ON outro.ChatId = c.ChatId AND outro.UsuarioId = {destinatarios[0]}
+                WHERE c.VidaId = {vida} AND c.Tipo = 'DIRETO'
+                ORDER BY c.AtividadeEm DESC, c.ChatId
+                """).ToListAsync(ct);
+            if (existente.Count == 1)
+            {
+                var chat = existente[0];
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT vidas.ReutilizacoesChatDireto (VidaId, UsuarioId, Chave, ChatId, HashPedido)
+                    VALUES ({vida}, {usuario}, {chave}, {chat}, {hash});
+                    """, ct);
+                await tx.CommitAsync(ct);
+                return (ResultadoChat.Sucesso, chat);
+            }
         }
 
         var id = Guid.NewGuid();
@@ -196,8 +247,12 @@ public sealed class ChatsVida(ParallelMeDbContext db)
             SELECT c.ChatId, c.Tipo, c.Titulo, TODATETIMEOFFSET(c.AtividadeEm, '+00:00') AS AtividadeEm,
                 CASE WHEN c.Tipo = 'GRUPO' THEN administrador.UsuarioId END AS AdministradorId,
                 (SELECT COUNT(*) FROM vidas.MembrosChatVidaAtuais t WHERE t.ChatId = c.ChatId) AS TotalMembros,
-                interlocutor.Nome AS InterlocutorNome
+                interlocutor.Nome AS InterlocutorNome,
+                (SELECT COUNT(*) FROM vidas.MensagensChatVida mensagem
+                 WHERE mensagem.ChatId = c.ChatId AND mensagem.AutorId <> {usuario}
+                     AND mensagem.MensagemId > a.AposMensagemId AND mensagem.MensagemId > membro.UltimaMensagemLidaId) AS NaoLidas
             FROM vidas.ChatsVida c JOIN vidas.MembrosChatVidaAtuais a ON a.ChatId = c.ChatId AND a.UsuarioId = {usuario}
+            JOIN vidas.MembrosChatVida membro ON membro.MembroId = a.MembroId
             OUTER APPLY (
                 SELECT TOP (1) m.UsuarioId FROM vidas.MembrosChatVidaAtuais m WHERE m.ChatId = c.ChatId ORDER BY m.MembroId
             ) administrador

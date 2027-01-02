@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/parallelme_api.dart';
@@ -110,7 +112,14 @@ class _ChatsVidaTelaState extends State<ChatsVidaTela> {
                 subtitle: Text(
                   horarioFormatado(context, chat['atividadeEm'] as String),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: (chat['naoLidas'] as int? ?? 0) > 0
+                    ? Semantics(
+                        label: "${chat['naoLidas']} mensagens não lidas",
+                        child: ExcludeSemantics(
+                          child: Badge.count(count: chat['naoLidas'] as int),
+                        ),
+                      )
+                    : const Icon(Icons.chevron_right_rounded),
                 onTap: () => _abrir(chat['chatId'] as String),
               ),
             ),
@@ -283,10 +292,22 @@ class _SalaChat extends StatefulWidget {
   State<_SalaChat> createState() => _SalaChatState();
 }
 
-class _SalaChatState extends State<_SalaChat> {
+class _SalaChatState extends State<_SalaChat> with WidgetsBindingObserver {
   static const _pagina = 30;
   final _texto = TextEditingController();
+  final _rolagem = ScrollController();
   late Future<(Dados, Map<String, String>)> _dados = _carregar();
+  Timer? _timer;
+  Dados? _detalheAtual;
+  int _cursorNovas = 0;
+  int _ultimaLeitura = 0;
+  bool _sincronizando = false;
+  bool _semAcesso = false;
+  bool _falhaSincronizacao = false;
+
+  bool get _salaVisivel =>
+      ModalRoute.of(context)?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   final _mensagens = <int, Dados>{};
   bool _maisAntigas = false;
   bool _ocupado = false;
@@ -298,20 +319,58 @@ class _SalaChatState extends State<_SalaChat> {
   String get _rotaMensagens => '${widget.rota}/mensagens';
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _agendarSincronizacao();
+  }
+
+  void _agendarSincronizacao() {
+    _timer ??= Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => unawaited(_sincronizar()),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _agendarSincronizacao();
+      unawaited(_sincronizar());
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _rolagem.dispose();
     _texto.dispose();
     super.dispose();
   }
 
   Future<(Dados, Map<String, String>)> _carregar() async {
     final leitura = ++_leitura;
+    _detalheAtual = null;
     final detalhe = await widget.api.obter(widget.rota);
     final nomes = await _participantes(widget.api, widget.rotaVida);
     final mensagens = await widget.api.listar(_rotaMensagens);
     if (mounted && leitura == _leitura) {
       _mensagens.clear();
       _adicionar(mensagens);
+      _cursorNovas = mensagens.isEmpty
+          ? 0
+          : mensagens.first['mensagemId'] as int;
       _maisAntigas = mensagens.length == _pagina;
+      _detalheAtual = detalhe;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && leitura == _leitura) {
+          unawaited(_sincronizar(buscar: false));
+        }
+      });
     }
     return (detalhe, nomes);
   }
@@ -322,10 +381,84 @@ class _SalaChatState extends State<_SalaChat> {
     }
   }
 
+  bool _tratarAcesso(Object erro) {
+    if (erro is! ApiFalha || (erro.status != 403 && erro.status != 404)) {
+      return false;
+    }
+    setState(() {
+      _semAcesso = true;
+      _detalheAtual = null;
+      _mensagens.clear();
+      _texto.clear();
+      _textoTentado = null;
+      _chave = null;
+    });
+    return true;
+  }
+
+  Future<void> _sincronizar({bool buscar = true}) async {
+    if (!_salaVisivel || _sincronizando || _ocupado || _detalheAtual == null) {
+      return;
+    }
+    final leitura = _leitura;
+    _sincronizando = true;
+    try {
+      if (buscar) {
+        final detalhe = await widget.api.obter(widget.rota);
+        if (!mounted ||
+            leitura != _leitura ||
+            !_salaVisivel ||
+            _detalheAtual == null) {
+          return;
+        }
+        if (detalhe['aposMensagemId'] != _detalheAtual!['aposMensagemId']) {
+          _atualizar();
+          return;
+        }
+        // Avance só pelas páginas recebidas, pois um envio pode retornar um
+        // ID maior antes que mensagens de outros participantes sejam lidas.
+        final mensagens = await widget.api.listar(
+          '$_rotaMensagens?depoisDe=$_cursorNovas',
+        );
+        if (!mounted || leitura != _leitura || !_salaVisivel) return;
+        setState(() {
+          _detalheAtual = detalhe;
+          _adicionar(mensagens);
+          for (final mensagem in mensagens) {
+            final id = mensagem['mensagemId'] as int;
+            if (id > _cursorNovas) _cursorNovas = id;
+          }
+        });
+        if (mensagens.length >= _pagina) return;
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || leitura != _leitura || !_salaVisivel) return;
+      }
+
+      final mensagem = _cursorNovas;
+      final noFim = !_rolagem.hasClients || _rolagem.offset <= 48;
+      if (noFim && mensagem > _ultimaLeitura) {
+        await widget.api.gravar('PUT', '${widget.rota}/leitura', {
+          'mensagemId': mensagem,
+        });
+        if (!mounted || leitura != _leitura) return;
+        _ultimaLeitura = mensagem;
+      }
+      if (_falhaSincronizacao) setState(() => _falhaSincronizacao = false);
+    } catch (erro) {
+      if (mounted && leitura == _leitura && !_tratarAcesso(erro)) {
+        if (!_falhaSincronizacao) setState(() => _falhaSincronizacao = true);
+      }
+    } finally {
+      _sincronizando = false;
+    }
+  }
+
   void _atualizar() {
     if (_ocupado) return;
     setState(() {
       _erro = null;
+      _semAcesso = false;
+      _falhaSincronizacao = false;
       _dados = _carregar();
     });
   }
@@ -339,7 +472,9 @@ class _SalaChatState extends State<_SalaChat> {
     try {
       await acao();
     } catch (erro) {
-      if (mounted) setState(() => _erro = erroVisivel(erro));
+      if (mounted && !_tratarAcesso(erro)) {
+        setState(() => _erro = erroVisivel(erro));
+      }
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
@@ -376,6 +511,7 @@ class _SalaChatState extends State<_SalaChat> {
         _texto.clear();
       });
     });
+    if (mounted) unawaited(_sincronizar());
   }
 
   Future<void> _membros() async {
@@ -409,7 +545,7 @@ class _SalaChatState extends State<_SalaChat> {
         ),
         IconButton(
           tooltip: 'Membros do chat',
-          onPressed: _ocupado ? null : _membros,
+          onPressed: _ocupado || _semAcesso ? null : _membros,
           icon: const Icon(Icons.groups_outlined),
         ),
       ],
@@ -418,13 +554,22 @@ class _SalaChatState extends State<_SalaChat> {
       futuro: _dados,
       recarregar: _atualizar,
       montar: (dados) {
-        final (detalhe, nomes) = dados;
+        if (_semAcesso) {
+          return const Center(
+            child: Aviso('Você perdeu o acesso a esta conversa.'),
+          );
+        }
+        final (inicial, nomes) = dados;
+        final detalhe = _detalheAtual ?? inicial;
         final chat = objeto(detalhe['chat']);
         final membros = (detalhe['membros'] as List).cast<String>();
         final direto = chat['tipo'] == 'DIRETO';
         final outro = membros.where((id) => id != widget.usuarioId).firstOrNull;
         final titulo =
-            chat['titulo'] as String? ?? nomes[outro] ?? 'Chat direto';
+            chat['titulo'] as String? ??
+            chat['interlocutorNome'] as String? ??
+            nomes[outro] ??
+            'Chat direto';
         final ids = _mensagens.keys.toList()..sort((a, b) => b.compareTo(a));
         final encerrado = direto && membros.length < 2;
 
@@ -439,72 +584,86 @@ class _SalaChatState extends State<_SalaChat> {
                   children: [
                     ListTile(title: Text(titulo)),
                     if (_erro case final String erro) Aviso(erro, erro: true),
+                    if (_falhaSincronizacao)
+                      const Aviso(
+                        'A atualização das mensagens será tentada novamente.',
+                      ),
                     Expanded(
                       child: ids.isEmpty
                           ? const Center(
                               child: Text('Nenhuma mensagem por enquanto.'),
                             )
-                          : ListView.builder(
-                              reverse: true,
-                              itemCount: ids.length + (_maisAntigas ? 1 : 0),
-                              itemBuilder: (context, indice) {
-                                if (indice == ids.length) {
-                                  return TextButton(
-                                    onPressed: _ocupado
-                                        ? null
-                                        : () => _carregarAnteriores(ids.last),
-                                    child: const Text(
-                                      'Carregar mensagens anteriores',
-                                    ),
-                                  );
-                                }
-                                final mensagem = _mensagens[ids[indice]]!;
-                                final autor = mensagem['autorId'] as String;
-                                final eu = autor == widget.usuarioId;
-                                return Align(
-                                  alignment: eu
-                                      ? Alignment.centerRight
-                                      : Alignment.centerLeft,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 600,
-                                    ),
-                                    child: Card(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(12),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              eu
-                                                  ? 'Você'
-                                                  : nomes[autor] ??
-                                                        'Participante',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelLarge
-                                                  ?.copyWith(
-                                                    color: eu ? ciano : violeta,
-                                                  ),
-                                            ),
-                                            SelectableText(
-                                              mensagem['texto'] as String,
-                                            ),
-                                            Text(
-                                              horarioFormatado(
-                                                context,
-                                                mensagem['enviadaEm'] as String,
+                          : NotificationListener<ScrollEndNotification>(
+                              onNotification: (_) {
+                                unawaited(_sincronizar(buscar: false));
+                                return false;
+                              },
+                              child: ListView.builder(
+                                controller: _rolagem,
+                                reverse: true,
+                                itemCount: ids.length + (_maisAntigas ? 1 : 0),
+                                itemBuilder: (context, indice) {
+                                  if (indice == ids.length) {
+                                    return TextButton(
+                                      onPressed: _ocupado
+                                          ? null
+                                          : () => _carregarAnteriores(ids.last),
+                                      child: const Text(
+                                        'Carregar mensagens anteriores',
+                                      ),
+                                    );
+                                  }
+                                  final mensagem = _mensagens[ids[indice]]!;
+                                  final autor = mensagem['autorId'] as String;
+                                  final eu = autor == widget.usuarioId;
+                                  return Align(
+                                    alignment: eu
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 600,
+                                      ),
+                                      child: Card(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                eu
+                                                    ? 'Você'
+                                                    : nomes[autor] ??
+                                                          'Participante',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelLarge
+                                                    ?.copyWith(
+                                                      color: eu
+                                                          ? ciano
+                                                          : violeta,
+                                                    ),
                                               ),
-                                            ),
-                                          ],
+                                              SelectableText(
+                                                mensagem['texto'] as String,
+                                              ),
+                                              Text(
+                                                horarioFormatado(
+                                                  context,
+                                                  mensagem['enviadaEm']
+                                                      as String,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                              ),
                             ),
                     ),
                     if (encerrado)

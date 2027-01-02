@@ -36,13 +36,24 @@ public sealed class ChatsVidaController(ChatsVida chats) : ControllerBase
         => Identificar(out var usuario) ? Responder(await chats.ObterAsync(usuario, vidaId, chatId, ct)) : Unauthorized();
 
     [HttpGet("{chatId:guid}/mensagens")]
-    public async Task<IActionResult> Mensagens(Guid vidaId, Guid chatId, long? antesDe, CancellationToken ct)
+    public async Task<IActionResult> Mensagens(Guid vidaId, Guid chatId, long? antesDe, long? depoisDe, CancellationToken ct)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
-        if (antesDe is <= 0)
+        if (antesDe is <= 0 || depoisDe is < 0 || (antesDe.HasValue && depoisDe.HasValue))
             return BadRequest(new { codigo = "CHAT_CURSOR_INVALIDO" });
-        return Responder(await chats.MensagensAsync(usuario, vidaId, chatId, antesDe, ct));
+        return Responder(await chats.MensagensAsync(usuario, vidaId, chatId, antesDe, depoisDe, ct));
+    }
+
+    [HttpPut("{chatId:guid}/leitura")]
+    [EnableRateLimiting("EscritaChatVida")]
+    public async Task<IActionResult> MarcarLeitura(Guid vidaId, Guid chatId, LeituraChatRequest dados, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        if (dados.MensagemId <= 0)
+            return BadRequest(new { codigo = "CHAT_CURSOR_INVALIDO" });
+        return Responder(await chats.MarcarLeituraAsync(usuario, vidaId, chatId, dados.MensagemId, ct));
     }
 
     [HttpPost("{chatId:guid}/mensagens")]
@@ -86,5 +97,6 @@ public sealed class ChatsVidaController(ChatsVida chats) : ControllerBase
     public sealed record CriarChatRequest(Guid Idempotencia, [Required, RegularExpression("DIRETO|GRUPO")] string Tipo,
         [StringLength(120)] string? Titulo, [Required, MinLength(1), MaxLength(29)] Guid[] Destinatarios);
     public sealed record EnviarMensagemRequest(Guid Idempotencia, [Required, StringLength(4000)] string Texto);
+    public sealed record LeituraChatRequest(long MensagemId);
     public sealed record AlterarMembroRequest([Required] bool? Incluir);
 }

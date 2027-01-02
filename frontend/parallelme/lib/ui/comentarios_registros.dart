@@ -1,5 +1,10 @@
 part of 'registros_vida.dart';
 
+String _autorComentario(Dados item, String usuario) =>
+    item['autorId'] == usuario
+    ? 'Você'
+    : item['autorNome'] as String? ?? 'Participante';
+
 class _ComentariosTela extends StatefulWidget {
   const _ComentariosTela({
     required this.api,
@@ -92,7 +97,8 @@ class _ComentariosTelaState extends State<_ComentariosTela> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      horarioFormatado(context, item['criadoEm'] as String),
+                      "${_autorComentario(item, widget.usuario)} · "
+                      "${horarioFormatado(context, item['criadoEm'] as String)}",
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () async {
@@ -142,7 +148,7 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
   bool _ocupado = false;
   String? _erro;
 
-  Future<void> _moderar(Dados item, String acao) async {
+  Future<void> _alterar(Dados item, String acao) async {
     if (_ocupado) return;
     if (acao == 'fixacao') {
       final confirmou = await revisarAcao(
@@ -166,7 +172,12 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
       await _api.gravar(acao == 'fixacao' ? 'PUT' : 'POST', '$_rota/$acao', {
         'versaoRegistro': item['versaoRegistro'],
       });
-      if (mounted) _atualizar();
+      if (!mounted) return;
+      if (acao == 'exclusao') {
+        Navigator.of(context).pop();
+      } else {
+        _atualizar();
+      }
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
     } finally {
@@ -195,8 +206,23 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
           ],
         ) &&
         mounted) {
-      await _moderar(item, 'restauracao');
+      await _alterar(item, 'restauracao');
     }
+  }
+
+  Future<void> _excluir(Dados item) async {
+    final confirmou = await revisarAcao(
+      context,
+      titulo: 'Excluir comentário',
+      item: 'Seu comentário',
+      efeito: item['paiId'] == null
+          ? 'O comentário e as respostas deixarão de aparecer na discussão.'
+          : 'A resposta deixará de aparecer na discussão.',
+      confirmar: 'Excluir comentário',
+      icone: Icons.delete_outline_rounded,
+      dados: [('Comentário', item['texto'] as String)],
+    );
+    if (confirmou && mounted) await _alterar(item, 'exclusao');
   }
 
   Future<void> _editar(Dados? item) async {
@@ -220,13 +246,17 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
       montar: (item) {
         final texto = item['texto'] as String?;
         final principal = item['paiId'] == null;
+        final proprio = item['autorId'] == widget.origem.usuario;
         final cabecalho = <Widget>[
           PainelCosmos(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SelectableText(texto ?? 'Comentário indisponível'),
-                Text(horarioFormatado(context, item['criadoEm'] as String)),
+                Text(
+                  "${_autorComentario(item, widget.origem.usuario)} · "
+                  "${horarioFormatado(context, item['criadoEm'] as String)}",
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -241,10 +271,15 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
                     if (texto != null &&
                         item['oculto'] != true &&
                         widget.podeComentar &&
-                        item['autorId'] == widget.origem.usuario)
+                        proprio)
                       TextButton(
                         onPressed: () => _editar(item),
                         child: const Text('Editar comentário'),
+                      ),
+                    if (texto != null && widget.podeComentar && proprio)
+                      TextButton(
+                        onPressed: _ocupado ? null : () => _excluir(item),
+                        child: const Text('Excluir comentário'),
                       ),
                     if (widget.podeModerar && texto != null) ...[
                       if (item['oculto'] == true)
@@ -257,7 +292,7 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
                           TextButton(
                             onPressed: _ocupado
                                 ? null
-                                : () => _moderar(
+                                : () => _alterar(
                                     item,
                                     item['fixado'] == true
                                         ? 'desfixacao'
@@ -304,7 +339,8 @@ class _DetalheComentarioState extends State<_DetalheComentario> {
                       resposta['texto'] as String? ?? 'Resposta indisponível',
                     ),
                     subtitle: Text(
-                      horarioFormatado(context, resposta['criadoEm'] as String),
+                      "${_autorComentario(resposta, widget.origem.usuario)} · "
+                      "${horarioFormatado(context, resposta['criadoEm'] as String)}",
                     ),
                     onTap: () async {
                       await _abrirRegistroTela<void>(

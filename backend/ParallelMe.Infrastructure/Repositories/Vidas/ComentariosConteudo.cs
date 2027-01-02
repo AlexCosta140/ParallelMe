@@ -12,7 +12,7 @@ public enum AlteracaoComentario { Editar, Excluir, Fixar, Desfixar, Ocultar, Res
 
 public sealed record AlvoComentario(Guid Vida, TipoConteudoComentado Tipo, Guid Conteudo);
 public sealed record ComentarioConteudo(Guid ComentarioId, Guid? PaiId, Guid AutorId, string? Texto, DateTimeOffset CriadoEm,
-    DateTimeOffset? EditadoEm, bool Fixado, bool Oculto, byte[] VersaoRegistro);
+    DateTimeOffset? EditadoEm, bool Fixado, bool Oculto, byte[] VersaoRegistro, string? AutorNome);
 public sealed record ResumoComentarios(int Principais, int Respostas, bool PodeComentar, bool PodeModerar);
 public sealed record EventoModeracaoComentario(long EventoId, Guid OperadorId, string Acao, string? Motivo, DateTimeOffset CriadoEm);
 
@@ -25,10 +25,10 @@ public sealed class ComentariosConteudo(ParallelMeDbContext db)
 
     private sealed record Registro(Guid ComentarioId, Guid? HistoriaId, Guid? MemoriaId, Guid Chave, Guid? PaiId,
         Guid AutorId, string? Texto, DateTimeOffset CriadoEm,
-        DateTimeOffset? EditadoEm, bool Fixado, bool Oculto, bool Excluido, bool Visivel, byte[] VersaoRegistro)
+        DateTimeOffset? EditadoEm, bool Fixado, bool Oculto, bool Excluido, bool Visivel, byte[] VersaoRegistro, string? AutorNome)
     {
         public ComentarioConteudo ParaResposta() =>
-            new(ComentarioId, PaiId, AutorId, Texto, CriadoEm, EditadoEm, Fixado, Oculto, VersaoRegistro);
+            new(ComentarioId, PaiId, AutorId, Texto, CriadoEm, EditadoEm, Fixado, Oculto, VersaoRegistro, AutorNome);
     }
 
     public Task<(ResultadoComentario, List<ComentarioConteudo>?)> ListarAsync(Guid usuario, AlvoComentario alvo,
@@ -201,12 +201,22 @@ public sealed class ComentariosConteudo(ParallelMeDbContext db)
 
     private IQueryable<Registro> Registros(AlvoComentario alvo)
     {
-        var registros = db.Database.SqlQueryRaw<Registro>("""
+        var registros = db.Database.SqlQuery<Registro>($"""
             SELECT c.ComentarioId, c.HistoriaId, c.MemoriaId, c.Chave, c.PaiId, c.AutorId, c.Texto, TODATETIMEOFFSET(c.CriadoEm, '+00:00') AS CriadoEm,
                 TODATETIMEOFFSET(c.EditadoEm, '+00:00') AS EditadoEm, c.Fixado, c.Oculto, c.Excluido, c.VersaoRegistro,
                 CAST(CASE WHEN c.Oculto = 0 AND c.Excluido = 0 AND
-                    (c.PaiId IS NULL OR (p.Oculto = 0 AND p.Excluido = 0)) THEN 1 ELSE 0 END AS bit) AS Visivel
+                    (c.PaiId IS NULL OR (p.Oculto = 0 AND p.Excluido = 0)) THEN 1 ELSE 0 END AS bit) AS Visivel,
+                autor.Nome AS AutorNome
             FROM vidas.ComentariosConteudo c LEFT JOIN vidas.ComentariosConteudo p ON p.ComentarioId = c.PaiId
+            OUTER APPLY (
+                SELECT CONCAT(u.Nome, N' ', u.Sobrenome) AS Nome
+                FROM usuarios.Usuarios u
+                WHERE u.UsuarioId = c.AutorId AND u.StatusConta = 2 AND u.EmailConfirmado = 1
+                    AND EXISTS (
+                        SELECT 1 FROM vidas.Participantes membro
+                        WHERE membro.VidaId = {alvo.Vida} AND membro.UsuarioId = u.UsuarioId AND membro.StatusParticipacao = 1
+                    )
+            ) autor
             """);
         return alvo.Tipo == TipoConteudoComentado.Historia
             ? registros.Where(c => c.HistoriaId == alvo.Conteudo)
