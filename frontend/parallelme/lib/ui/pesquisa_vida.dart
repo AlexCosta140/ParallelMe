@@ -5,7 +5,10 @@ import 'conversa_sala.dart';
 import 'cosmos.dart';
 import 'preferencias_visuais.dart';
 import 'decisoes_ui.dart';
+import 'fuso_conta.dart';
 import 'registros_vida.dart';
+
+part 'pesquisa_historico_vida.dart';
 
 enum _TipoPesquisa {
   historias('Histórias', 'historias', Icons.auto_stories_outlined),
@@ -58,6 +61,7 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
   int _busca = 0;
   int _versao = 0;
   bool _abrindo = false;
+  late bool _modoPergunta = widget.termoInicial == null;
   String? _erro;
 
   @override
@@ -189,19 +193,7 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
         final tipo = consulta.tipo == _TipoPesquisa.historias
             ? TipoRegistro.historia
             : TipoRegistro.memoria;
-        final categorias = lista(widget.inicio[tipo.categoriasIniciais] ?? []);
-        final alterou = await Navigator.of(context).push<bool>(
-          MaterialPageRoute(
-            builder: (_) => RegistroTela(
-              api: widget.api,
-              tipo: tipo,
-              rota: '${widget.rotaVida}/${tipo.rota}/$id',
-              edita: widget.edita,
-              usuarioId: widget.usuarioId,
-              categorias: categorias,
-            ),
-          ),
-        );
+        final alterou = await _abrirRegistro(tipo, id);
         if (alterou == true && mounted) setState(() => _versao++);
       }
     } catch (erro) {
@@ -211,8 +203,83 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
     }
   }
 
+  Future<bool?> _abrirRegistro(TipoRegistro tipo, String id) {
+    final categorias = lista(widget.inicio[tipo.categoriasIniciais] ?? []);
+    return Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => RegistroTela(
+          api: widget.api,
+          tipo: tipo,
+          rota: '${widget.rotaVida}/${tipo.rota}/$id',
+          edita: widget.edita,
+          usuarioId: widget.usuarioId,
+          categorias: categorias,
+        ),
+      ),
+    );
+  }
+
+  void _selecionarModo(bool pergunta) {
+    if (_modoPergunta == pergunta) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _modoPergunta = pergunta);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pesquisa da realidade')),
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ChoiceChip(
+                label: const Text('Perguntar ao histórico'),
+                selected: _modoPergunta,
+                onSelected: (_) => _selecionarModo(true),
+              ),
+              ChoiceChip(
+                label: const Text('Palavra-chave'),
+                selected: !_modoPergunta,
+                onSelected: (_) => _selecionarModo(false),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _modoPergunta ? 0 : 1,
+            sizing: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: !_modoPergunta,
+                child: PrimaryScrollController.none(
+                  child: _PesquisaHistoricoVida(
+                    api: widget.api,
+                    rotaVida: widget.rotaVida,
+                    vidaNome: widget.vidaNome,
+                    abrir: _abrirRegistro,
+                  ),
+                ),
+              ),
+              ExcludeFocus(
+                excluding: _modoPergunta,
+                child: PrimaryScrollController.none(
+                  child: _buscaLiteral(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buscaLiteral(BuildContext context) {
     final busca = _consulta;
     final cabecalho = <Widget>[
       _filtros(),
@@ -233,50 +300,47 @@ class _PesquisaVidaTelaState extends State<PesquisaVidaTela> {
         const SizedBox(height: 12),
       ],
     ];
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pesquisa da realidade')),
-      body: busca == null
-          ? ColunaCentral(largura: 960, children: cabecalho)
-          : ListaPaginada(
-              key: ValueKey(_busca),
-              api: widget.api,
-              versao: _versao,
-              rota: Uri.parse(
-                '${widget.rotaVida}/pesquisa/${busca.tipo.name}',
-              ).replace(queryParameters: busca.parametros).toString(),
-              vazia: 'Nenhum resultado para este termo e filtros.',
-              cabecalho: cabecalho,
-              montar: (itens) => Column(
-                children: [
-                  for (final item in itens)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Card(
-                        child: ListTile(
-                          leading: Icon(
-                            busca.tipo.icone,
-                            color: busca.tipo == _TipoPesquisa.conversas
-                                ? violeta
-                                : ciano,
-                          ),
-                          title: Text(_titulo(item, busca.tipo)),
-                          subtitle: Text(
-                            [
-                              if (item['dataReferencia'] case final String dia)
-                                prazoFormatado(context, dia),
-                              if (item['compartilhamentoId'] != null)
-                                'Compartilhada',
-                            ].join(' · '),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: _abrindo ? null : () => _abrir(item),
+    return busca == null
+        ? ColunaCentral(largura: 960, children: cabecalho)
+        : ListaPaginada(
+            key: ValueKey(_busca),
+            api: widget.api,
+            versao: _versao,
+            rota: Uri.parse('${widget.rotaVida}/pesquisa/${busca.tipo.name}')
+                .replace(queryParameters: busca.parametros)
+                .toString(),
+            vazia: 'Nenhum resultado para este termo e filtros.',
+            cabecalho: cabecalho,
+            montar: (itens) => Column(
+              children: [
+                for (final item in itens)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Card(
+                      child: ListTile(
+                        leading: Icon(
+                          busca.tipo.icone,
+                          color: busca.tipo == _TipoPesquisa.conversas
+                              ? violeta
+                              : ciano,
                         ),
+                        title: Text(_titulo(item, busca.tipo)),
+                        subtitle: Text(
+                          [
+                            if (item['dataReferencia'] case final String dia)
+                              prazoFormatado(context, dia),
+                            if (item['compartilhamentoId'] != null)
+                              'Compartilhada',
+                          ].join(' · '),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: _abrindo ? null : () => _abrir(item),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-    );
+          );
   }
 
   String _titulo(Dados item, _TipoPesquisa tipo) {
