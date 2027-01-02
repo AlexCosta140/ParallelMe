@@ -405,7 +405,7 @@ class _PreviaEpisodioTelaState extends State<_PreviaEpisodioTela>
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Narração durante a prévia'),
                 subtitle: const Text(
-                  'O vídeo exportado contém as cenas e legendas.',
+                  'A voz toca na prévia. O arquivo contém as cenas e legendas.',
                 ),
                 value: _narrar,
                 onChanged: _exportando

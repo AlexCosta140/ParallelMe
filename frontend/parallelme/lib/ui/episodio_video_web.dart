@@ -17,9 +17,10 @@ Future<VideoEpisodio> exportarEpisodio(
   required void Function(double) progredir,
 }) async {
   const formatos = [
-    'video/mp4',
-    'video/webm;codecs=vp9',
+    'video/mp4;codecs=avc1.42001f',
     'video/webm;codecs=vp8',
+    'video/webm;codecs=vp9',
+    'video/mp4',
     'video/webm',
   ];
   final formato = globalContext.has('MediaRecorder')
