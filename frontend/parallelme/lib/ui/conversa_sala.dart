@@ -9,6 +9,7 @@ import '../api/parallelme_api.dart';
 import '../api/uuid.dart';
 import 'ajuda.dart' show abrirRelatoRespostaIa;
 import 'conversa_memorias.dart';
+import 'conversa_voz.dart';
 import 'conversa_preferencias.dart';
 import 'exportar_conversa.dart';
 import 'leitor_nativo.dart';
@@ -121,10 +122,19 @@ enum _ModoGeracao {
 }
 
 class _Pedido {
-  _Pedido({required this.modo, this.texto, this.origem, this.anexo});
+  _Pedido({
+    required this.modo,
+    this.texto,
+    this.origem,
+    this.anexo,
+    this.voz = false,
+  });
+
+  String? resposta;
 
   final String id = novoUuid();
   final _ModoGeracao modo;
+  final bool voz;
   final String? texto;
   final String? origem;
   final ({String nome, String base64})? anexo;
@@ -329,6 +339,33 @@ class _ConversaSalaState extends State<ConversaSala> {
     _executar(_Pedido(modo: modo, texto: mensagem, anexo: anexo));
   }
 
+  Future<void> _abrirVoz() async {
+    if (!vozConversaDisponivel || !_podeEnviar || !_livre || _selecionandoAnexo) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => VozConversaTela(
+          modo: _modoGeracao.rotulo,
+          responder: _responderVoz,
+        ),
+      ),
+    );
+  }
+
+  Future<String> _responderVoz(String texto) async {
+    if (!mounted || !_podeEnviar || !_livre) {
+      throw const ApiFalha('Volte ao chat para conferir o modo e o envio pendente.');
+    }
+    final pedido = _Pedido(modo: _modoGeracao, texto: texto, voz: true);
+    await _executar(pedido);
+    final resposta = pedido.resposta;
+    if (resposta != null && resposta.trim().isNotEmpty) return resposta;
+    throw ApiFalha(
+      _erro ?? _aviso ?? 'A resposta ainda está no chat. Confira o envio antes de continuar.',
+    );
+  }
+
   void _regenerar(String mensagemId) {
     if (!_podeEnviar || !_livre) return;
     _executar(_Pedido(modo: _modoGeracao, origem: mensagemId));
@@ -359,7 +396,8 @@ class _ConversaSalaState extends State<ConversaSala> {
           }, limite: Duration(seconds: pedido.modo.simulacao ? 45 : 65)),
         );
         if (!mounted || !identical(_pedido, pedido)) return;
-        if (resposta['conteudo'] is String) {
+        if (resposta['conteudo'] case final String conteudo) {
+          pedido.resposta = conteudo;
           setState(() => _pedido = null);
           await _historico();
           return;
@@ -401,6 +439,7 @@ class _ConversaSalaState extends State<ConversaSala> {
   }
 
   void _restaurarRascunho(_Pedido pedido) {
+    if (pedido.voz) return;
     if (pedido.texto case final String texto) {
       _texto.text = texto;
       _anexo = pedido.anexo;
@@ -914,10 +953,22 @@ class _ConversaSalaState extends State<ConversaSala> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextButton.icon(
-              onPressed: _livre && !_buscando ? _verModoGeracao : null,
-              icon: const Icon(Icons.science_outlined, size: 16),
-              label: Text(_modoGeracao.rotulo),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: _livre && !_buscando ? _verModoGeracao : null,
+                  icon: const Icon(Icons.science_outlined, size: 16),
+                  label: Text(_modoGeracao.rotulo),
+                ),
+                if (vozConversaDisponivel)
+                  TextButton.icon(
+                    onPressed: _podeEnviar && _livre && !_selecionandoAnexo ? _abrirVoz : null,
+                    icon: const Icon(Icons.mic_none_rounded, size: 18),
+                    label: const Text('Conversar por voz'),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
             if (_pedido case final _Pedido pedido) ...[
