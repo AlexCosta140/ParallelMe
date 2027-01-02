@@ -36,8 +36,9 @@ part 'pesquisa_multiverso.dart';
 part 'simulador_multiverso.dart';
 
 class MultiversoTela extends StatefulWidget {
-  const MultiversoTela({super.key, required this.api});
+  const MultiversoTela({super.key, required this.api, required this.abrirAgenda});
   final ParallelMeApi api;
+  final Future<void> Function() abrirAgenda;
 
   @override
   State<MultiversoTela> createState() => _MultiversoTelaState();
@@ -302,6 +303,12 @@ class _MultiversoTelaState extends State<MultiversoTela> {
               ),
             const SizedBox(width: 4),
           ],
+          if (_aba == 0)
+            IconButton(
+              onPressed: widget.abrirAgenda,
+              tooltip: 'Hoje · Minha Agenda',
+              icon: const Icon(Icons.today_outlined),
+            ),
           IconButton(
             onPressed: () {
               _recarregarConta();
@@ -534,6 +541,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                 .toList();
             return _CentralMultiversoTela(
               api: widget.api,
+              abrirAgenda: widget.abrirAgenda,
               usuarioId: usuarioId,
               vidas: ativas,
               abrirRealidade: (vida) =>
@@ -722,6 +730,7 @@ class _MultiversoTelaState extends State<MultiversoTela> {
                       MaterialPageRoute(
                         builder: (_) => _CentralMultiversoTela(
                           api: widget.api,
+                          abrirAgenda: widget.abrirAgenda,
                           usuarioId: usuarioId,
                           vidas: ativas,
                           abrirRealidade: (vida) =>

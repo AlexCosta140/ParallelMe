@@ -142,10 +142,48 @@ public sealed partial class ExportacoesDadosPessoais(ParallelMeDbContext db, IPa
             SecaoDadosPessoais.HistoricoBifurcacoes => ("historico-bifurcacoes", await HistoricoBifurcacoesAsync(usuario, pagina, ct)),
             SecaoDadosPessoais.HistoricoAlternativas => ("historico-alternativas", await HistoricoAlternativasAsync(usuario, pagina, ct)),
             SecaoDadosPessoais.Marcos => ("marcos", await MarcosAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.AgendaPessoal => ("agenda-pessoal", await AgendaAsync(usuario, pagina, ct)),
+            SecaoDadosPessoais.AvisosVistosAgenda => ("avisos-vistos-agenda", await AvisosVistosAgendaAsync(usuario, pagina, ct)),
             _ => throw new ArgumentOutOfRangeException(nameof(secao))
         };
         await tx.CommitAsync(ct);
         return dados is null ? null : new(id, nome, pagina, dados);
+    }
+
+    private sealed record ItemAgendaExportado(Guid ItemAgendaId, string Titulo, string Anotacao,
+        DateOnly? DataInicial, TimeOnly? Horario, string? Fuso, string Repeticao, DateTimeOffset AlteradoEm);
+    private sealed record AvisoVistoAgendaExportado(Guid ItemAgendaId, string Titulo, DateOnly Dia, DateTimeOffset VistoEm);
+
+    private async Task<IReadOnlyList<ItemAgendaExportado>> AgendaAsync(Guid usuario, int pagina, CancellationToken ct)
+    {
+        if (!await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS [Value] WHERE OBJECT_ID(N'usuarios.ItensAgendaPessoal', N'U') IS NOT NULL
+            """).AnyAsync(ct))
+            return [];
+
+        return await db.Database.SqlQuery<ItemAgendaExportado>($"""
+            SELECT ItemAgendaId, Titulo, Anotacao, DataInicial, Horario, Fuso, Repeticao, AlteradoEm
+            FROM usuarios.ItensAgendaPessoal WHERE UsuarioId = {usuario}
+            ORDER BY AlteradoEm DESC, ItemAgendaId
+            OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
+            """).ToListAsync(ct);
+    }
+
+    private async Task<IReadOnlyList<AvisoVistoAgendaExportado>> AvisosVistosAgendaAsync(Guid usuario, int pagina, CancellationToken ct)
+    {
+        if (!await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS [Value] WHERE OBJECT_ID(N'usuarios.OcorrenciasVistasAgendaPessoal', N'U') IS NOT NULL
+            """).AnyAsync(ct))
+            return [];
+
+        return await db.Database.SqlQuery<AvisoVistoAgendaExportado>($"""
+            SELECT v.ItemAgendaId, i.Titulo, v.Dia, v.VistoEm
+            FROM usuarios.OcorrenciasVistasAgendaPessoal v
+            JOIN usuarios.ItensAgendaPessoal i ON i.ItemAgendaId = v.ItemAgendaId
+            WHERE i.UsuarioId = {usuario}
+            ORDER BY v.VistoEm DESC, v.ItemAgendaId, v.Dia
+            OFFSET {(pagina - 1) * TamanhoPagina} ROWS FETCH NEXT {TamanhoPagina} ROWS ONLY
+            """).ToListAsync(ct);
     }
 
     private async Task<IReadOnlyList<HistoriaExportada>> HistoriasAsync(Guid usuario, int pagina, CancellationToken ct)

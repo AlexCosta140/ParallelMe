@@ -44,6 +44,28 @@ class _TipoRegistroExportado {
 
 const _tiposExportados = {
   ..._tiposComplementares,
+  'agenda-pessoal': _TipoRegistroExportado(
+    'Item da agenda',
+    'Item',
+    {
+      'dataInicial': 'Data inicial',
+      'horario': 'Horário',
+      'fuso': 'Fuso horário',
+      'repeticao': 'Repetição',
+      'alteradoEm': 'Última alteração',
+    },
+    chaveTitulo: 'titulo',
+    chaveData: 'alteradoEm',
+    chaveTexto: 'anotacao',
+    rotuloTexto: 'Anotação',
+  ),
+  'avisos-vistos-agenda': _TipoRegistroExportado(
+    'Aviso visto',
+    'Aviso',
+    {'dia': 'Dia do compromisso', 'vistoEm': 'Visto em'},
+    chaveTitulo: 'titulo',
+    chaveData: 'vistoEm',
+  ),
   'historias': _TipoRegistroExportado(
     'História exportada',
     'História',

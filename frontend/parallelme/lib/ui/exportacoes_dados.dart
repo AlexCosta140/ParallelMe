@@ -46,6 +46,8 @@ const _secoes = {
   'historico-bifurcacoes': 'Histórico de bifurcações',
   'historico-alternativas': 'Histórico de alternativas',
   'marcos': 'Marcos',
+  'agenda-pessoal': 'Minha Agenda',
+  'avisos-vistos-agenda': 'Avisos da agenda vistos',
 };
 const _paginaUnica = {
   'perfil',
@@ -333,11 +335,16 @@ class _ExportacaoTelaState extends State<_ExportacaoTela> {
                         ),
                       if (baixar) ...[
                         OutlinedButton.icon(
-                          onPressed: _ocupado ? null : () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => _ExplorarExportacao(api: widget.api, id: _id!),
-                            ),
-                          ),
+                          onPressed: _ocupado
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => _ExplorarExportacao(
+                                      api: widget.api,
+                                      id: _id!,
+                                    ),
+                                  ),
+                                ),
                           icon: const Icon(Icons.visibility_outlined),
                           label: const Text('Consultar dados no app'),
                         ),
