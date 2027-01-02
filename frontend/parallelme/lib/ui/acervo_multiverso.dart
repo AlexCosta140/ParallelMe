@@ -12,11 +12,19 @@ enum _CategoriaAcervo {
   final IconData icone;
 }
 
-typedef _FiltroAcervo = ({String nome, _CategoriaAcervo categoria});
+typedef _FiltroAcervo = ({
+  String nome,
+  _CategoriaAcervo categoria,
+  DateTimeRange? periodo,
+});
 typedef _ArquivosNoAcervo = ({Dados vida, List<Dados>? arquivos});
 typedef _ArquivoNoAcervo = ({Dados vida, Dados arquivo});
 
-const _semFiltroAcervo = (nome: '', categoria: _CategoriaAcervo.todas);
+const _FiltroAcervo _semFiltroAcervo = (
+  nome: '',
+  categoria: _CategoriaAcervo.todas,
+  periodo: null,
+);
 const _limiteRecentes = 20;
 
 String _rotaVidaAcervo(Dados vida) =>
@@ -78,7 +86,7 @@ class AcervoMultiversoTela extends StatelessWidget {
             _RecentesDoAcervoTela(api: api, vidas: vidas),
           ),
           (
-            'Buscar por nome ou formato',
+            'Buscar arquivos',
             Icons.search,
             _BuscarNoAcervoTela(api: api, vidas: vidas),
           ),
@@ -141,6 +149,23 @@ class _BuscarNoAcervoTela extends StatefulWidget {
 class _BuscarNoAcervoTelaState extends State<_BuscarNoAcervoTela> {
   final _nome = TextEditingController();
   _CategoriaAcervo _categoria = _CategoriaAcervo.todas;
+  DateTimeRange? _periodo;
+
+  bool get _podeBuscar =>
+      _nome.text.trim().isNotEmpty ||
+      _categoria != _CategoriaAcervo.todas ||
+      _periodo != null;
+
+  Future<void> _filtrarPeriodo() async {
+    FocusScope.of(context).unfocus();
+    final periodo = await Navigator.of(context).push<DateTimeRange>(
+      MaterialPageRoute(
+        builder: (_) => _PeriodoArquivosTela(periodo: _periodo),
+      ),
+    );
+    if (!mounted || periodo == null) return;
+    setState(() => _periodo = periodo);
+  }
 
   @override
   void dispose() {
@@ -150,14 +175,14 @@ class _BuscarNoAcervoTelaState extends State<_BuscarNoAcervoTela> {
 
   void _buscar() {
     final nome = _nome.text.trim();
-    if (nome.isEmpty && _categoria == _CategoriaAcervo.todas) return;
+    if (!_podeBuscar) return;
     FocusScope.of(context).unfocus();
     _abrirAcervo(
       context,
       _ResultadosDoAcervoTela(
         api: widget.api,
         vidas: widget.vidas,
-        filtro: (nome: nome, categoria: _categoria),
+        filtro: (nome: nome, categoria: _categoria, periodo: _periodo),
       ),
     );
   }
@@ -188,15 +213,27 @@ class _BuscarNoAcervoTelaState extends State<_BuscarNoAcervoTela> {
           onChanged: (categoria) =>
               setState(() => _categoria = categoria ?? _CategoriaAcervo.todas),
         ),
-        const SizedBox(height: 18),
-        AcaoPrincipal(
-          'Buscar',
-          ocupado: false,
-          acao:
-              _nome.text.trim().isEmpty && _categoria == _CategoriaAcervo.todas
-              ? null
-              : _buscar,
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _filtrarPeriodo,
+              icon: const Icon(Icons.date_range_outlined),
+              label: const Text('Período de envio'),
+            ),
+            if (_periodo case final DateTimeRange periodo)
+              InputChip(
+                label: Text(_rotuloPeriodoArquivos(context, periodo)),
+                deleteButtonTooltipMessage: 'Limpar filtro de data',
+                onDeleted: () => setState(() => _periodo = null),
+              ),
+          ],
         ),
+        const SizedBox(height: 18),
+        AcaoPrincipal('Buscar', acao: _podeBuscar ? _buscar : null),
       ],
     ),
   );
@@ -218,6 +255,7 @@ Future<List<_ArquivosNoAcervo>> _consultarAcervo(
             path: '${_rotaVidaAcervo(vida)}/arquivos',
             queryParameters: {
               'pagina': '1',
+              ..._parametrosPeriodoArquivos(filtro.periodo),
               if (filtro.nome.isNotEmpty) 'nome': filtro.nome,
               if (filtro.categoria != _CategoriaAcervo.todas)
                 'categoria': filtro.categoria.name,
@@ -253,6 +291,7 @@ Widget _cartaoRealidadeAcervo(
         api: api,
         rotaVida: _rotaVidaAcervo(vida),
         nome: filtro.nome.isEmpty ? null : filtro.nome,
+        periodo: filtro.periodo,
         categoria: filtro.categoria == _CategoriaAcervo.todas
             ? null
             : filtro.categoria.name,
@@ -313,6 +352,8 @@ class _ResultadosDoAcervoTelaState extends State<_ResultadosDoAcervoTela> {
                   : '“${widget.filtro.nome}” · ${widget.filtro.categoria.rotulo}',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
+            if (widget.filtro.periodo case final DateTimeRange periodo)
+              Text(_rotuloPeriodoArquivos(context, periodo)),
             const SizedBox(height: 14),
             if (encontrados.isEmpty && falhas.isEmpty)
               const Aviso('Nenhum arquivo corresponde à busca.'),
@@ -357,12 +398,11 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
 
   Future<List<_ArquivosNoAcervo>> _carregar() {
     final consulta = ++_consulta;
-    return _consultarAcervo(
-      widget.api,
-      widget.vidas,
-      (nome: '', categoria: _categoria),
-      () => mounted && consulta == _consulta,
-    );
+    return _consultarAcervo(widget.api, widget.vidas, (
+      nome: '',
+      categoria: _categoria,
+      periodo: null,
+    ), () => mounted && consulta == _consulta);
   }
 
   void _atualizar() => setState(() => _dados = _carregar());
@@ -443,9 +483,11 @@ class _RecentesDoAcervoTelaState extends State<_RecentesDoAcervoTela> {
               'A lista inclui os arquivos das realidades disponíveis nesta consulta.',
             ),
           if (arquivos.isEmpty && !parcial)
-            Aviso(_categoria == _CategoriaAcervo.todas
-                ? 'Ainda não há arquivos visíveis no acervo.'
-                : 'Nenhum arquivo recente neste formato.'),
+            Aviso(
+              _categoria == _CategoriaAcervo.todas
+                  ? 'Ainda não há arquivos visíveis no acervo.'
+                  : 'Nenhum arquivo recente neste formato.',
+            ),
           for (final item in arquivos)
             Card(
               child: ListTile(

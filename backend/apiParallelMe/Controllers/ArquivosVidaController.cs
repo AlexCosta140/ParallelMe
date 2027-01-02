@@ -16,7 +16,7 @@ public sealed class ArquivosVidaController(IArquivosVida arquivos) : ControllerB
         CancellationToken ct = default,
         [StringLength(120)] string? nome = null,
         [RegularExpression("^(imagem|audio|video|pdf)$")] string? categoria = null,
-        DateTimeOffset? desde = null, DateTimeOffset? antesDe = null)
+        DateTimeOffset? desde = null, DateTimeOffset? antesDe = null, Guid? categoriaHistoriaId = null, bool semCategoria = false)
     {
         if (!Identificar(out var usuario))
             return Unauthorized();
@@ -24,9 +24,21 @@ public sealed class ArquivosVidaController(IArquivosVida arquivos) : ControllerB
         if (desde.HasValue && antesDe.HasValue && desde.Value >= antesDe.Value)
             return BadRequest(new { codigo = "PERIODO_ARQUIVOS_INVALIDO" });
 
+        if (categoriaHistoriaId == Guid.Empty || (categoriaHistoriaId.HasValue && semCategoria))
+            return BadRequest(new { codigo = "CATEGORIA_ARQUIVOS_INVALIDA" });
+
         var itens = await arquivos.ListarArquivosAsync(usuario, vidaId, historiaId, pagina, ct, nome, categoria,
-            desde?.UtcDateTime, antesDe?.UtcDateTime);
+            desde?.UtcDateTime, antesDe?.UtcDateTime, categoriaHistoriaId, semCategoria);
         return itens is null ? NotFound() : Ok(itens);
+    }
+
+    [HttpGet("categorias")]
+    public async Task<IActionResult> Categorias(Guid vidaId, CancellationToken ct)
+    {
+        if (!Identificar(out var usuario))
+            return Unauthorized();
+        var categorias = await arquivos.ListarCategoriasAsync(usuario, vidaId, ct);
+        return categorias is null ? NotFound() : Ok(categorias);
     }
 
     [HttpGet("{arquivoId:guid}")]

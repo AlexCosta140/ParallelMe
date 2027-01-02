@@ -22,10 +22,13 @@ public sealed partial class HistoriaRepository(ParallelMeDbContext db, IObjetosP
             h.DataAcontecimento, h.Visibilidade, h.Classificacao, h.DataCriacao, h.DataAlteracao,
             h.VersaoRegistro);
 
-    private IQueryable<Historia> Visiveis(Guid usuario, Guid vida) =>
-        db.Set<Historia>().AsNoTracking().Where(h => h.VidaId == vida && h.StatusHistoria == Ativa &&
-            Seguranca.VidasAcessiveis(usuario, vida).Any() &&
+    private IQueryable<Historia> Visiveis(Guid usuario, Guid vida)
+    {
+        var vidasAcessiveis = Seguranca.VidasAcessiveis(usuario, vida);
+        return db.Set<Historia>().AsNoTracking().Where(h => h.VidaId == vida && h.StatusHistoria == Ativa &&
+            vidasAcessiveis.Any() &&
             (h.Visibilidade == Compartilhada || h.CriadoPorUsuarioId == usuario));
+    }
 
     public async Task<IReadOnlyList<HistoriaResponse>?> ListarAsync(Guid usuario, Guid vida,
         HistoriasFiltro filtro, int pagina, CancellationToken ct)

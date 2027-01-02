@@ -93,9 +93,12 @@ Na homologação da primeira sessão, confirme o desaparecimento do aviso após 
 
 Em **Central de Ajuda → Assistente de ajuda**, o usuário escreve uma pergunta, escolhe até três artigos publicados e consulta um trecho relacionado com acesso ao artigo de origem. A busca local compara palavras sem considerar acentos. Se não houver correspondência, o resultado oferece acesso ao formulário de chamado. A pergunta permanece na consulta e não é incluída automaticamente no chamado. A API local usa a base de artigos existente e não precisa de uma chave de provedor de IA.
 
-## Filtro por data nos arquivos
+## Notificações e arquivos na V1
 
-Em **Arquivos da realidade** e **Arquivos da história**, o calendário filtra pela data de envio. Os dois dias selecionados entram na busca. O período combina com os filtros de nome e mídia recebidos do Acervo e é aplicado no servidor antes da paginação.
+- Na central de notificações, alterne entre caixa de entrada, não lidas e arquivadas. É possível agrupar por categoria, filtrar uma categoria ou mostrar somente alertas de prioridade alta ou crítica. A leitura em lote segue a categoria e a prioridade selecionadas.
+- Em **Preferências de notificação**, o usuário ajusta tipos ou categorias por canal (app, e-mail e push). As regras das notificações obrigatórias e a disponibilidade de cada canal seguem a configuração da API.
+- Em **Arquivos da realidade**, alterne entre galeria e lista e combine formato, categoria da história e período de envio. A seleção de datas inclui os dois dias informados. As categorias exibidas vêm dos arquivos que o usuário tem acesso. Em **Acervo do Multiverso → Buscar arquivos**, o período também pode ser combinado com o nome e o formato e é preservado ao abrir a realidade.
+- A API aplica os filtros antes da paginação. Na homologação, confira com duas contas se histórias privadas ficam fora da galeria e das opções de categoria, e se a leitura em lote mantém intactas as notificações fora dos filtros. Use o esquema já instalado para arquivos, categorias e preferências de notificação.
 
 ## Critérios de fechamento
 

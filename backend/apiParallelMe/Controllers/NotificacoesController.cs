@@ -13,9 +13,18 @@ public sealed class NotificacoesController(INotificacoesUsuario notificacoes, IA
 {
     [HttpGet]
     public async Task<IActionResult> Listar([Range(1, 10000)] int pagina = 1,
-        bool somenteNaoLidas = false, bool arquivadas = false, bool prioritarias = false, CancellationToken ct = default)
+        bool somenteNaoLidas = false, bool arquivadas = false, bool prioritarias = false, CancellationToken ct = default,
+        [StringLength(80)] string? categoria = null, bool agruparPorCategoria = false)
         => Identificar(out var usuario)
-            ? Ok(await notificacoes.ListarAsync(usuario, pagina, somenteNaoLidas, arquivadas, ct, prioritarias))
+            ? Ok(await notificacoes.ListarAsync(usuario, pagina, somenteNaoLidas, arquivadas, ct, prioritarias,
+                categoria?.Trim(), agruparPorCategoria))
+            : Unauthorized();
+
+    [HttpGet("categorias")]
+    public async Task<IActionResult> Categorias(bool somenteNaoLidas = false, bool arquivadas = false,
+        bool prioritarias = false, CancellationToken ct = default)
+        => Identificar(out var usuario)
+            ? Ok(await notificacoes.CategoriasAsync(usuario, somenteNaoLidas, arquivadas, prioritarias, ct))
             : Unauthorized();
 
     [HttpGet("nao-lidas/total")]
@@ -56,9 +65,11 @@ public sealed class NotificacoesController(INotificacoesUsuario notificacoes, IA
             : Unauthorized();
 
     [HttpPut("lidas")]
-    public async Task<IActionResult> MarcarTodasLidas(DateTimeOffset? ate, CancellationToken ct)
+    public async Task<IActionResult> MarcarTodasLidas(DateTimeOffset? ate, CancellationToken ct,
+        [StringLength(80)] string? categoria = null, bool prioritarias = false)
         => Identificar(out var usuario)
-            ? Ok(new { atualizadas = await notificacoes.MarcarTodasLidasAsync(usuario, ate?.UtcDateTime, ct) })
+            ? Ok(new { atualizadas = await notificacoes.MarcarTodasLidasAsync(usuario, ate?.UtcDateTime, ct,
+                string.IsNullOrWhiteSpace(categoria) ? null : categoria.Trim(), prioritarias) })
             : Unauthorized();
 
     [HttpGet("preferencias/alertas-cota/email")]
