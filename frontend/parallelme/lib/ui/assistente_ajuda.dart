@@ -19,12 +19,15 @@ class _PerguntaAjudaTelaState extends State<_PerguntaAjudaTela> {
     super.dispose();
   }
 
-  void _avancar() {
+  void _avancar({bool escolherArtigos = false}) {
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
+    final pergunta = _pergunta.text.trim();
     _abrir<void>(
       context,
-      _FontesAjudaTela(api: widget.api, pergunta: _pergunta.text.trim()),
+      escolherArtigos
+          ? _FontesAjudaTela(api: widget.api, pergunta: pergunta)
+          : _RespostaAjudaTela(api: widget.api, pergunta: pergunta),
     );
   }
 
@@ -37,7 +40,7 @@ class _PerguntaAjudaTelaState extends State<_PerguntaAjudaTela> {
         largura: 720,
         children: [
           const Aviso(
-            'A consulta busca trechos em artigos publicados na Central de Ajuda.',
+            'Faça uma pergunta para encontrar orientações nos artigos do ParallelMe.',
           ),
           const SizedBox(height: 12),
           TextFormField(
@@ -56,7 +59,11 @@ class _PerguntaAjudaTelaState extends State<_PerguntaAjudaTela> {
           ),
           FilledButton(
             onPressed: _avancar,
-            child: const Text('Escolher artigos'),
+            child: const Text('Buscar resposta'),
+          ),
+          TextButton(
+            onPressed: () => _avancar(escolherArtigos: true),
+            child: const Text('Escolher os artigos da consulta'),
           ),
         ],
       ),
@@ -187,7 +194,7 @@ class _RespostaAjudaTela extends StatefulWidget {
   const _RespostaAjudaTela({
     required this.api,
     required this.pergunta,
-    required this.artigos,
+    this.artigos = const [],
   });
 
   final ParallelMeApi api;
@@ -200,19 +207,22 @@ class _RespostaAjudaTela extends StatefulWidget {
 
 class _RespostaAjudaTelaState extends State<_RespostaAjudaTela> {
   late Future<Dados> _dados = _consultar();
+  bool _incluirPergunta = false;
 
   Future<Dados> _consultar() async => objeto(
     await widget.api.gravar('POST', '$_suporte/assistente/respostas-locais', {
       'pergunta': widget.pergunta,
-      'artigos': widget.artigos,
-      'autorizaEnvioAoProvedor': false,
+      if (widget.artigos.isNotEmpty) 'artigos': widget.artigos,
     }),
   );
 
   Future<void> _chamado() async {
     final id = await _abrir<String>(
       context,
-      _FormularioChamado(api: widget.api),
+      _FormularioChamado(
+        api: widget.api,
+        perguntaAjuda: _incluirPergunta ? widget.pergunta : null,
+      ),
     );
     if (id != null && mounted) {
       await _abrir<void>(context, _ChamadoTela(api: widget.api, id: id));
@@ -234,35 +244,65 @@ class _RespostaAjudaTelaState extends State<_RespostaAjudaTela> {
     body: Leitura(
       futuro: _dados,
       recarregar: () => setState(() => _dados = _consultar()),
-      montar: (dados) => ColunaCentral(
-        largura: 720,
-        children: [
-          Text(widget.pergunta, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          if (dados['encontrada'] == true) ...[
-            PainelCosmos(child: SelectableText(dados['trecho'] as String)),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(dados['titulo'] as String),
-              subtitle: const Text('Abrir artigo de origem'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _abrir<void>(
-                context,
-                _ArtigoTela(api: widget.api, slug: dados['slug'] as String),
+      montar: (dados) {
+        final fontes = dados['fontes'] is List
+            ? lista(dados['fontes'])
+            : [if (dados['encontrada'] == true) dados];
+        return ColunaCentral(
+          largura: 720,
+          children: [
+            Text(
+              widget.pergunta,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            if (fontes.isEmpty)
+              const Aviso(
+                'Nenhum trecho dos artigos publicados respondeu à sua pergunta.',
               ),
+            for (final fonte in fontes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: PainelCosmos(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SelectableText(fonte['trecho'] as String),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(fonte['titulo'] as String),
+                        subtitle: const Text('Abrir artigo de origem'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _abrir<void>(
+                          context,
+                          _ArtigoTela(
+                            api: widget.api,
+                            slug: fonte['slug'] as String,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Levar minha pergunta para o formulário do chamado',
+              ),
+              value: _incluirPergunta,
+              onChanged: (valor) =>
+                  setState(() => _incluirPergunta = valor == true),
             ),
-          ] else
-            const Aviso(
-              'Os artigos selecionados não têm um trecho correspondente.',
+            OutlinedButton.icon(
+              onPressed: _chamado,
+              icon: const Icon(Icons.support_agent_outlined),
+              label: const Text('Abrir chamado'),
             ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _chamado,
-            icon: const Icon(Icons.support_agent_outlined),
-            label: const Text('Abrir chamado'),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     ),
   );
 }

@@ -1,26 +1,26 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using apiParallelMe.Services;
 using ParallelMe.Application.Abstractions.Suporte;
+using ParallelMe.Application.DTOs.Suporte;
 using ParallelMe.Application.Exceptions;
 using ParallelMe.Infrastructure.Repositories.IA;
+using ParallelMe.Infrastructure.Repositories.Suporte;
 
 namespace apiParallelMe.Controllers;
 
 [ApiController]
 [Authorize]
-[EnableRateLimiting("GeracaoConversa")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/suporte/assistente")]
 public sealed class AssistenteSuporteController(ISuporteUsuario suporte, IProvedorConversas provedor,
-    IConfiguration configuracao) : ControllerBase
+    IConfiguration configuracao, CentralAjuda central) : ControllerBase
 {
     [HttpPost("respostas")]
+    [EnableRateLimiting("GeracaoConversa")]
     public async Task<IActionResult> Responder(PerguntaSuporte dados, CancellationToken ct)
     {
         if (!dados.AutorizaEnvioAoProvedor)
@@ -84,60 +84,55 @@ public sealed class AssistenteSuporteController(ISuporteUsuario suporte, IProved
     }
 
     [HttpPost("respostas-locais")]
-    public async Task<IActionResult> ResponderLocalmente(PerguntaSuporte dados, CancellationToken ct)
+    [EnableRateLimiting("ConsultaLocalAjuda")]
+    public async Task<IActionResult> ResponderLocalmente(PerguntaLocal dados, CancellationToken ct)
     {
-        var termos = Palavras(dados.Pergunta);
+        var termos = ConsultaLocalAjuda.Termos(dados.Pergunta);
         if (termos.Count == 0)
             return SemResposta();
 
-        Fonte? melhor = null;
-        var pontosMelhor = 0;
-        foreach (var slug in dados.Artigos.Distinct(StringComparer.Ordinal))
+        List<ArtigoPublicado> artigos;
+        if (dados.Artigos is { Length: > 0 })
         {
-            var artigo = await suporte.ObterArtigoAsync(slug, ct);
-            if (artigo is null)
-                return NotFound(new { codigo = "ARTIGO_NAO_PUBLICADO" });
-
-            var conteudo = artigo.Conteudo[..Math.Min(artigo.Conteudo.Length, 12000)];
-            foreach (var linha in conteudo.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            artigos = [];
+            foreach (var slug in dados.Artigos.Distinct(StringComparer.Ordinal))
             {
-                var trecho = linha.Length <= 700 ? linha : linha[..700];
-                if (trecho.Length < 15)
-                    continue;
-
-                var pontos = Palavras(trecho).Count(termos.Contains);
-                if (pontos > pontosMelhor)
-                {
-                    melhor = new(artigo.Slug, artigo.Titulo, trecho);
-                    pontosMelhor = pontos;
-                }
+                var artigo = await suporte.ObterArtigoAsync(slug, ct);
+                if (artigo is null)
+                    return NotFound(new { codigo = "ARTIGO_NAO_PUBLICADO" });
+                artigos.Add(artigo);
             }
         }
+        else
+            artigos = await central.BuscarFontesAsync(termos, ct);
 
-        return melhor is null
-            ? SemResposta()
-            : Ok(new { encontrada = true, trecho = melhor.Conteudo, melhor.Slug, melhor.Titulo });
-    }
+        var fontes = ConsultaLocalAjuda.Responder(artigos, termos, ct);
+        if (fontes.Count == 0)
+            return SemResposta();
 
-    private static HashSet<string> Palavras(string texto)
-    {
-        var normalizado = string.Concat(texto.Normalize(NormalizationForm.FormD)
-            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
-        return Regex.Matches(normalizado.ToLowerInvariant(), @"\p{L}{3,}")
-            .Select(m => m.Value)
-            .Where(p => p is not ("como" or "qual" or "quais" or "para" or "posso" or "uma" or "sobre" or "com" or "que" or "meu" or "minha"))
-            .ToHashSet(StringComparer.Ordinal);
+        var principal = fontes[0];
+        return Ok(new { encontrada = true, principal.Trecho, principal.Slug, principal.Titulo, fontes });
     }
 
     private OkObjectResult SemResposta() => Ok(new { encontrada = false });
     private sealed record Fonte(string Slug, string Titulo, string Conteudo);
+    public sealed record PerguntaLocal([Required, StringLength(700)] string Pergunta,
+        [MaxLength(3)] string[]? Artigos) : IValidatableObject
+    {
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+            => ValidarArtigos(Artigos);
+    }
+
+    private static IEnumerable<ValidationResult> ValidarArtigos(string[]? artigos)
+    {
+        if (artigos is not null && artigos.Any(slug => string.IsNullOrWhiteSpace(slug) || slug.Length > 180))
+            yield return new("Informe identificadores válidos para os artigos.", [nameof(PerguntaLocal.Artigos)]);
+    }
+
     public sealed record PerguntaSuporte([Required, StringLength(700)] string Pergunta,
         [Required, MinLength(1), MaxLength(3)] string[] Artigos, bool AutorizaEnvioAoProvedor) : IValidatableObject
     {
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-        {
-            if (Artigos is not null && Artigos.Any(slug => string.IsNullOrWhiteSpace(slug) || slug.Length > 180))
-                yield return new("Informe identificadores válidos para os artigos.", [nameof(Artigos)]);
-        }
+            => ValidarArtigos(Artigos);
     }
 }
