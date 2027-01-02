@@ -38,7 +38,7 @@ A primeira sessão deve permitir entrar, criar uma realidade, registrar uma hist
 | Prazos de SLA visíveis ao usuário no detalhe | Revisar no **Extra** junto às regras operacionais do Doc. 05. |
 | Avaliação do atendimento | Antecipada do §9 para a V1. O detalhe oferece avaliação para chamados resolvidos ou encerrados, conforme elegibilidade da API. |
 
-A V1 também antecipa a exportação de conversas para arquivo, com acesso pela sala e pela lista de conversas próprias. Outros recursos já documentados para v2 incluem comunicação social e comentários, pesquisa semântica, assistente de suporte, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
+A V1 também antecipa a exportação de conversas para arquivo, com acesso pela sala e pela lista de conversas próprias. Outros recursos já documentados para v2 incluem comunicação social e comentários, pesquisa semântica, idiomas adicionais, voz em tempo real e vídeo. A proposta é mantê-los fora do roteiro de aceite da v1. O código existente fica disponível para essa evolução.
 
 ## Central de Controle na V1
 
@@ -89,9 +89,13 @@ A tela **Sinalizar resposta da IA** abre um chamado de suporte com a referência
 
 Na homologação da primeira sessão, confirme o desaparecimento do aviso após o último aceite, a revisão de uma etapa opcional e a reabertura da conversa recém-criada pelo histórico. Confira também a preservação do rascunho quando a regeneração retorna uma falha definitiva.
 
-## Assistente de ajuda antecipado para a V1
+## Suporte e idioma na V1
 
-Em **Central de Ajuda → Assistente de ajuda**, o usuário escreve uma pergunta, escolhe até três artigos publicados e consulta um trecho relacionado com acesso ao artigo de origem. A busca local compara palavras sem considerar acentos. Se não houver correspondência, o resultado oferece acesso ao formulário de chamado. A pergunta permanece na consulta e não é incluída automaticamente no chamado. A API local usa a base de artigos existente e não precisa de uma chave de provedor de IA.
+O Flutter da V1 abre em português do Brasil. Inglês e espanhol ficam para a V2.
+
+Em **Central de Ajuda → Assistente de ajuda**, escreva uma pergunta e toque em **Buscar resposta**. A API consulta os artigos publicados, trata diferenças de maiúsculas e acentos e mostra até três trechos com acesso às fontes. A escolha manual de artigos continua disponível. A consulta é executada pelo ParallelMe com a base de conhecimento e sem envio a um provedor de IA.
+
+Se os artigos não ajudarem, é possível abrir um chamado. A pergunta pode ser levada ao formulário por escolha do usuário e fica disponível para edição antes do envio. A avaliação do atendimento está disponível no detalhe de um chamado elegível. Os [artigos iniciais](artigos-iniciais-central-ajuda.md) podem ser publicados no Painel Administrativo.
 
 ## Filtro por data nos arquivos
 

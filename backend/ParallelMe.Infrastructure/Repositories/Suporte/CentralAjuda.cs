@@ -111,12 +111,38 @@ public sealed class CentralAjuda(ParallelMeDbContext db)
         FROM suporte.Categorias
         """);
 
-    private IQueryable<PublicacaoAjuda> Publicados() => db.Database.SqlQueryRaw<PublicacaoAjuda>("""
+    private const string ConsultaPublicados = """
         SELECT a.Slug, a.TipoConteudo, a.Titulo, a.Resumo, a.Conteudo, a.OrdemExibicao, a.CategoriaSuporteId AS CategoriaId
         FROM suporte.Artigos a LEFT JOIN suporte.Categorias c ON c.CategoriaSuporteId = a.CategoriaSuporteId
         WHERE a.StatusPublicacao = 'PUBLICADO' AND a.DataPublicacao <= SYSUTCDATETIME()
             AND (a.CategoriaSuporteId IS NULL OR c.Ativa = 1)
-        """);
+        """;
+
+    private IQueryable<PublicacaoAjuda> Publicados() =>
+        db.Database.SqlQueryRaw<PublicacaoAjuda>(ConsultaPublicados);
+
+    public Task<List<ArtigoPublicado>> BuscarFontesAsync(IReadOnlyCollection<string> termos, CancellationToken ct) =>
+        db.Database.SqlQueryRaw<ArtigoPublicado>("WITH Publicados AS (" + ConsultaPublicados + "), " + """
+            Pontuados AS (
+                SELECT TOP (12) a.Slug, SUM(p.Pontos) AS Pontos
+                FROM Publicados a
+                CROSS JOIN OPENJSON(@termos) WITH (Termo nvarchar(48) '$') t
+                CROSS APPLY (VALUES (
+                    CASE
+                        WHEN CHARINDEX(t.Termo, REPLACE(a.Titulo COLLATE Latin1_General_100_CI_AI, N'e-mail', N'email')) > 0 THEN 5
+                        WHEN CHARINDEX(t.Termo, REPLACE(a.Resumo COLLATE Latin1_General_100_CI_AI, N'e-mail', N'email')) > 0 THEN 3
+                        WHEN CHARINDEX(t.Termo, REPLACE(a.Conteudo COLLATE Latin1_General_100_CI_AI, N'e-mail', N'email')) > 0 THEN 1
+                        ELSE 0
+                    END
+                )) p(Pontos)
+                WHERE p.Pontos > 0
+                GROUP BY a.Slug, a.OrdemExibicao
+                ORDER BY SUM(p.Pontos) DESC, a.OrdemExibicao, a.Slug
+            )
+            SELECT a.Slug, a.TipoConteudo, a.Titulo, a.Resumo, a.Conteudo
+            FROM Pontuados p JOIN Publicados a ON a.Slug = p.Slug
+            ORDER BY p.Pontos DESC, a.OrdemExibicao, a.Slug
+            """, new SqlParameter("@termos", JsonSerializer.Serialize(termos))).ToListAsync(ct);
 
     private sealed record PublicacaoAjuda(string Slug, string TipoConteudo, string Titulo, string? Resumo, string Conteudo,
         short OrdemExibicao, short? CategoriaId);

@@ -690,10 +690,12 @@ class _FormularioChamado extends StatefulWidget {
     required this.api,
     this.rotaResposta,
     this.mensagemIaId,
+    this.perguntaAjuda,
   });
   final ParallelMeApi api;
   final String? rotaResposta;
   final String? mensagemIaId;
+  final String? perguntaAjuda;
 
   @override
   State<_FormularioChamado> createState() => _FormularioChamadoState();
@@ -702,9 +704,13 @@ class _FormularioChamado extends StatefulWidget {
 class _FormularioChamadoState extends State<_FormularioChamado> {
   final _form = GlobalKey<FormState>();
   late final _assunto = TextEditingController(
-    text: widget.mensagemIaId == null ? null : 'Relato sobre uma resposta da IA',
+    text: widget.mensagemIaId != null
+        ? 'Relato sobre uma resposta da IA'
+        : widget.perguntaAjuda != null
+        ? 'Dúvida da Central de Ajuda'
+        : null,
   );
-  final _mensagem = TextEditingController();
+  late final _mensagem = TextEditingController(text: widget.perguntaAjuda);
   late Future<List<Dados>> _categorias = widget.api.listar(
     '$_suporte/categorias',
   );
