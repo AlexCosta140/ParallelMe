@@ -9,12 +9,18 @@ public sealed class EnviarMensagemConversaRequest
 
     public Guid OperacaoId { get; init; }
     public bool SomenteSimulacao { get; init; }
+    [StringLength(30)]
+    public string? ModoGeracao { get; init; }
     public byte[]? AnexoSimulacao { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? MimeAnexo { get; init; }
 }
 
-public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId, bool SomenteSimulacao = false);
+public sealed record RegenerarRespostaConversaRequest(Guid OperacaoId, bool SomenteSimulacao = false)
+{
+    [StringLength(30)]
+    public string? ModoGeracao { get; init; }
+}
 
 public sealed record RespostaGeradaConversa(Guid OperacaoId, Guid MensagemId, string? Conteudo)
 {

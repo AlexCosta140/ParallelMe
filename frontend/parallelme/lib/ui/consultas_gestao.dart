@@ -760,7 +760,47 @@ const _consultasGestao = {
   ),
 };
 
+const _gerirModoConversas = 'IA.GERIR_MODO_CONVERSA';
+const _rotaModoConversas = 'api/admin/ia/modo-conversa';
+const _opcoesModoConversas = {
+  'DESATIVADA': 'Desativada',
+  'DEMONSTRACAO': 'Demonstração',
+  'REAL': 'IA real',
+};
+
 const _consultasIa = {
+  'modo-conversas-ia': _ConsultaOperacional(
+    'Modo da IA das conversas',
+    _rotaModoConversas,
+    _FormatoConsulta.detalhe,
+    {
+      'modoEfetivoRotulo': 'Modo em uso',
+      'modoConfiguradoRotulo': 'Modo escolhido',
+      'origemRotulo': 'Origem da configuração',
+      'chaveOpenAiConfigurada': 'Chave da OpenAI configurada',
+      'emProducao': 'Ambiente de Produção',
+      'configuracaoInstalada': 'Controle instalado',
+      'dataAlteracao': 'Última alteração',
+    },
+    permissaoExtra: _gerirModoConversas,
+    identificador: 'chave',
+    projetar: _mostrarModoConversas,
+    destinos: ['historico-modo-conversas-ia'],
+  ),
+  'historico-modo-conversas-ia': _ConsultaOperacional(
+    'Histórico de alterações do modo',
+    '$_rotaModoConversas/historico',
+    _FormatoConsulta.paginada,
+    {
+      'operadorRotulo': 'Alterado por',
+      'modoAnteriorRotulo': 'Modo anterior',
+      'motivo': 'Motivo',
+      'dataAlteracao': 'Alterado em',
+    },
+    campoTitulo: 'modoNovoRotulo',
+    permissaoExtra: _gerirModoConversas,
+    projetar: _mostrarRevisaoModoConversas,
+  ),
   'configuracao-ia': _ConsultaOperacional(
     'Modelos por plano e função',
     'api/admin/ia/configuracoes',
@@ -799,6 +839,27 @@ const _consultasIa = {
     },
     campoTitulo: 'versaoConfiguracao',
   ),
+};
+
+String _rotuloModoConversas(Object? codigo) => switch (codigo) {
+  'SERVIDOR' => 'Configuração do servidor',
+  'SIMULACAO_LOCAL' => 'Simulação local',
+  'INDISPONIVEL' => 'Desativada',
+  _ => _opcoesModoConversas[codigo] ?? 'Indisponível',
+};
+
+Dados _mostrarModoConversas(Dados item) => {
+  ...item,
+  'modoEfetivoRotulo': _rotuloModoConversas(item['modoEfetivo']),
+  'modoConfiguradoRotulo': _rotuloModoConversas(item['modo']),
+  'origemRotulo': item['origem'] == 'PAINEL' ? 'Painel administrativo' : 'Servidor',
+};
+
+Dados _mostrarRevisaoModoConversas(Dados item) => {
+  ...item,
+  'modoAnteriorRotulo': _rotuloModoConversas(item['modoAnterior']),
+  'modoNovoRotulo': _rotuloModoConversas(item['modoNovo']),
+  'operadorRotulo': item['operador'] ?? item['operadorUsuarioId'],
 };
 
 Dados _mostrarVersaoIa(Dados item) =>

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using apiParallelMe.Services;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -27,8 +28,19 @@ public sealed class AssistenteSuporteController(ISuporteUsuario suporte, IProved
             return BadRequest(new { codigo = "AUTORIZACAO_IA_OBRIGATORIA" });
 
         var modelo = configuracao["AssistenteSuporte:Modelo"];
-        if (!configuracao.GetValue<bool>("AssistenteSuporte:Habilitado") || !provedor.Disponivel ||
-            string.IsNullOrWhiteSpace(modelo))
+        if (!configuracao.GetValue<bool>("AssistenteSuporte:Habilitado") || string.IsNullOrWhiteSpace(modelo))
+            return StatusCode(503, new { codigo = "ASSISTENTE_SUPORTE_INDISPONIVEL" });
+
+        try
+        {
+            await HttpContext.RequestServices.GetRequiredService<ModoConversa>().ObterAsync(ct);
+        }
+        catch (ParametroSistemaIndisponivelException)
+        {
+            return StatusCode(503, new { codigo = "ASSISTENTE_SUPORTE_INDISPONIVEL" });
+        }
+
+        if (!provedor.Disponivel)
             return StatusCode(503, new { codigo = "ASSISTENTE_SUPORTE_INDISPONIVEL" });
 
         var fontes = new List<Fonte>();

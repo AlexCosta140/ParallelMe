@@ -175,6 +175,28 @@ const _acoesGestao = [
     ],
   ),
   _AcaoGestao(
+    'modo-conversas-ia',
+    'Alterar modo da IA',
+    'PUT',
+    _rotaModoConversas,
+    _gerirModoConversas,
+    campoEstado: 'disponivelParaAlterar',
+    estadoExigido: true,
+    versao: 'versaoRegistro',
+    campos: [
+      _CampoGestao(
+        'modo',
+        'Modo das conversas',
+        opcoes: _opcoesModoConversas,
+        ajuda: 'A IA real exige uma chave da OpenAI configurada no servidor.',
+      ),
+      _motivo,
+    ],
+    efeitoRevisao:
+        'A alteração vale para os próximos envios. No modo IA real, as respostas podem gerar cobrança na OpenAI.',
+    camposRevisao: ['modo', 'motivo'],
+  ),
+  _AcaoGestao(
     'configuracao-ia',
     'Editar modelo e limites da função',
     'PUT',

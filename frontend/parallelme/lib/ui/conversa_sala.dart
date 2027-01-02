@@ -78,10 +78,53 @@ class ConversaSala extends StatefulWidget {
   State<ConversaSala> createState() => _ConversaSalaState();
 }
 
+enum _ModoGeracao {
+  indisponivel('INDISPONIVEL'),
+  local('SIMULACAO_LOCAL'),
+  demonstracao('DEMONSTRACAO'),
+  real('REAL');
+
+  const _ModoGeracao(this.codigo);
+  final String codigo;
+
+  bool get simulacao => this == local || this == demonstracao;
+  bool get ativo => this != indisponivel;
+
+  String get rotulo => switch (this) {
+    indisponivel => 'Consultar disponibilidade',
+    local => 'Simulação local',
+    demonstracao => 'Modo demonstrativo',
+    real => 'IA real · OpenAI',
+  };
+
+  String get descricao => switch (this) {
+    indisponivel => 'O envio será liberado quando houver um modo disponível.',
+    local => 'O servidor gera respostas de teste para esta conversa.',
+    demonstracao =>
+      'Você recebe respostas de exemplo do ParallelMe. O uso segue os créditos do seu plano.',
+    real =>
+      'A OpenAI recebe o texto e o contexto autorizado da conversa. O uso segue os créditos do seu plano.',
+  };
+
+  static _ModoGeracao ler(Dados dados) {
+    final codigo = dados['modoGeracao'];
+    if (codigo != null) {
+      return values.firstWhere(
+        (modo) => modo.codigo == codigo,
+        orElse: () => indisponivel,
+      );
+    }
+
+    if (dados['simulacaoHabilitada'] != true) return indisponivel;
+    return dados['demonstracaoPublica'] == true ? demonstracao : local;
+  }
+}
+
 class _Pedido {
-  _Pedido({this.texto, this.origem, this.anexo});
+  _Pedido({required this.modo, this.texto, this.origem, this.anexo});
 
   final String id = novoUuid();
+  final _ModoGeracao modo;
   final String? texto;
   final String? origem;
   final ({String nome, String base64})? anexo;
@@ -97,7 +140,7 @@ class _ConversaSalaState extends State<ConversaSala> {
   bool get _noResultado => _pontoPesquisa != null;
   bool _buscando = false;
   bool _abriu = false;
-  bool _simulacaoHabilitada = false;
+  _ModoGeracao _modoGeracao = _ModoGeracao.indisponivel;
   bool _maisAntigas = false;
   int _leitura = 0;
   String? _erroHistorico;
@@ -117,7 +160,8 @@ class _ConversaSalaState extends State<ConversaSala> {
       !_arquivada &&
       _abriu &&
       !_noResultado;
-  bool get _podeEnviar => _podeEditar && _simulacaoHabilitada;
+  bool get _podeEnviar => _podeEditar && _modoGeracao.ativo;
+  bool get _podeAnexar => _podeEnviar && _modoGeracao.simulacao;
   bool get _livre =>
       _pedido == null && !_enviando && !_alterando && !_interrompendo;
 
@@ -164,7 +208,7 @@ class _ConversaSalaState extends State<ConversaSala> {
         if (!antigas) _mensagens.clear();
         _mensagens.addAll(itens);
         _maisAntigas = itens.length == 30;
-        _simulacaoHabilitada = dados['simulacaoHabilitada'] == true;
+        _modoGeracao = _ModoGeracao.ler(dados);
         _abriu = true;
         if (!antigas &&
             ponto != null &&
@@ -176,7 +220,7 @@ class _ConversaSalaState extends State<ConversaSala> {
     } catch (erro) {
       if (!mounted || leitura != _leitura) return;
       setState(() {
-        _simulacaoHabilitada = false;
+        _modoGeracao = _ModoGeracao.indisponivel;
         if (erro is ApiFalha && (erro.status == 403 || erro.status == 404)) {
           _abriu = false;
           _mensagens.clear();
@@ -189,14 +233,14 @@ class _ConversaSalaState extends State<ConversaSala> {
     }
   }
 
-  Future<void> _modoSimulacao() async {
+  Future<void> _verModoGeracao() async {
     if (!_podeEditar || !_livre || _buscando) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _ModoSimulacaoTela(
+        builder: (_) => _ModoGeracaoTela(
           api: widget.api,
           rota: widget.rota,
-          habilitada: _simulacaoHabilitada,
+          modo: _modoGeracao,
         ),
       ),
     );
@@ -224,11 +268,11 @@ class _ConversaSalaState extends State<ConversaSala> {
   }
 
   Future<void> _selecionarAnexo() async {
-    if (!_livre || !_podeEnviar || _selecionandoAnexo) return;
+    if (!_livre || !_podeAnexar || _selecionandoAnexo) return;
     setState(() => _selecionandoAnexo = true);
     try {
       final arquivo = await openFile();
-      if (!mounted || arquivo == null || !_podeEnviar || !_livre) return;
+      if (!mounted || arquivo == null || !_podeAnexar || !_livre) return;
       final nome = arquivo.name;
       final extensao = nome.split('.').last.toLowerCase();
       final tamanho = await arquivo.length();
@@ -239,7 +283,7 @@ class _ConversaSalaState extends State<ConversaSala> {
         return;
       }
       final bytes = await arquivo.readAsBytes();
-      if (!mounted || !_podeEnviar || !_livre) return;
+      if (!mounted || !_podeAnexar || !_livre) return;
       if (bytes.length != tamanho) {
         setState(() => _erro = 'O arquivo mudou. Selecione-o novamente.');
         return;
@@ -259,7 +303,9 @@ class _ConversaSalaState extends State<ConversaSala> {
     final mensagem = _texto.text.trim();
     final anexo = _anexo;
     final limite = anexo == null ? 4000 : 3900;
+    final modo = _modoGeracao;
     if (!_podeEnviar || !_livre || _selecionandoAnexo ||
+        (anexo != null && !_podeAnexar) ||
         mensagem.isEmpty || mensagem.length > limite) return;
     if (anexo != null) {
       setState(() => _selecionandoAnexo = true);
@@ -272,23 +318,25 @@ class _ConversaSalaState extends State<ConversaSala> {
             ),
           ),
         );
-        if (confirmou != true || !mounted || !_podeEnviar || !_livre) return;
+        if (confirmou != true || !mounted || !_podeAnexar || !_livre ||
+            modo != _modoGeracao) return;
       } finally {
         if (mounted) setState(() => _selecionandoAnexo = false);
       }
     }
     _texto.clear();
     setState(() => _anexo = null);
-    _executar(_Pedido(texto: mensagem, anexo: anexo));
+    _executar(_Pedido(modo: modo, texto: mensagem, anexo: anexo));
   }
 
   void _regenerar(String mensagemId) {
     if (!_podeEnviar || !_livre) return;
-    _executar(_Pedido(origem: mensagemId));
+    _executar(_Pedido(modo: _modoGeracao, origem: mensagemId));
   }
 
   Future<void> _executar(_Pedido pedido) async {
-    if (_enviando || _interrompendo || !_podeEnviar) return;
+    if (_enviando || _interrompendo || !_podeEnviar ||
+        pedido.modo != _modoGeracao) return;
     setState(() {
       _pedido = pedido;
       _enviando = true;
@@ -304,10 +352,11 @@ class _ConversaSalaState extends State<ConversaSala> {
         final resposta = objeto(
           await widget.api.gravar('POST', rota, {
             'operacaoId': pedido.id,
-            'somenteSimulacao': true,
+            'somenteSimulacao': pedido.modo.simulacao,
+            'modoGeracao': pedido.modo.codigo,
             if (origem == null) 'mensagem': pedido.texto,
             if (pedido.anexo case final anexo?) 'anexoSimulacao': anexo.base64,
-          }, limite: const Duration(seconds: 45)),
+          }, limite: Duration(seconds: pedido.modo.simulacao ? 45 : 65)),
         );
         if (!mounted || !identical(_pedido, pedido)) return;
         if (resposta['conteudo'] is String) {
@@ -320,7 +369,8 @@ class _ConversaSalaState extends State<ConversaSala> {
           if (!mounted ||
               !identical(_pedido, pedido) ||
               _interrompendo ||
-              !_podeEnviar)
+              !_podeEnviar ||
+              pedido.modo != _modoGeracao)
             return;
         }
       }
@@ -831,9 +881,9 @@ class _ConversaSalaState extends State<ConversaSala> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                     child: OutlinedButton.icon(
-                      onPressed: _buscando ? null : _modoSimulacao,
+                      onPressed: _buscando ? null : _verModoGeracao,
                       icon: const Icon(Icons.science_outlined),
-                      label: const Text('Consultar disponibilidade da simulação'),
+                      label: const Text('Consultar disponibilidade'),
                     ),
                   )
                 else if (_abriu && !_noResultado)
@@ -865,13 +915,15 @@ class _ConversaSalaState extends State<ConversaSala> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextButton.icon(
-              onPressed: _livre && !_buscando ? _modoSimulacao : null,
+              onPressed: _livre && !_buscando ? _verModoGeracao : null,
               icon: const Icon(Icons.science_outlined, size: 16),
-              label: const Text('Simulação local'),
+              label: Text(_modoGeracao.rotulo),
             ),
             const SizedBox(height: 8),
             if (_pedido case final _Pedido pedido) ...[
               if (_enviando) const LinearProgressIndicator(),
+              if (!_enviando && pedido.modo != _modoGeracao)
+                const Text('O modo mudou. Interrompa o envio para revisar o pedido.'),
               if (pedido.texto case final String texto) ...[
                 const SizedBox(height: 8),
                 Text(texto, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -882,7 +934,9 @@ class _ConversaSalaState extends State<ConversaSala> {
                 children: [
                   if (!_enviando)
                     TextButton(
-                      onPressed: _interrompendo || !_podeEnviar
+                      onPressed: _interrompendo ||
+                              !_podeEnviar ||
+                              pedido.modo != _modoGeracao
                           ? null
                           : () => _executar(pedido),
                       child: const Text('Retomar envio'),
@@ -903,7 +957,11 @@ class _ConversaSalaState extends State<ConversaSala> {
                   deleteButtonTooltipMessage: 'Remover anexo',
                   onDeleted: _selecionandoAnexo ? null : () => setState(() => _anexo = null),
                 ),
-                const Text('O arquivo ficará disponível para você no histórico, sujeito à cota da conta.'),
+                Text(
+                  _modoGeracao.simulacao
+                      ? 'O arquivo ficará disponível para você no histórico, sujeito à cota da conta.'
+                      : 'Remova o anexo para enviar o texto no modo real.',
+                ),
               ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -922,18 +980,20 @@ class _ConversaSalaState extends State<ConversaSala> {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Anexar imagem ou PDF',
-                    icon: const Icon(Icons.attach_file_rounded),
-                    onPressed: _podeEnviar && _livre && !_selecionandoAnexo
-                        ? _selecionarAnexo
-                        : null,
-                  ),
+                  if (_modoGeracao.simulacao)
+                    IconButton(
+                      tooltip: 'Anexar imagem ou PDF',
+                      icon: const Icon(Icons.attach_file_rounded),
+                      onPressed: _podeAnexar && _livre && !_selecionandoAnexo
+                          ? _selecionarAnexo
+                          : null,
+                    ),
                   ValueListenableBuilder(
                     valueListenable: _texto,
                     builder: (context, valor, _) => IconButton.filled(
                       onPressed:
-                          !_livre || _enviando || _selecionandoAnexo ||
+                          !_podeEnviar || !_livre || _enviando || _selecionandoAnexo ||
+                          (_anexo != null && !_podeAnexar) ||
                           valor.text.trim().isEmpty ||
                           valor.text.trim().length > (_anexo == null ? 4000 : 3900)
                           ? null
@@ -952,23 +1012,23 @@ class _ConversaSalaState extends State<ConversaSala> {
   );
 }
 
-class _ModoSimulacaoTela extends StatefulWidget {
-  const _ModoSimulacaoTela({
+class _ModoGeracaoTela extends StatefulWidget {
+  const _ModoGeracaoTela({
     required this.api,
     required this.rota,
-    required this.habilitada,
+    required this.modo,
   });
 
   final ParallelMeApi api;
   final String rota;
-  final bool habilitada;
+  final _ModoGeracao modo;
 
   @override
-  State<_ModoSimulacaoTela> createState() => _ModoSimulacaoTelaState();
+  State<_ModoGeracaoTela> createState() => _ModoGeracaoTelaState();
 }
 
-class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
-  late bool _habilitada = widget.habilitada;
+class _ModoGeracaoTelaState extends State<_ModoGeracaoTela> {
+  late _ModoGeracao _modo = widget.modo;
   bool _consultando = false;
   String? _erro;
 
@@ -988,9 +1048,7 @@ class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
         ),
       );
       if (!mounted) return;
-      setState(() {
-        _habilitada = resultado['simulacaoHabilitada'] == true;
-      });
+      setState(() => _modo = _ModoGeracao.ler(resultado));
     } catch (erro) {
       if (mounted) setState(() => _erro = erroVisivel(erro));
     } finally {
@@ -1000,7 +1058,7 @@ class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Modo de simulação')),
+    appBar: AppBar(title: const Text('Modo da conversa')),
     body: ColunaCentral(
       largura: 680,
       children: [
@@ -1011,15 +1069,11 @@ class _ModoSimulacaoTelaState extends State<_ModoSimulacaoTela> {
               const Icon(Icons.science_outlined, color: violeta, size: 34),
               const SizedBox(height: 12),
               Text(
-                _habilitada ? 'Simulação ativa' : 'Simulação indisponível',
+                _modo.ativo ? _modo.rotulo : 'Envio indisponível',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
-              Text(
-                _habilitada
-                    ? 'O servidor gera respostas de teste para esta conversa.'
-                    : 'O servidor precisa habilitar a simulação para liberar o envio.',
-              ),
+              Text(_modo.descricao),
               if (_erro case final String erro) ...[
                 const SizedBox(height: 12),
                 Aviso(erro, erro: true),

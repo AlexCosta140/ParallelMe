@@ -103,9 +103,17 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         if (itens is null)
             return NotFound();
 
-        return informarSimulacao
-            ? Ok(new { Mensagens = itens, SimulacaoHabilitada = SimulacaoHabilitada() })
-            : Ok(itens);
+        if (!informarSimulacao)
+            return Ok(itens);
+
+        var modo = await Modos.ObterAsync(ct);
+        return Ok(new
+        {
+            Mensagens = itens,
+            SimulacaoHabilitada = modo.Simulacao,
+            DemonstracaoPublica = modo.Codigo == ModoConversa.Demonstracao,
+            ModoGeracao = modo.Codigo
+        });
     }
 
     [HttpGet("conversas/{conversaId:guid}/anexos")]
@@ -134,7 +142,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         CancellationToken ct)
     {
         if (!Identificar(out var usuario)) return Unauthorized();
-        if (!SimulacaoHabilitada())
+        if (!(await Modos.ObterAsync(ct)).Simulacao)
             return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
 
         var anexo = await conversas.BaixarAnexoAsync(usuario, vidaId, conversaId, mensagemId, ct);
@@ -165,8 +173,8 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
-        if (dados.SomenteSimulacao && !SimulacaoHabilitada())
-            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (await ValidarModoGeracaoAsync(dados.SomenteSimulacao, dados.ModoGeracao, ct) is { } rejeicao)
+            return rejeicao;
 
         if (dados.AnexoSimulacao is { } anexo)
         {
@@ -185,6 +193,7 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             {
                 OperacaoId = dados.OperacaoId,
                 SomenteSimulacao = true,
+                ModoGeracao = dados.ModoGeracao,
                 AnexoSimulacao = anexo,
                 MimeAnexo = formato switch
                 {
@@ -205,8 +214,8 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
             return Unauthorized();
         if (dados.OperacaoId == Guid.Empty)
             return BadRequest(new { codigo = "CONVERSA_OPERACAO_OBRIGATORIA" });
-        if (dados.SomenteSimulacao && !SimulacaoHabilitada())
-            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (await ValidarModoGeracaoAsync(dados.SomenteSimulacao, dados.ModoGeracao, ct) is { } rejeicao)
+            return rejeicao;
 
         return ResultadoGeracao(await geracao.RegenerarAsync(usuario, vidaId, conversaId, mensagemId, dados.OperacaoId, ct));
     }
@@ -253,8 +262,20 @@ public sealed class ConversasVidaController(IConversasVida conversas) : Controll
         return null;
     }
 
-    private bool SimulacaoHabilitada() =>
-        HttpContext.RequestServices.GetRequiredService<ConfiguracaoSimulacaoIa>().Habilitada;
+    private ModoConversa Modos => HttpContext.RequestServices.GetRequiredService<ModoConversa>();
+
+    private async Task<IActionResult?> ValidarModoGeracaoAsync(bool somenteSimulacao, string? solicitado,
+        CancellationToken ct)
+    {
+        var atual = await Modos.ObterAsync(ct);
+        if (solicitado is not null && solicitado != atual.Codigo)
+            return Conflict(new { codigo = "CONVERSA_MODO_ALTERADO" });
+        if (somenteSimulacao && !atual.Simulacao)
+            return StatusCode(503, new { codigo = "IA_SIMULACAO_LOCAL_DESATIVADA" });
+        if (atual.Codigo == ModoConversa.Indisponivel)
+            return StatusCode(503, new { codigo = "IA_INDISPONIVEL" });
+        return null;
+    }
 
     private IActionResult ResultadoGeracao((ResultadoGeracaoConversa Estado, RespostaGeradaConversa? Resposta) geracao)
     {

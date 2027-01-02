@@ -174,6 +174,19 @@ class _PainelAdministrativoState extends State<_PainelAdministrativo> {
                     ),
                   ),
                 ),
+            if (codigos.contains(_gerirModoConversas))
+              _atalho(
+                'Modo da IA das conversas',
+                Icons.auto_awesome_outlined,
+                () => _abrir(
+                  context,
+                  _ConsultaOperacionalTela(
+                    api: widget.api,
+                    chave: 'modo-conversas-ia',
+                    codigos: codigos,
+                  ),
+                ),
+              ),
             ..._atalhosOperacionais(context, widget.api, codigos),
             if (codigos.contains(_prepararDesidentificacao) ||
                 codigos.contains(_revisarDesidentificacao))
